@@ -129,3 +129,11 @@ the shared bucket policy retains the same grants (principal ordering changed).
 Sydney has one t3.micro, IMDSv2 required, no load balancer, seven-day CloudWatch
 log retention, a health alarm and a $20 Sydney regional budget. The separate Sydney
 SNS email subscription still requires confirmation.
+
+The retry after PR #12 ([46531677148](https://github.com/nickgcioffi/intex/actions/runs/46531677148))
+passed the stdout-group check, then failed the same action on `nginx/error.log`.
+The next policy enumerates the seven existing platform log groups under this
+exact environment: stdout, nginx access/error, eb-engine, eb-hooks, and httpd
+access/error. It grants only creation, with no wildcard log-group names, log
+reading, deletion or changes to other applications. End-to-end success remains
+pending the updated policy and a fresh run.

@@ -105,10 +105,12 @@ export class IntexStack extends Stack {
     const envArn = `arn:${this.partition}:elasticbeanstalk:${this.region}:${this.account}:environment/intex/intex-dev`;
     const versionArn = `arn:${this.partition}:elasticbeanstalk:${this.region}:${this.account}:applicationversion/intex/*`;
     const regionCondition = { StringEquals: { 'aws:RequestedRegion': this.region } };
-    // Node.js deployment ensures this log group even when EB created it at launch.
+    // Node.js deployment ensures its platform log groups even when they already exist.
     deployRole.addToPolicy(new iam.PolicyStatement({
       actions: ['logs:CreateLogGroup'],
-      resources: [`arn:${this.partition}:logs:${this.region}:${this.account}:log-group:/aws/elasticbeanstalk/intex-dev/var/log/web.stdout.log`],
+      resources: ['web.stdout.log', 'nginx/access.log', 'nginx/error.log',
+        'eb-engine.log', 'eb-hooks.log', 'httpd/access_log', 'httpd/error_log']
+        .map(path => `arn:${this.partition}:logs:${this.region}:${this.account}:log-group:/aws/elasticbeanstalk/intex-dev/var/log/${path}`),
       conditions: regionCondition,
     }));
     deployRole.addToPolicy(new iam.PolicyStatement({ actions: ['elasticbeanstalk:CreateApplicationVersion'], resources: [appArn, versionArn], conditions: regionCondition }));

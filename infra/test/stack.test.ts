@@ -68,11 +68,11 @@ test('region restrictions and budget follow the target stack region', () => {
   ohio.hasResourceProperties('AWS::Budgets::Budget', { Budget: { BudgetName: 'intex-us-east-2', CostFilters: { Region: ['us-east-2'] } } });
 });
 
-test('deployment can ensure only its application stdout log group', () => {
+test('deployment can ensure only its seven environment log groups', () => {
   template().hasResourceProperties('AWS::IAM::Policy', {
     PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
       Action: 'logs:CreateLogGroup',
-      Resource: { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':logs:ap-southeast-2:123456789012:log-group:/aws/elasticbeanstalk/intex-dev/var/log/web.stdout.log']] },
+      Resource: ['web.stdout.log', 'nginx/access.log', 'nginx/error.log', 'eb-engine.log', 'eb-hooks.log', 'httpd/access_log', 'httpd/error_log'].map(path => ({ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:logs:ap-southeast-2:123456789012:log-group:/aws/elasticbeanstalk/intex-dev/var/log/${path}`]] })),
       Condition: { StringEquals: { 'aws:RequestedRegion': 'ap-southeast-2' } },
     })]) },
   });
