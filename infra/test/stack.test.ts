@@ -67,3 +67,13 @@ test('region restrictions and budget follow the target stack region', () => {
   const ohio = Template.fromStack(new IntexStack(new App(), 'OhioTest', { env: { account: '123456789012', region: 'us-east-2' } }));
   ohio.hasResourceProperties('AWS::Budgets::Budget', { Budget: { BudgetName: 'intex-us-east-2', CostFilters: { Region: ['us-east-2'] } } });
 });
+
+test('deployment can ensure only its application stdout log group', () => {
+  template().hasResourceProperties('AWS::IAM::Policy', {
+    PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
+      Action: 'logs:CreateLogGroup',
+      Resource: { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':logs:ap-southeast-2:123456789012:log-group:/aws/elasticbeanstalk/intex-dev/var/log/web.stdout.log']] },
+      Condition: { StringEquals: { 'aws:RequestedRegion': 'ap-southeast-2' } },
+    })]) },
+  });
+});

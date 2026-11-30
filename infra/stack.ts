@@ -105,6 +105,12 @@ export class IntexStack extends Stack {
     const envArn = `arn:${this.partition}:elasticbeanstalk:${this.region}:${this.account}:environment/intex/intex-dev`;
     const versionArn = `arn:${this.partition}:elasticbeanstalk:${this.region}:${this.account}:applicationversion/intex/*`;
     const regionCondition = { StringEquals: { 'aws:RequestedRegion': this.region } };
+    // Node.js deployment ensures this log group even when EB created it at launch.
+    deployRole.addToPolicy(new iam.PolicyStatement({
+      actions: ['logs:CreateLogGroup'],
+      resources: [`arn:${this.partition}:logs:${this.region}:${this.account}:log-group:/aws/elasticbeanstalk/intex-dev/var/log/web.stdout.log`],
+      conditions: regionCondition,
+    }));
     deployRole.addToPolicy(new iam.PolicyStatement({ actions: ['elasticbeanstalk:CreateApplicationVersion'], resources: [appArn, versionArn], conditions: regionCondition }));
     deployRole.addToPolicy(new iam.PolicyStatement({ actions: ['elasticbeanstalk:UpdateEnvironment'], resources: [envArn, versionArn], conditions: regionCondition }));
     // Describe APIs do not all support resource-level authorization; read only.

@@ -110,3 +110,22 @@ workflow AWS_REGION variable and deployment-script region handling. Ten applicat
 deployment tests and seven infrastructure assertions cover the new target and region
 isolation. Sydney deployment evidence is recorded in the migration PR after live
 verification; prior Ohio evidence above remains historical.
+
+### Sydney activation follow-up
+
+On November 30, PR #11 was merged and the Sydney stack reached CREATE_COMPLETE.
+The environment is `e-jrkfe2bzbu`; its deployment role is bound to that exact ID.
+The first Sydney GitHub run, [46530963653](https://github.com/nickgcioffi/intex/actions/runs/46530963653),
+passed application/infra validation and successfully assumed the Sydney role through
+OIDC, then stopped on Beanstalk's `logs:CreateLogGroup` check for
+`/aws/elasticbeanstalk/intex-dev/var/log/web.stdout.log`. The follow-up policy grants
+only that action on that exact account/region/group; it adds no log deletion,
+log-reading or unrelated workload permissions. Live verification must be rerun
+after this policy is applied.
+
+Ohio's environment was returned to dormancy with explicit owner approval. All 14
+saved application versions and 18 protected shared-bucket objects remain unchanged;
+the shared bucket policy retains the same grants (principal ordering changed).
+Sydney has one t3.micro, IMDSv2 required, no load balancer, seven-day CloudWatch
+log retention, a health alarm and a $20 Sydney regional budget. The separate Sydney
+SNS email subscription still requires confirmation.
