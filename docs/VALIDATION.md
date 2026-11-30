@@ -137,3 +137,11 @@ exact environment: stdout, nginx access/error, eb-engine, eb-hooks, and httpd
 access/error. It grants only creation, with no wildcard log-group names, log
 reading, deletion or changes to other applications. End-to-end success remains
 pending the updated policy and a fresh run.
+
+The next GitHub run ([46532372452](https://github.com/nickgcioffi/intex/actions/runs/46532372452))
+passed creation checks and failed `logs:PutRetentionPolicy`. An operator diagnostic
+deployment of the exact same saved release served the expected `/health` version
+from Sydney. CloudTrail records at `2026-11-30T23:00:30Z` confirm
+`PutRetentionPolicy` with `retentionInDays: 7` on all seven named INTEX groups.
+The retention follow-up adds only this action on those same exact ARNs; a fresh
+GitHub OIDC deployment remains required to establish end-to-end success.

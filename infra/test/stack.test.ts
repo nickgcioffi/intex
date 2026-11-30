@@ -71,7 +71,7 @@ test('region restrictions and budget follow the target stack region', () => {
 test('deployment can ensure only its seven environment log groups', () => {
   template().hasResourceProperties('AWS::IAM::Policy', {
     PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
-      Action: 'logs:CreateLogGroup',
+      Action: ['logs:CreateLogGroup', 'logs:PutRetentionPolicy'],
       Resource: ['web.stdout.log', 'nginx/access.log', 'nginx/error.log', 'eb-engine.log', 'eb-hooks.log', 'httpd/access_log', 'httpd/error_log'].map(path => ({ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:logs:ap-southeast-2:123456789012:log-group:/aws/elasticbeanstalk/intex-dev/var/log/${path}`]] })),
       Condition: { StringEquals: { 'aws:RequestedRegion': 'ap-southeast-2' } },
     })]) },
