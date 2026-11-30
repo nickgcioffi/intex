@@ -3,8 +3,9 @@ set -euo pipefail
 : "${ARTIFACT_BUCKET:?Set ARTIFACT_BUCKET}"
 : "${VERSION:?Set VERSION}"
 [[ "$ARTIFACT_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || { echo 'Invalid ARTIFACT_BUCKET; wait for stack outputs and configure it' >&2; exit 1; }
-export AWS_DEFAULT_REGION=us-east-2
-export AWS_REGION=us-east-2
+export AWS_REGION="${AWS_REGION:-ap-southeast-2}"
+export AWS_DEFAULT_REGION="$AWS_REGION"
+[[ "$AWS_REGION" == ap-southeast-2 || "$AWS_REGION" == us-east-2 ]] || { echo "Unsupported deployment region: $AWS_REGION" >&2; exit 1; }
 export AWS_PAGER=''
 [[ "$VERSION" =~ ^[a-zA-Z0-9._-]{1,100}$ ]] || { echo 'Invalid release version' >&2; exit 1; }
 app=intex

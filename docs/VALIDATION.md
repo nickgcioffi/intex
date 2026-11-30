@@ -101,3 +101,12 @@ resources remain unconditional. Six CDK assertions, type checks, synthesis and
 cfn-lint pass for this change. The dormant change set must be reviewed and explicitly
 approved before execution; source ZIPs and application-version history are retained.
 The November 30 activation checklist is in `docs/DORMANCY.md`.
+
+## November 30: Sydney migration
+
+The group selected `ap-southeast-2`. The reviewed migration changes the default CDK
+region, region-derived IAM/budget restrictions, Node.js 26 platform patch to v6.12.4,
+workflow AWS_REGION variable and deployment-script region handling. Ten application/
+deployment tests and seven infrastructure assertions cover the new target and region
+isolation. Sydney deployment evidence is recorded in the migration PR after live
+verification; prior Ohio evidence above remains historical.

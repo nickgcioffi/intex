@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { App } from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { IntexStack } from '../stack.js';
-const template = () => Template.fromStack(new IntexStack(new App(), 'Test', { env: { account: '123456789012', region: 'us-east-2' } }));
+const template = () => Template.fromStack(new IntexStack(new App(), 'Test', { env: { account: '123456789012', region: 'ap-southeast-2' } }));
 test('single instance and no RDS, NAT gateway or load balancer', () => {
   const t = template();
   for (const type of ['AWS::RDS::DBInstance', 'AWS::RDS::DBCluster', 'AWS::EC2::NatGateway', 'AWS::ElasticLoadBalancingV2::LoadBalancer']) t.resourceCountIs(type, 0);
@@ -40,7 +40,7 @@ test('internal stack diagnostics require both project and exact environment tags
     PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({
       Action: ['cloudformation:GetTemplate', 'cloudformation:DescribeStacks', 'cloudformation:DescribeStackResource', 'cloudformation:DescribeStackResources', 'cloudformation:DescribeStackEvents'],
       Condition: { StringEquals: {
-        'aws:RequestedRegion': 'us-east-2',
+        'aws:RequestedRegion': 'ap-southeast-2',
         'aws:ResourceTag/Project': 'intex',
         'aws:ResourceTag/elasticbeanstalk:environment-name': 'intex-dev',
       } },
@@ -58,4 +58,12 @@ test('dormancy removes only live environment and health alarm, preserving founda
   for (const output of ['Endpoint', 'EnvironmentName']) assert.equal(json.Outputs[output].Condition, 'EnvironmentActive');
   for (const output of ['DeployRoleArn', 'ArtifactBucket', 'VpcId', 'ApplicationName']) assert.equal(json.Outputs[output].Condition, undefined);
   assert.equal(json.Parameters.EnvironmentEnabled.Default, 'true');
+});
+
+test('region restrictions and budget follow the target stack region', () => {
+  const sydney = template().toJSON();
+  assert.equal(JSON.stringify(sydney).includes('us-east-2'), false);
+  template().hasResourceProperties('AWS::Budgets::Budget', { Budget: { BudgetName: 'intex-ap-southeast-2', CostFilters: { Region: ['ap-southeast-2'] } } });
+  const ohio = Template.fromStack(new IntexStack(new App(), 'OhioTest', { env: { account: '123456789012', region: 'us-east-2' } }));
+  ohio.hasResourceProperties('AWS::Budgets::Budget', { Budget: { BudgetName: 'intex-us-east-2', CostFilters: { Region: ['us-east-2'] } } });
 });
