@@ -26,7 +26,7 @@ AWS charges remain billable.
 
 ## Enter dormancy — owner approval required
 
-Use the approved account `600138214348`, region `us-east-2`, stack `IntexPipeline`.
+Use the approved account `600138214348`, region `ap-southeast-2`, stack `IntexPipeline`.
 Do not execute the resource-removal change set without owner approval.
 
 1. Verify identity and ensure no deployment is running. Disable live automation:
@@ -46,7 +46,7 @@ Do not execute the resource-removal change set without owner approval.
    npm --prefix infra run check
    npm --prefix infra test
    npm --prefix infra run synth
-   aws cloudformation deploy --stack-name IntexPipeline --region us-east-2 \
+   aws cloudformation deploy --stack-name IntexPipeline --region ap-southeast-2 \
      --template-file infra/cdk.out/IntexPipeline.template.json \
      --capabilities CAPABILITY_IAM --no-execute-changeset \
      --parameter-overrides EnvironmentEnabled=false RuntimeEnvironmentId=unconfigured
@@ -80,7 +80,7 @@ until the last minute. An authorized operator should:
    ```bash
    npm ci --prefix infra
    npm --prefix infra run synth
-   aws cloudformation deploy --stack-name IntexPipeline --region us-east-2 \
+   aws cloudformation deploy --stack-name IntexPipeline --region ap-southeast-2 \
      --template-file infra/cdk.out/IntexPipeline.template.json \
      --capabilities CAPABILITY_IAM \
      --parameter-overrides EnvironmentEnabled=true RuntimeEnvironmentId=unconfigured
@@ -91,9 +91,9 @@ until the last minute. An authorized operator should:
 
    ```bash
    runtime_environment_id="$(aws elasticbeanstalk describe-environments \
-     --environment-names intex-dev --region us-east-2 \
+     --environment-names intex-dev --region ap-southeast-2 \
      --query 'Environments[0].EnvironmentId' --output text)"
-   aws cloudformation deploy --stack-name IntexPipeline --region us-east-2 \
+   aws cloudformation deploy --stack-name IntexPipeline --region ap-southeast-2 \
      --template-file infra/cdk.out/IntexPipeline.template.json \
      --capabilities CAPABILITY_IAM \
      --parameter-overrides EnvironmentEnabled=true RuntimeEnvironmentId="$runtime_environment_id"
@@ -104,7 +104,7 @@ until the last minute. An authorized operator should:
 
    ```bash
    application_cname="$(aws elasticbeanstalk describe-environments \
-     --environment-names intex-dev --region us-east-2 \
+     --environment-names intex-dev --region ap-southeast-2 \
      --query 'Environments[0].CNAME' --output text)"
    gh variable set APP_URL --repo nickgcioffi/intex --body "http://$application_cname"
    gh variable set DEPLOY_ENABLED --repo nickgcioffi/intex --body true
@@ -117,7 +117,7 @@ until the last minute. An authorized operator should:
    `/health` release verification. Verify scheduled health checks and CloudWatch
    logging resume. No RDS is provisioned by activation.
 
-For context, the tested active configuration costs approximately $13–17/month
+For context, the tested active configuration costs approximately $15–20/month
 before credits/tax/variable usage. Dormancy removes its EC2/root-disk/public-IPv4 and
 health-alarm costs; small retained-storage charges can remain. See [cost details and
 teardown procedures](OPERATIONS.md).

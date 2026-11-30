@@ -64,7 +64,7 @@ export class IntexStack extends Stack {
     const option = (namespace: string, optionName: string, value: string) => ({ namespace, optionName, value });
     const environment = new eb.CfnEnvironment(this, 'Environment', {
       applicationName: application.ref, environmentName: 'intex-dev',
-      solutionStackName: '64bit Amazon Linux 2023 v6.12.3 running Node.js 26',
+      solutionStackName: '64bit Amazon Linux 2023 v6.12.4 running Node.js 26',
       // Omitted VersionLabel intentionally: GitHub owns application version updates.
       // Initial creation runs the AWS sample until the first app deploy.
       optionSettings: [
@@ -104,7 +104,7 @@ export class IntexStack extends Stack {
     const appArn = `arn:${this.partition}:elasticbeanstalk:${this.region}:${this.account}:application/intex`;
     const envArn = `arn:${this.partition}:elasticbeanstalk:${this.region}:${this.account}:environment/intex/intex-dev`;
     const versionArn = `arn:${this.partition}:elasticbeanstalk:${this.region}:${this.account}:applicationversion/intex/*`;
-    const regionCondition = { StringEquals: { 'aws:RequestedRegion': 'us-east-2' } };
+    const regionCondition = { StringEquals: { 'aws:RequestedRegion': this.region } };
     deployRole.addToPolicy(new iam.PolicyStatement({ actions: ['elasticbeanstalk:CreateApplicationVersion'], resources: [appArn, versionArn], conditions: regionCondition }));
     deployRole.addToPolicy(new iam.PolicyStatement({ actions: ['elasticbeanstalk:UpdateEnvironment'], resources: [envArn, versionArn], conditions: regionCondition }));
     // Describe APIs do not all support resource-level authorization; read only.
@@ -131,7 +131,7 @@ export class IntexStack extends Stack {
       actions: ['cloudformation:GetTemplate', 'cloudformation:DescribeStacks', 'cloudformation:DescribeStackResource', 'cloudformation:DescribeStackResources', 'cloudformation:DescribeStackEvents'],
       resources: [`arn:${this.partition}:cloudformation:${this.region}:${this.account}:stack/awseb-${runtimeEnvironmentId.valueAsString}-stack/*`],
       conditions: { StringEquals: {
-        'aws:RequestedRegion': 'us-east-2',
+        'aws:RequestedRegion': this.region,
         'aws:ResourceTag/Project': 'intex',
         'aws:ResourceTag/elasticbeanstalk:environment-name': 'intex-dev',
       } },
@@ -155,7 +155,7 @@ export class IntexStack extends Stack {
       actions: ['cloudformation:UpdateStack'],
       resources: [`arn:${this.partition}:cloudformation:${this.region}:${this.account}:stack/awseb-${runtimeEnvironmentId.valueAsString}-stack/*`],
       conditions: { StringEquals: {
-        'aws:RequestedRegion': 'us-east-2', 'aws:ResourceTag/Project': 'intex',
+        'aws:RequestedRegion': this.region, 'aws:ResourceTag/Project': 'intex',
         'aws:ResourceTag/elasticbeanstalk:environment-name': 'intex-dev',
       } },
     }));
@@ -163,7 +163,7 @@ export class IntexStack extends Stack {
       actions: ['autoscaling:SuspendProcesses', 'autoscaling:ResumeProcesses'],
       resources: [`arn:${this.partition}:autoscaling:${this.region}:${this.account}:autoScalingGroup:*:autoScalingGroupName/awseb-${runtimeEnvironmentId.valueAsString}-stack-AWSEBAutoScalingGroup-*`],
       conditions: { StringEquals: {
-        'aws:RequestedRegion': 'us-east-2', 'autoscaling:ResourceTag/Project': 'intex',
+        'aws:RequestedRegion': this.region, 'autoscaling:ResourceTag/Project': 'intex',
         'autoscaling:ResourceTag/elasticbeanstalk:environment-name': 'intex-dev',
       } },
     }));
@@ -177,7 +177,7 @@ export class IntexStack extends Stack {
     (alarm.node.defaultChild as cw.CfnAlarm).cfnOptions.condition = environmentActive;
     alarm.addAlarmAction(new actions.SnsAction(topic));
     new budgets.CfnBudget(this, 'MonthlyBudget', {
-      budget: { budgetName: 'intex-us-east-2', budgetType: 'COST', timeUnit: 'MONTHLY', budgetLimit: { amount: 20, unit: 'USD' }, costFilters: { Region: ['us-east-2'] } },
+      budget: { budgetName: `intex-${this.region}`, budgetType: 'COST', timeUnit: 'MONTHLY', budgetLimit: { amount: 20, unit: 'USD' }, costFilters: { Region: [this.region] } },
       notificationsWithSubscribers: [80, 100].map(threshold => ({ notification: { notificationType: 'ACTUAL', comparisonOperator: 'GREATER_THAN', threshold, thresholdType: 'PERCENTAGE' }, subscribers: [{ subscriptionType: 'EMAIL', address: email.valueAsString }] })),
     });
     for (const [key, value] of Object.entries({ EnvironmentEnabled: environmentEnabled.valueAsString, DeployRoleArn: deployRole.roleArn, ArtifactBucket: artifacts.bucketName, RuntimeEnvironmentId: runtimeEnvironmentId.valueAsString, ApplicationName: application.ref, EnvironmentName: environment.ref, Endpoint: `http://${environment.attrEndpointUrl}`, VpcId: vpc.vpcId, FutureDatabaseSecurityGroup: dbSg.securityGroupId, IsolatedDatabaseSubnets: vpc.isolatedSubnets.map(s => s.subnetId).join(',') })) new CfnOutput(this, `${key}Output`, { value, condition: ['EnvironmentName', 'Endpoint'].includes(key) ? environmentActive : undefined }).overrideLogicalId(key);

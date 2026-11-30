@@ -67,7 +67,7 @@ not yet part of deployment verification.
 - Pull requests run application tests, dependency audits, CDK checks, infrastructure
   assertions, synthesis and deployment packaging without AWS credentials.
 - Pushes to `main` repeat checks, obtain a short-lived AWS role through GitHub OIDC,
-  upload a versioned bundle, deploy to `intex-dev` in `us-east-2`, and verify both
+  upload a versioned bundle, deploy to `intex-dev` in `ap-southeast-2` (Sydney), and verify both
   Beanstalk health and the exact release served by `/health`.
 - Deployment is intentionally inactive until the owner approves infrastructure,
   provisions the stack and sets `DEPLOY_ENABLED=true` in GitHub repository variables.
@@ -89,3 +89,11 @@ artifacts, application versions, the confirmed SNS subscription and budget remai
 See [dormancy and November 30 activation](docs/DORMANCY.md). Deactivation requires
 approval before resource removal; activation requires approval before paid resources
 are recreated. No automatic November 30 provisioning is scheduled.
+
+## Deployment region: Sydney
+
+The group selected `ap-southeast-2` on November 30. Infrastructure synthesis and
+deployment default to Sydney, with GitHub's `AWS_REGION` repository variable selecting
+the deployment region. IAM permissions and the regional budget follow the stack's
+region. A separate regional stack is provisioned; Ohio resources are not moved or
+deleted automatically. Historical Ohio validation evidence remains documented.

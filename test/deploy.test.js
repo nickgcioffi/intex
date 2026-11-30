@@ -21,6 +21,7 @@ async function fixture(mode, t) {
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync('calls.log', args.join(' ') + '\\n');
+fs.appendFileSync('regions.log', process.env.AWS_REGION + '\\n');
 if (args[1] === 'describe-environments') {
   if (args.includes('Environments[0].Status')) console.log(process.env.MODE === 'busy' ? 'Updating' : 'Ready');
   else if (args.includes('Environments[0].VersionLabel')) console.log('prior');
@@ -48,10 +49,13 @@ test('deployment verifies the actual HTTP release after mocked AWS success', asy
   const server = createApp({ version: 'test-release' }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
+  f.env.AWS_REGION = 'ap-southeast-2';
   f.env.TEST_HOST = `127.0.0.1:${server.address().port}`;
   const result = await exec('bash', [deploy], f);
   assert.match(result.stdout, /Verified \/health for test-release/);
   assert.match(result.stdout, /Deployed test-release/);
+  const regions = (await readFile(path.join(f.dir, 'regions.log'), 'utf8')).trim().split('\n');
+  assert.ok(regions.every(region => region === 'ap-southeast-2'));
   const calls = await readFile(path.join(f.dir, 'calls.log'), 'utf8');
   assert.match(calls, /s3:\/\/test-bucket\/releases\/test-release.zip/);
   assert.match(calls, /update-environment --environment-name intex-dev --version-label test-release/);
@@ -66,4 +70,10 @@ test('deployment rejects missing CloudFormation output before any AWS call', asy
 test('deployment fails promptly when an accepted update reports asynchronous AWS errors', async (t) => {
   const f = await fixture('asyncfailed', t);
   await assert.rejects(exec('bash', [deploy], f), /Downstream deployment denied/);
+});
+
+test('deployment rejects an unconfigured target region before any AWS call', async (t) => {
+  const f = await fixture('ok', t);
+  f.env.AWS_REGION = 'us-west-1';
+  await assert.rejects(exec('bash', [deploy], f), /Unsupported deployment region/);
 });

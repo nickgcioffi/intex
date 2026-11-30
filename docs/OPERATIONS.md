@@ -5,8 +5,13 @@ runbook](DORMANCY.md). PR validation can run while the application environment i
 
 ## Ownership and approval boundaries
 
-Repository: `nickgcioffi/intex`. Region: `us-east-2`. Stack: `IntexPipeline`.
-Application: `intex`. Environment: `intex-dev`. Use a dedicated project AWS account
+Repository: `nickgcioffi/intex`. Region: `ap-southeast-2`. Stack: `IntexPipeline`.
+Application: `intex`. Environment: `intex-dev`.
+
+The Sydney stack is separate from the retained Ohio stack with the same name.
+Always specify the target region. Default synthesis targets Sydney; historical Ohio
+maintenance must use the deployed Ohio template or explicit `-c region=us-east-2`.
+Do not apply a Sydney-synthesized template to Ohio. Use a dedicated project AWS account
 where possible. The implementation creates a dedicated VPC, subnets, security
 groups, instance profile, service role, deployment role, S3 bucket, SNS topic,
 CloudWatch health alarm and AWS Budget. It does not adopt or edit existing VPCs,
@@ -43,10 +48,10 @@ This session used `aws login --profile intex` (AWS CLI >=2.32). Set:
 
 ```bash
 export AWS_PROFILE=intex
-export AWS_REGION=us-east-2
+export AWS_REGION=ap-southeast-2
 aws sts get-caller-identity
 aws iam list-open-id-connect-providers
-aws cloudformation list-stacks --region us-east-2
+aws cloudformation list-stacks --region ap-southeast-2
 aws elasticbeanstalk describe-applications --application-names intex
 aws elasticbeanstalk describe-environments --environment-names intex-dev
 ```
@@ -66,7 +71,7 @@ npm --prefix infra run check
 npm --prefix infra test
 npm --prefix infra run synth
 aws cloudformation validate-template \
-  --template-body file://infra/cdk.out/IntexPipeline.template.json --region us-east-2
+  --template-body file://infra/cdk.out/IntexPipeline.template.json --region ap-southeast-2
 ```
 
 Inspect the synthesized template and create a non-executed CloudFormation change
@@ -87,10 +92,10 @@ After owner approval for an active environment, supply the alert recipient and e
 ```bash
 aws cloudformation deploy --stack-name IntexPipeline \
   --template-file infra/cdk.out/IntexPipeline.template.json \
-  --capabilities CAPABILITY_IAM --region us-east-2 \
+  --capabilities CAPABILITY_IAM --region ap-southeast-2 \
   --parameter-overrides AlertEmail=YOUR_TEAM_EMAIL CreateOidcProvider=true EnvironmentEnabled=true
 aws cloudformation describe-stacks --stack-name IntexPipeline \
-  --region us-east-2 --query 'Stacks[0].Outputs'
+  --region ap-southeast-2 --query 'Stacks[0].Outputs'
 ```
 
 Before enabling GitHub deployment, bind its runtime permissions to the newly
@@ -98,18 +103,18 @@ allocated environment ID (the default `unconfigured` fails closed):
 
 ```bash
 runtime_environment_id="$(aws elasticbeanstalk describe-environments \
-  --environment-names intex-dev --region us-east-2 \
+  --environment-names intex-dev --region ap-southeast-2 \
   --query 'Environments[0].EnvironmentId' --output text)"
 aws cloudformation deploy --stack-name IntexPipeline \
   --template-file infra/cdk.out/IntexPipeline.template.json \
-  --capabilities CAPABILITY_IAM --region us-east-2 \
+  --capabilities CAPABILITY_IAM --region ap-southeast-2 \
   --parameter-overrides RuntimeEnvironmentId="$runtime_environment_id"
 ```
 
 For an existing stack, the CLI preserves other parameter values omitted from this
 update. Confirm the ID is a real `e-...` value, not `None`. Rebind after an environment
 rebuild. Only the deployment role policy changes; no database or extra instance is
-created. Current environment binding: `e-8fetrwpb5e`.
+created. Read the current Sydney environment ID from AWS; do not reuse a historical Ohio ID.
 
 On subsequent updates preserve `CreateOidcProvider=true` if this stack created it.
 Changing the condition can orphan the retained provider; do not toggle it casually.
@@ -124,6 +129,7 @@ Set repository **Actions variables**, not AWS access-key secrets:
 
 | Variable | Value |
 | --- | --- |
+| `AWS_REGION` | `ap-southeast-2` |
 | `AWS_ACCOUNT_ID` | Approved target account ID |
 | `AWS_DEPLOY_ROLE_ARN` | Stack output `DeployRoleArn` |
 | `ARTIFACT_BUCKET` | Stack output `ArtifactBucket` |
@@ -150,7 +156,7 @@ update `intex-dev`; it cannot create stacks, pass IAM roles, terminate environme
 database secrets. Beanstalk may update only its existing, environment-bound internal
 stack with both INTEX tags and suspend/resume processes only on the matching tagged
 Auto Scaling group. No EC2 launch/terminate or Auto Scaling resize permission is granted. Beanstalk also checks `s3:CreateBucket` and reasserts ownership controls on its exact
-Ohio service bucket during updates, even when that bucket already exists. This is
+Sydney service bucket during updates, even when that bucket already exists. This is
 an account/region-wide service bucket and can be shared with other applications.
 Inspect its ownership, ACL, policy and contents before provisioning. Beanstalk may
 add the INTEX instance role to its policy during environment creation; preserve all
@@ -211,9 +217,9 @@ bodies. Beanstalk streams platform/nginx/application logs to CloudWatch with sev
 days retention; logs are deleted when the environment is terminated. Find groups:
 
 ```bash
-aws logs describe-log-groups --log-group-name-prefix /aws/elasticbeanstalk/intex-dev/ --region us-east-2
-aws logs tail /aws/elasticbeanstalk/intex-dev/var/log/web.stdout.log --since 30m --region us-east-2
-aws elasticbeanstalk describe-events --environment-name intex-dev --max-records 20 --region us-east-2
+aws logs describe-log-groups --log-group-name-prefix /aws/elasticbeanstalk/intex-dev/ --region ap-southeast-2
+aws logs tail /aws/elasticbeanstalk/intex-dev/var/log/web.stdout.log --since 30m --region ap-southeast-2
+aws elasticbeanstalk describe-events --environment-name intex-dev --max-records 20 --region ap-southeast-2
 ```
 
 No TLS endpoint is provisioned in this minimal cost configuration. Before real
@@ -264,22 +270,22 @@ keep `/health` independent. No database connectivity has been claimed or tested 
 
 ## Costs and monitoring
 
-Planning allowance in Ohio, 730 running hours/month, USD before tax/credits:
+Planning allowance in Sydney, 730 running hours/month, USD before tax/credits:
 
 | Resource | Approximate monthly allowance |
 | --- | ---: |
-| One Linux t3.micro | $7.60 |
-| 10 GiB gp3 root disk | $0.80 |
+| One Linux t3.micro | $9.64 |
+| 10 GiB gp3 root disk | $0.96 |
 | One public IPv4 address ($0.005/hour) | $3.65 |
-| CloudWatch logs, one health metric/alarm, S3 and SNS at light traffic | $1–4 |
-| Total placeholder | **$13–17/month** |
+| CloudWatch logs, one health metric/alarm, S3 and SNS at light traffic | $1–5 |
+| Total placeholder | **$15–20/month** |
 | RDS / NAT gateway / load balancer | **$0: not provisioned** |
 
 These are estimates, not a quote or spending cap; traffic, log volume, CPU surplus
 credits, storage growth and taxes can increase them. Promotional credits are not
 assumed. Beanstalk itself has no extra service charge. The $20 monthly AWS Budget
-alerts at 80% and 100% actual spend for `us-east-2`. It is deliberately regional and
-can include other Ohio resources; it does not alter other budgets and does not shut
+alerts at 80% and 100% actual spend for `ap-southeast-2`. It is deliberately regional and
+can include other Sydney resources; it does not alter other budgets and does not shut
 anything down. Account-wide/global service costs are outside this budget. Budget
 updates lag usage. Review billing daily during INTEX.
 
@@ -307,3 +313,9 @@ Sources: [Beanstalk pricing](https://aws.amazon.com/elasticbeanstalk/pricing/),
    These can be shared; do not delete them as part of project teardown. Inspect
    residual project storage and billing without changing unrelated resources.
 6. Remove the project repository variables after verifying teardown.
+
+Sydney price-list verification on November 30: Linux t3.micro is $0.0132/hour, gp3
+storage $0.096/GB-month, and in-use IPv4 $0.005/hour. At 730 hours and 10 GB, these
+base resources total $14.25/month, before logging/monitoring/storage requests, traffic,
+CPU surplus credits, taxes and promotional credits. The $15–20 allowance covers a
+light-traffic placeholder; the $20 budget is an alert, not a cap.
