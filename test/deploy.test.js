@@ -62,7 +62,7 @@ globalThis.fetch = (url, options) => {
   if (target.hostname !== 'solomonrc.org') throw new Error('Unexpected hostname');
   if (target.protocol === 'http:') {
     target.protocol = 'https:';
-    return Promise.resolve(new Response(null, { status: 301, headers: { location: target.href } }));
+    return Promise.resolve(new Response(null, { status: 301, headers: { location: target.href.replace('https://solomonrc.org', 'https://solomonrc.org:443') } }));
   }
   return original('http://' + process.env.TEST_HOST + target.pathname, options);
 };

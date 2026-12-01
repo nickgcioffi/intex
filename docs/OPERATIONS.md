@@ -1,6 +1,6 @@
 # INTEX deployment operations
 
-The proposed Sydney ALB conversion, current validation blocker, replacement approval
+The approved Sydney ALB conversion, original validation blocker, deployment evidence
 and revised costs are documented in [ALB-CONVERSION.md](ALB-CONVERSION.md).
 Its HTTPS and cost instructions supersede the historical single-instance notes below.
 
