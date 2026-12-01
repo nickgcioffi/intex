@@ -1,0 +1,5 @@
+<%# Protected routes supply csrfToken. Include this partial to add a logout button. %>
+<form method="post" action="/logout">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <button type="submit">Log out</button>
+</form>
