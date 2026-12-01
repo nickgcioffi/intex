@@ -215,6 +215,7 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     const mfaLimiter = rateLimit({ windowMs: attemptWindow, limit: 30,
         standardHeaders: 'draft-8', legacyHeaders: false });
+    
     app.post('/mfa', requirePending, mfaLimiter, requireCsrf, async (req, res) => {
         const pending = req.session.pendingMfa;
         const code = typeof req.body.mfa_code === 'string' ? req.body.mfa_code.trim() : '';

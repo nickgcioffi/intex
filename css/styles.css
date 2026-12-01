@@ -33,6 +33,23 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .skip-link:focus { transform: translateY(0); }
 .prototype-note { min-height: 31px; display: flex; justify-content: center; align-items: center; gap: 8px; padding: 5px 16px; background: #254b41; color: #f3f1e9; font-size: 11px; letter-spacing: .045em; text-align: center; }
 .prototype-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--gold); }
+.utility-bar {
+  background: var(--green-pale);
+  border-bottom: 1px solid var(--line);
+}
+.utility-inner {
+  display: flex;
+  justify-content: flex-end;
+}
+.utility-inner a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--green-deep);
+  font-size: 13px;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
 .site-header { position: sticky; z-index: 10; top: 0; border-bottom: 1px solid rgba(24,61,53,.08); background: rgba(245,244,237,.95); backdrop-filter: blur(14px); }
 .header-inner { min-height: 82px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .brand { display: inline-flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; flex-shrink: 0; }
