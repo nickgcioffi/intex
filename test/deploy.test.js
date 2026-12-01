@@ -16,6 +16,7 @@ async function fixture(mode, t) {
   await mkdir(path.join(dir, 'dist'));
   await mkdir(path.join(dir, 'scripts'));
   await copyFile('scripts/verify-health.mjs', path.join(dir, 'scripts/verify-health.mjs'));
+  await copyFile('scripts/verify-https.mjs', path.join(dir, 'scripts/verify-https.mjs'));
   await writeFile(path.join(dir, 'dist/application.zip'), 'control-plane-test-bundle');
   await writeFile(path.join(dir, 'bin/aws'), `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -44,14 +45,31 @@ test('deployment surfaces AWS denial without reporting success', async (t) => {
   const f = await fixture('denied', t);
   await assert.rejects(exec('bash', [deploy], f), /AccessDenied/);
 });
-test('deployment verifies the actual HTTP release after mocked AWS success', async (t) => {
+test('deployment verifies redirect and actual release with mocked AWS and TLS transport', async (t) => {
   const f = await fixture('ok', t);
   const server = createApp({ version: 'test-release' }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   f.env.AWS_REGION = 'ap-southeast-2';
   f.env.TEST_HOST = `127.0.0.1:${server.address().port}`;
+  f.env.APP_URL = 'https://solomonrc.org';
+  // Mock the ALB transport, while /health still exercises the real application.
+  const transport = path.join(f.dir, 'transport.mjs');
+  await writeFile(transport, `
+const original = globalThis.fetch;
+globalThis.fetch = (url, options) => {
+  const target = new URL(url);
+  if (target.hostname !== 'solomonrc.org') throw new Error('Unexpected hostname');
+  if (target.protocol === 'http:') {
+    target.protocol = 'https:';
+    return Promise.resolve(new Response(null, { status: 301, headers: { location: target.href } }));
+  }
+  return original('http://' + process.env.TEST_HOST + target.pathname, options);
+};
+`);
+  f.env.NODE_OPTIONS = `--import=${transport}`;
   const result = await exec('bash', [deploy], f);
+  assert.match(result.stdout, /Verified HTTP-to-HTTPS redirect/);
   assert.match(result.stdout, /Verified \/health for test-release/);
   assert.match(result.stdout, /Deployed test-release/);
   const regions = (await readFile(path.join(f.dir, 'regions.log'), 'utf8')).trim().split('\n');

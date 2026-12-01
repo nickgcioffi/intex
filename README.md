@@ -71,8 +71,10 @@ not yet part of deployment verification.
   Beanstalk health and the exact release served by `/health`.
 - Deployment is intentionally inactive until the owner approves infrastructure,
   provisions the stack and sets `DEPLOY_ENABLED=true` in GitHub repository variables.
-- The single-instance environment uses HTTP and accepts brief downtime during
-  deployment. Add TLS before using real credentials or sensitive application data.
+- The proposed Sydney environment uses a dedicated Application Load Balancer with
+  HTTPS for `solomonrc.org`, HTTP-to-HTTPS redirection and 1–2 `t3.micro` instances.
+  See [the ALB conversion review](docs/ALB-CONVERSION.md) for the approval-gated rollout.
+  Application deployments retain `AllAtOnce` and can cause brief downtime.
 
 See [the operations runbook](docs/OPERATIONS.md) for AWS setup, GitHub configuration,
 team onboarding, testing, rollback, PostgreSQL preparation, costs and teardown.

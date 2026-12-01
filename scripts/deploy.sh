@@ -19,7 +19,7 @@ aws elasticbeanstalk create-application-version --application-name "$app" --vers
   --source-bundle "S3Bucket=$ARTIFACT_BUCKET,S3Key=$key" --description "INTEX release $VERSION"
 previous="$(aws elasticbeanstalk describe-environments --environment-names "$environment" --query 'Environments[0].VersionLabel' --output text)"
 printf 'Previous version: %s\nNew version: %s\n' "$previous" "$VERSION"
-# Wait for Ready + exact version + Green, then exercise the actual HTTP application.
+# Wait for Ready + exact version + Green, then verify TLS, redirect and /health.
 deployment_started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 aws elasticbeanstalk update-environment --environment-name "$environment" --version-label "$VERSION" --output json > dist/update.json
 for attempt in $(seq 1 90); do
@@ -30,7 +30,8 @@ const e = JSON.parse(fs.readFileSync('dist/environment.json')).Environments[0];
 process.exit(e?.Status === 'Ready' && e.VersionLabel === process.argv[2] && e.Health === 'Green' ? 0 : 1);
 JS
   then
-    endpoint="$(node --input-type=module -e "import fs from 'node:fs'; console.log('http://' + JSON.parse(fs.readFileSync('dist/environment.json')).Environments[0].CNAME)")"
+    endpoint="${APP_URL:-https://solomonrc.org}"
+    node scripts/verify-https.mjs "$endpoint"
     node scripts/verify-health.mjs "$endpoint" "$VERSION"
     printf 'Deployed %s to %s\n' "$VERSION" "$endpoint"
     exit 0
