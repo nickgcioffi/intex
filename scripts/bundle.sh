@@ -6,12 +6,11 @@ mkdir -p dist
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 # Explicit allowlist: no credentials, dev dependencies, IaC or .git in production.
-cp package.json package-lock.json Procfile "$stage/"
-cp -R src "$stage/src"
+cp index.js package.json package-lock.json Procfile "$stage/"
 cp -R views css "$stage/"
 if [[ -d public ]]; then cp -R public "$stage/public"; fi
 cp -R .ebextensions "$stage/.ebextensions"
-printf '{"version":"%s"}\n' "$version" > "$stage/src/version.json"
+printf '{"version":"%s"}\n' "$version" > "$stage/version.json"
 output="$PWD/dist/application.zip"
 rm -f "$output"
 (cd "$stage" && zip -qr "$output" .)

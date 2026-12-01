@@ -4,8 +4,7 @@ import request from 'supertest';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createApp } from '../src/app.js';
-import { databaseConfig, createDatabasePool } from '../src/database.js';
+import { createApp, databaseConfig, createDatabasePool } from '../index.js';
 
 test('health works without a database and identifies deployed version', async () => {
   const response = await request(createApp({ version: 'abc123' })).get('/health').expect(200);

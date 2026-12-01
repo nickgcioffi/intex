@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import session from 'express-session';
 import bcrypt from 'bcrypt';
-import { createApp } from '../src/app.js';
+import { createApp } from '../index.js';
 
 const password = 'test-password';
 const password_hash = await bcrypt.hash(password, 4);
@@ -109,7 +109,11 @@ test('public routes and health work without a database; login explains missing c
   assert.equal((await login(agent)).status, 503);
 });
 
-test('production startup requires a secret and persistent session store', () => {
-  assert.throws(() => createApp({ env: { NODE_ENV: 'production' } }), /SESSION_SECRET/);
-  assert.throws(() => createApp({ env: { NODE_ENV: 'production', SESSION_SECRET: 'test' } }), /database/);
+test('production serves public pages while authentication is unconfigured', async () => {
+  const app = createApp({ env: { NODE_ENV: 'production' } });
+  await request(app).get('/').expect(200);
+  await request(app).get('/health').expect(200);
+  await request(app).get('/login').expect(503);
+  await request(app).post('/login').expect(503);
+  await request(app).get('/admin/dashboard').expect(302).expect('Location', '/login');
 });

@@ -57,13 +57,12 @@ The project uses AWS promotional credits to offset eligible infrastructure expen
 
 ## CI/CD implementation
 
-The architecture above is the project roadmap. The initial implementation deliberately
-runs **only a placeholder application**; **RDS is not provisioned** and PostgreSQL is
-not yet part of deployment verification.
+The app can deploy with public routes and a health endpoint while PostgreSQL is
+being set up. Deployment verification checks the HTTP response and release version.
 
 - Node.js 26 / Express: `npm ci`, `npm test`, `npm start` (port 5000).
 - `GET /health` returns `{"status":"ok","version":"local"}` locally and the release
-  identifier when deployed. `GET /` identifies the project.
+  identifier when deployed. `GET /` renders the public home template.
 - Pull requests run application tests, dependency audits, CDK checks, infrastructure
   assertions, synthesis and deployment packaging without AWS credentials.
 - Pushes to `main` repeat checks, obtain a short-lived AWS role through GitHub OIDC,
@@ -102,15 +101,15 @@ deleted automatically. Historical Ohio validation evidence remains documented.
 
 ## Application routes and authentication
 
-`src/server.js` loads `.env`, connects the optional PostgreSQL pool, starts port 5000,
-and handles shutdown. `src/app.js` configures Express, EJS, static assets, middleware,
-and routes. Copy `.env.example` to `.env` for local configuration, then run `npm start`.
+`index.js` loads `.env`, configures PostgreSQL and Express, defines routes and
+authentication, and starts the server on port 5000 by default. Copy `.env.example`
+to `.env` for local configuration, then run `npm start`.
 The home route now renders `views/public/index.ejs`; `/health` retains its release JSON.
 Most public, admin, and field templates are still placeholders supplied for the team.
 Only login and the staff dashboard have basic working markup.
 
 Public GET routes: `/`, `/about`, `/ourwork`, `/pillar/:id`, `/impact-map`,
-`/accountability`, `/getinvolved`, `/contact`, `/businesses`, `/business/:id`,
+`/accountability`, `/getinvolved`, `/contact`, `/businesses`, `/business`, `/business/:id`,
 `/university-projects`, and `/university-application`. CSS is served at `/css`;
 files in an optional `public/` folder are served from the site root.
 These are page routes; business data and application/inquiry submission handlers
@@ -122,7 +121,7 @@ Authentication follows the Simple project's session + bcrypt pattern:
 - `/admin` redirects to `/admin/dashboard`. All `/admin/*` tools require the
   `admin` or `staff` role. `/field/*` pages allow `admin`, `staff`, or `field_rep`.
   These are the initial exact `roles.role_name` values; adjust the role lists in
-  `app.js` if the team chooses different names or finer permissions.
+  `index.js` if the team chooses different names or finer permissions.
 - POST `/logout` destroys the session. Protected templates receive `user` and
   `csrfToken`; include `views/partials/logout.ejs` for the logout form.
 - Login and logout require a hidden `_csrf` form field. Use the same CSRF middleware
@@ -139,9 +138,9 @@ empty database. Provision roles and users separately. Sessions use PostgreSQL's
 Without a database, development can serve public pages and the login form, but
 login returns 503. Local sessions otherwise use memory and reset on restart.
 
-Production (`NODE_ENV=production`) requires `SESSION_SECRET`, PostgreSQL, and HTTPS
-for secure session cookies. Set `TRUST_PROXY_HOPS` to the trusted proxy count when
-HTTPS terminates upstream. `/health` does not query PostgreSQL. Deployment bundles
-include views and CSS; database migrations and environment configuration must be
-completed separately before enabling authentication in a deployed environment.
+Production serves public pages and `/health` before authentication is configured.
+To enable production login, configure `SESSION_SECRET`, PostgreSQL, and HTTPS for
+secure session cookies. Set `TRUST_PROXY_HOPS` to the trusted proxy count when HTTPS
+terminates upstream. CI starts the unpacked deployment bundle and checks that
+`/health` reports its release version.
 Session configuration follows the [Express session documentation](https://expressjs.com/en/resources/middleware/session/).
