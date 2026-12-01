@@ -1,0 +1,25 @@
+<%- include('../partials/public-head', { title: 'Contact' }) %>
+<%- include('../partials/site-header') %>
+<main id="main">
+  <section class="page-hero"><div class="shell page-hero-inner"><p class="eyebrow">Contact</p><h1>Let’s start with a conversation.</h1><p class="lead">Share what brings you here and what kind of connection you’re looking for. The team can follow up to learn more.</p></div></section>
+  <section class="section shell form-layout">
+    <aside class="form-aside"><p class="eyebrow">A personal connection</p><h2>Reach the right person.</h2><p>We welcome questions about giving, university projects, local enterprises, volunteer support, and partnership ideas.</p><div class="contact-card"><small>Partnership contact · sample placeholder</small><strong>Ruth Sove</strong><p>Partnerships lead · sample contact details to confirm</p><p style="margin-top:9px">Replace this profile with SR&amp;C’s approved contact name, email, and phone number.</p></div><p class="field-hint" style="margin-top:14px">This prototype does not store or send form submissions.</p></aside>
+    <form class="contact-form" data-demo-form>
+      <div class="field"><label for="inquiry-type">I’m contacting you as a…</label><select id="inquiry-type" name="inquiryType" required><option value="">Choose one</option><option value="donor">Individual donor</option><option value="funder">Institutional funder</option><option value="university">University team</option><option value="business">Business or organization</option><option value="volunteer/mentor">Volunteer or mentor</option><option value="other">Other</option></select></div>
+      <div class="field"><label for="full-name">Your name</label><input id="full-name" name="name" autocomplete="name" required></div>
+      <div class="field"><label for="email">Email address</label><input id="email" type="email" name="email" autocomplete="email" required></div>
+      <div class="field"><label for="organization">Organization and role <span class="muted">(optional)</span></label><input id="organization" name="organization" autocomplete="organization-title"></div>
+      <div class="field"><label for="country">Country / state</label><input id="country" name="country" autocomplete="country-name" required></div>
+      <div class="field"><label for="support">How would you like to help?</label><select id="support" name="support" required><option value="">Choose a type of support</option><option>Funding</option><option>Student projects</option><option>Mentoring</option><option>Expertise</option><option>In-kind support</option><option>Partnership idea</option></select></div>
+      <div class="field field-wide"><label for="pillars">Pillars of interest</label><select id="pillars" name="pillars" multiple size="3" required><option>Education</option><option>Basic human needs</option><option>Job creation</option></select><span class="field-hint">On a computer, use Ctrl or Command to choose more than one.</span></div>
+      <div class="field field-wide"><label for="message">What would you like to discuss?</label><textarea id="message" name="message" required></textarea></div>
+      <div class="field field-wide"><label class="consent"><input type="checkbox" name="contactConsent" required><span>I agree that SR&amp;C may contact me about this inquiry. This prototype form does not send or save your information.</span></label></div>
+      <div class="field field-wide"><label class="consent"><input type="checkbox" name="newsletter"><span>Send me occasional updates about SR&amp;C’s work (optional).</span></label></div>
+      <p class="form-message" data-form-message tabindex="-1" aria-live="polite" hidden></p>
+      <button class="button field-wide" type="submit">Send inquiry <span aria-hidden="true">↗</span></button>
+    </form>
+  </section>
+</main>
+<%- include('../partials/site-footer') %>
+</body>
+</html>

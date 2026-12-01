@@ -1,1 +1,23 @@
-<%# Visitors explore SRCA projects and businesses across the Solomon Islands. Map locations and details come from approved field entries. %>
+<%- include('../partials/public-head', { title: 'Impact map' }) %>
+<%- include('../partials/site-header') %>
+<main id="main">
+  <section class="page-hero"><div class="shell page-hero-inner"><p class="eyebrow">Impact map</p><h1>See where community-led work is growing.</h1><p class="lead">Explore a preview of how the site can connect projects and local enterprises with the places they serve across the Solomon Islands.</p><span class="demo-label">Map illustration · not geographically precise</span></div></section>
+  <section class="section shell"><div class="map-layout">
+    <div class="map-panel" role="img" aria-label="Illustrative map of the Solomon Islands archipelago with sample project locations; not geographically precise">
+      <span class="map-water-label one">Solomon Sea</span><span class="map-water-label two">Pacific Ocean</span>
+      <svg class="archipelago" viewBox="0 0 600 430" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+        <path class="island" d="M70 117l35-12 29 8 17 18-15 9-38-3-29 8-18-10z"/><path class="island" d="M145 167l47-18 37 9 20 15-29 12-35 2-27 17-29-13z"/>
+        <path class="island" d="M208 206l39-5 25 10-16 15-37 7-28-10z"/><path class="island" d="M275 238l36-17 40 5 26 20-20 15-46-2-32 12-25-15z"/>
+        <path class="island" d="M347 279l41-10 34 9 17 20-38 11-42-7-24 8-13-15z"/><path class="island" d="M416 324l24-8 20 9-12 13-24 2-15-7z"/>
+        <path class="island" d="M466 359l18-4 14 7-10 10-18 1-9-6z"/><path class="island" d="M90 222l15-5 11 5-8 8-14-1z"/><path class="island" d="M174 275l14-5 12 6-9 8-13-2z"/>
+        <circle class="map-pin-ring" cx="235" cy="213" r="15"/><circle class="map-pin" cx="235" cy="213" r="6"/><circle class="map-pin-ring" cx="345" cy="279" r="15"/><circle class="map-pin" cx="345" cy="279" r="6"/><circle class="map-pin-ring" cx="418" cy="325" r="15"/><circle class="map-pin" cx="418" cy="325" r="6"/>
+      </svg>
+      <div class="map-legend"><span><i></i> Sample project location</span></div>
+    </div>
+    <div class="map-list"><article class="map-list-card"><span class="tag">Sample · education</span><h3>Learning support</h3><p>Illustrative project entry · details awaiting review</p><div class="map-location"><span>Guadalcanal Province</span><b>EXAMPLE</b></div></article><article class="map-list-card"><span class="tag">Sample · basic needs</span><h3>Water access</h3><p>Illustrative project entry · details awaiting review</p><div class="map-location"><span>Malaita Province</span><b>EXAMPLE</b></div></article><article class="map-list-card"><span class="tag">Sample · job creation</span><h3>Enterprise pathway</h3><p>Illustrative business entry · details awaiting review</p><div class="map-location"><span>Western Province</span><b>EXAMPLE</b></div></article></div>
+  </div><p class="notice" style="margin-top:18px">This preview map is decorative and the sample locations are fictional. In the finished site, only approved field entries will appear, with an as-of date and consented photos or stories.</p></section>
+  <section class="section-tight shell"><div class="opportunity-card"><p class="eyebrow">Follow the progress</p><h2>Every point on the map should tell a useful story.</h2><p>Learn how staff review field updates before they become public results.</p><a class="button" href="/accountability">How we share progress</a></div></section>
+</main>
+<%- include('../partials/site-footer') %>
+</body>
+</html>
