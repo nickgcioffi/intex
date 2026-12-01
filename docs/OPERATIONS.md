@@ -1,5 +1,9 @@
 # INTEX deployment operations
 
+The proposed Sydney ALB conversion, current validation blocker, replacement approval
+and revised costs are documented in [ALB-CONVERSION.md](ALB-CONVERSION.md).
+Its HTTPS and cost instructions supersede the historical single-instance notes below.
+
 For the period before the November 30 project start, use the [dormancy and activation
 runbook](DORMANCY.md). PR validation can run while the application environment is off.
 

@@ -4,11 +4,11 @@ import { App } from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { IntexStack } from '../stack.js';
 const template = () => Template.fromStack(new IntexStack(new App(), 'Test', { env: { account: '123456789012', region: 'ap-southeast-2' } }));
-test('single instance and no RDS, NAT gateway or load balancer', () => {
+test('Beanstalk owns a dedicated ALB; no duplicate ALB, RDS or NAT gateway', () => {
   const t = template();
   for (const type of ['AWS::RDS::DBInstance', 'AWS::RDS::DBCluster', 'AWS::EC2::NatGateway', 'AWS::ElasticLoadBalancingV2::LoadBalancer']) t.resourceCountIs(type, 0);
   t.hasResourceProperties('AWS::ElasticBeanstalk::Environment', { OptionSettings: Match.arrayWith([
-    { Namespace: 'aws:elasticbeanstalk:environment', OptionName: 'EnvironmentType', Value: 'SingleInstance' },
+    { Namespace: 'aws:elasticbeanstalk:environment', OptionName: 'EnvironmentType', Value: 'LoadBalanced' },
     { Namespace: 'aws:ec2:instances', OptionName: 'InstanceTypes', Value: 't3.micro' },
     { Namespace: 'aws:elasticbeanstalk:cloudwatch:logs', OptionName: 'RetentionInDays', Value: '7' },
   ]) });
@@ -76,4 +76,31 @@ test('deployment can ensure only its seven environment log groups', () => {
       Condition: { StringEquals: { 'aws:RequestedRegion': 'ap-southeast-2' } },
     })]) },
   });
+});
+
+
+test('conversion keeps VPC, instance security group, both public subnets and explicit ALB group', () => {
+  const json = template().toJSON();
+  const options = json.Resources.Environment.Properties.OptionSettings;
+  const value = (ns: string, name: string) => options.find((o: any) => o.Namespace === ns && o.OptionName === name)?.Value;
+  assert.equal(value('aws:elasticbeanstalk:environment', 'LoadBalancerType'), 'application');
+  assert.deepEqual(value('aws:elbv2:loadbalancer', 'SecurityGroups'), { Ref: 'AlbSecurityGroupId' });
+  assert.deepEqual(value('aws:elbv2:loadbalancer', 'ManagedSecurityGroup'), { Ref: 'AlbSecurityGroupId' });
+  assert.equal(value('aws:autoscaling:launchconfiguration', 'DisableDefaultEC2SecurityGroup'), 'true');
+  const sg = Object.entries<any>(json.Resources).find(([, r]) => r.Type === 'AWS::EC2::SecurityGroup' && r.Properties.GroupDescription === 'INTEX application: HTTP only; no SSH')!;
+  assert.deepEqual(value('aws:autoscaling:launchconfiguration', 'SecurityGroups'), { 'Fn::GetAtt': [sg[0], 'GroupId'] });
+  assert.deepEqual(sg[1].Properties.SecurityGroupIngress, [{ Description: 'Allow HTTP from ALB', FromPort: 80, IpProtocol: 'tcp', SourceSecurityGroupId: { Ref: 'AlbSecurityGroupId' }, ToPort: 80 }]);
+  assert.equal(value('aws:autoscaling:asg', 'MinSize'), '1');
+  assert.equal(value('aws:autoscaling:asg', 'MaxSize'), '2');
+  const subnets = value('aws:ec2:vpc', 'Subnets');
+  assert.deepEqual(value('aws:ec2:vpc', 'ELBSubnets'), subnets);
+  assert.equal(subnets['Fn::Join'][1].filter((part: any) => part.Ref).length, 2);
+  assert.equal(value('aws:elasticbeanstalk:environment:process:default', 'HealthCheckPath'), '/health');
+  assert.equal(value('aws:elbv2:listener:443', 'Protocol'), 'HTTPS');
+  assert.deepEqual(value('aws:elbv2:listener:443', 'SSLCertificateArns'), { Ref: 'HttpsCertificateArn' });
+  assert.equal(json.Resources.Environment.Properties.VersionLabel, undefined);
+  assert.equal(Object.values<any>(json.Resources).filter(r => r.Type === 'AWS::EC2::VPC')[0].Properties.CidrBlock, '10.42.0.0/16');
+  assert.equal(json.Parameters.AlbSecurityGroupId.Default, 'sg-08a0fc48325fe0ba2');
+  assert.equal(json.Resources.AlbHttpsIngress.Properties.FromPort, 443);
+  assert.equal(json.Resources.AlbHttpEgress.Properties.ToPort, 80);
 });

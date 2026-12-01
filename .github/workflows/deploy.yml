@@ -19,6 +19,7 @@ jobs:
       id-token: write
     env:
       AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+      APP_URL: ${{ vars.APP_URL || 'https://solomonrc.org' }}
       ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
       VERSION: git-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:

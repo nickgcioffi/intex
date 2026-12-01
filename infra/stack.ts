@@ -12,8 +12,21 @@ export class IntexStack extends Stack {
   constructor(scope: Construct, id: string, props: StackProps = {}) {
     // No CDK assets or account-wide bootstrap stack required.
     super(scope, id, { ...props, synthesizer: new BootstraplessSynthesizer() });
-    this.templateOptions.description = 'Dedicated INTEX single-instance Node.js deployment. No database, NAT or load balancer.';
+    this.templateOptions.description = 'INTEX ALB-backed Node.js deployment. No database or NAT gateway.';
     Tags.of(this).add('Project', 'intex');
+    const albSecurityGroupId = new CfnParameter(this, 'AlbSecurityGroupId', {
+      type: 'AWS::EC2::SecurityGroup::Id', default: 'sg-08a0fc48325fe0ba2',
+      description: 'Existing intex-alb-sg in the INTEX VPC; referenced, never recreated.',
+    });
+    const certificateArn = new CfnParameter(this, 'HttpsCertificateArn', {
+      type: 'String', default: 'arn:aws:acm:ap-southeast-2:600138214348:certificate/4c65dd81-79ac-4286-ab4e-26e687e8d64a',
+      allowedPattern: 'arn:[^:]+:acm:[^:]+:[0-9]{12}:certificate/[a-f0-9-]+',
+      description: 'Existing issued regional ACM certificate covering the application hostname.',
+    });
+    const hostname = new CfnParameter(this, 'ApplicationHostname', {
+      type: 'String', default: 'solomonrc.org', allowedPattern: '[a-z0-9][a-z0-9.-]+\\.[a-z]{2,}',
+      description: 'Certificate-covered DNS name, pointed to the Beanstalk CNAME at the external DNS provider.',
+    });
     const email = new CfnParameter(this, 'AlertEmail', { type: 'String', allowedPattern: '[^@\\s]+@[^@\\s]+\\.[^@\\s]+', description: 'Team owner email for budget and health alerts.' });
     const environmentEnabled = new CfnParameter(this, 'EnvironmentEnabled', {
       type: 'String', default: 'true', allowedValues: ['true', 'false'],
@@ -40,8 +53,17 @@ export class IntexStack extends Stack {
       ],
     });
     const appSg = new ec2.SecurityGroup(this, 'ApplicationSecurityGroup', { vpc, description: 'INTEX application: HTTP only; no SSH' });
-    // Public placeholder web service; this SG is new and dedicated to INTEX.
-    appSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), 'Public placeholder HTTP');
+    // Keep the original logical ID and adopt its manually corrected inline rule.
+    // The existing HTTP ingress on intex-alb-sg stays externally owned.
+    appSg.addIngressRule(ec2.Peer.securityGroupId(albSecurityGroupId.valueAsString), ec2.Port.tcp(80), 'Allow HTTP from ALB');
+    const albHttpsIngress = new ec2.CfnSecurityGroupIngress(this, 'AlbHttpsIngress', {
+      groupId: albSecurityGroupId.valueAsString, ipProtocol: 'tcp', fromPort: 443, toPort: 443,
+      cidrIp: '0.0.0.0/0', description: 'Public HTTPS to INTEX ALB',
+    });
+    const albHttpEgress = new ec2.CfnSecurityGroupEgress(this, 'AlbHttpEgress', {
+      groupId: albSecurityGroupId.valueAsString, ipProtocol: 'tcp', fromPort: 80, toPort: 80,
+      destinationSecurityGroupId: appSg.securityGroupId, description: 'HTTP and health checks to INTEX instances',
+    });
     const dbSg = new ec2.SecurityGroup(this, 'FutureDatabaseSecurityGroup', { vpc, description: 'Reserved for future approved RDS; no database provisioned' });
     dbSg.addIngressRule(appSg, ec2.Port.tcp(5432), 'PostgreSQL from application only');
     const artifacts = new s3.Bucket(this, 'Artifacts', {
@@ -68,7 +90,18 @@ export class IntexStack extends Stack {
       // Omitted VersionLabel intentionally: GitHub owns application version updates.
       // Initial creation runs the AWS sample until the first app deploy.
       optionSettings: [
-        option('aws:elasticbeanstalk:environment', 'EnvironmentType', 'SingleInstance'),
+        option('aws:elasticbeanstalk:environment', 'EnvironmentType', 'LoadBalanced'),
+        option('aws:elasticbeanstalk:environment', 'LoadBalancerType', 'application'),
+        option('aws:elbv2:loadbalancer', 'SecurityGroups', albSecurityGroupId.valueAsString),
+        option('aws:elbv2:loadbalancer', 'ManagedSecurityGroup', albSecurityGroupId.valueAsString),
+        option('aws:elbv2:listener:default', 'ListenerEnabled', 'true'),
+        option('aws:elbv2:listener:443', 'ListenerEnabled', 'true'),
+        option('aws:elbv2:listener:443', 'Protocol', 'HTTPS'),
+        option('aws:elbv2:listener:443', 'SSLCertificateArns', certificateArn.valueAsString),
+        option('aws:elasticbeanstalk:environment:process:default', 'Port', '80'),
+        option('aws:elasticbeanstalk:environment:process:default', 'Protocol', 'HTTP'),
+        option('aws:elasticbeanstalk:environment:process:default', 'HealthCheckPath', '/health'),
+        option('aws:elasticbeanstalk:environment:process:default', 'MatcherHTTPCode', '200'),
         option('aws:elasticbeanstalk:environment', 'ServiceRole', serviceRole.roleArn),
         option('aws:autoscaling:launchconfiguration', 'IamInstanceProfile', profile.ref),
         option('aws:autoscaling:launchconfiguration', 'SecurityGroups', appSg.securityGroupId),
@@ -77,9 +110,11 @@ export class IntexStack extends Stack {
         option('aws:autoscaling:launchconfiguration', 'RootVolumeType', 'gp3'),
         option('aws:autoscaling:launchconfiguration', 'RootVolumeSize', '10'),
         option('aws:ec2:instances', 'InstanceTypes', 't3.micro'),
-        option('aws:autoscaling:asg', 'MinSize', '1'), option('aws:autoscaling:asg', 'MaxSize', '1'),
+        option('aws:autoscaling:asg', 'MinSize', '1'), option('aws:autoscaling:asg', 'MaxSize', '2'),
         option('aws:ec2:vpc', 'VPCId', vpc.vpcId),
-        option('aws:ec2:vpc', 'Subnets', vpc.publicSubnets[0].subnetId),
+        option('aws:ec2:vpc', 'Subnets', vpc.publicSubnets.map(s => s.subnetId).join(',')),
+        option('aws:ec2:vpc', 'ELBSubnets', vpc.publicSubnets.map(s => s.subnetId).join(',')),
+        option('aws:ec2:vpc', 'ELBScheme', 'public'),
         option('aws:ec2:vpc', 'AssociatePublicIpAddress', 'true'),
         option('aws:elasticbeanstalk:application:environment', 'NODE_ENV', 'production'),
         option('aws:elasticbeanstalk:application:environment', 'PORT', '5000'),
@@ -93,6 +128,7 @@ export class IntexStack extends Stack {
       ],
     });
     environment.cfnOptions.condition = environmentActive;
+    environment.node.addDependency(albHttpsIngress, albHttpEgress);
     // The instance's source-bundle permission must exist before EC2 bootstraps.
     environment.node.addDependency(instanceRole.node.findChild('DefaultPolicy'));
     const deployRole = new iam.Role(this, 'GitHubDeployRole', {
@@ -188,6 +224,6 @@ export class IntexStack extends Stack {
       budget: { budgetName: `intex-${this.region}`, budgetType: 'COST', timeUnit: 'MONTHLY', budgetLimit: { amount: 20, unit: 'USD' }, costFilters: { Region: [this.region] } },
       notificationsWithSubscribers: [80, 100].map(threshold => ({ notification: { notificationType: 'ACTUAL', comparisonOperator: 'GREATER_THAN', threshold, thresholdType: 'PERCENTAGE' }, subscribers: [{ subscriptionType: 'EMAIL', address: email.valueAsString }] })),
     });
-    for (const [key, value] of Object.entries({ EnvironmentEnabled: environmentEnabled.valueAsString, DeployRoleArn: deployRole.roleArn, ArtifactBucket: artifacts.bucketName, RuntimeEnvironmentId: runtimeEnvironmentId.valueAsString, ApplicationName: application.ref, EnvironmentName: environment.ref, Endpoint: `http://${environment.attrEndpointUrl}`, VpcId: vpc.vpcId, FutureDatabaseSecurityGroup: dbSg.securityGroupId, IsolatedDatabaseSubnets: vpc.isolatedSubnets.map(s => s.subnetId).join(',') })) new CfnOutput(this, `${key}Output`, { value, condition: ['EnvironmentName', 'Endpoint'].includes(key) ? environmentActive : undefined }).overrideLogicalId(key);
+    for (const [key, value] of Object.entries({ EnvironmentEnabled: environmentEnabled.valueAsString, DeployRoleArn: deployRole.roleArn, ArtifactBucket: artifacts.bucketName, RuntimeEnvironmentId: runtimeEnvironmentId.valueAsString, ApplicationName: application.ref, EnvironmentName: environment.ref, Endpoint: `https://${hostname.valueAsString}`, LoadBalancerEndpoint: environment.attrEndpointUrl, VpcId: vpc.vpcId, FutureDatabaseSecurityGroup: dbSg.securityGroupId, IsolatedDatabaseSubnets: vpc.isolatedSubnets.map(s => s.subnetId).join(',') })) new CfnOutput(this, `${key}Output`, { value, condition: ['EnvironmentName', 'Endpoint', 'LoadBalancerEndpoint'].includes(key) ? environmentActive : undefined }).overrideLogicalId(key);
   }
 }
