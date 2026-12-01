@@ -99,3 +99,49 @@ deployment default to Sydney, with GitHub's `AWS_REGION` repository variable sel
 the deployment region. IAM permissions and the regional budget follow the stack's
 region. A separate regional stack is provisioned; Ohio resources are not moved or
 deleted automatically. Historical Ohio validation evidence remains documented.
+
+## Application routes and authentication
+
+`src/server.js` loads `.env`, connects the optional PostgreSQL pool, starts port 5000,
+and handles shutdown. `src/app.js` configures Express, EJS, static assets, middleware,
+and routes. Copy `.env.example` to `.env` for local configuration, then run `npm start`.
+The home route now renders `views/public/index.ejs`; `/health` retains its release JSON.
+Most public, admin, and field templates are still placeholders supplied for the team.
+Only login and the staff dashboard have basic working markup.
+
+Public GET routes: `/`, `/about`, `/ourwork`, `/pillar/:id`, `/impact-map`,
+`/accountability`, `/getinvolved`, `/contact`, `/businesses`, `/business/:id`,
+`/university-projects`, and `/university-application`. CSS is served at `/css`;
+files in an optional `public/` folder are served from the site root.
+These are page routes; business data and application/inquiry submission handlers
+still need to be implemented.
+
+Authentication follows the Simple project's session + bcrypt pattern:
+
+- GET/POST `/login` (also `/admin/login`) signs in an existing active user.
+- `/admin` redirects to `/admin/dashboard`. All `/admin/*` tools require the
+  `admin` or `staff` role. `/field/*` pages allow `admin`, `staff`, or `field_rep`.
+  These are the initial exact `roles.role_name` values; adjust the role lists in
+  `app.js` if the team chooses different names or finer permissions.
+- POST `/logout` destroys the session. Protected templates receive `user` and
+  `csrfToken`; include `views/partials/logout.ejs` for the logout form.
+- Login and logout require a hidden `_csrf` form field. Use the same CSRF middleware
+  for future state-changing routes. Login is limited to 10 attempts per IP per
+  15 minutes per process.
+- No public signup route is provided for staff accounts. Provision users in
+  `public.users` with a bcrypt `password_hash` and an assigned role. Generate a hash
+  locally with `await bcrypt.hash(password, 12)`; do not store plaintext passwords.
+
+To enable login, configure `DATABASE_URL` (and `DB_SSL_CA_FILE` for a remote DB),
+then apply `sql/intex_auth_schema.sql` and `sql/intex_session_schema.sql` once to an
+empty database. Provision roles and users separately. Sessions use PostgreSQL's
+`public.session` table whenever a pool is configured; startup never creates tables.
+Without a database, development can serve public pages and the login form, but
+login returns 503. Local sessions otherwise use memory and reset on restart.
+
+Production (`NODE_ENV=production`) requires `SESSION_SECRET`, PostgreSQL, and HTTPS
+for secure session cookies. Set `TRUST_PROXY_HOPS` to the trusted proxy count when
+HTTPS terminates upstream. `/health` does not query PostgreSQL. Deployment bundles
+include views and CSS; database migrations and environment configuration must be
+completed separately before enabling authentication in a deployed environment.
+Session configuration follows the [Express session documentation](https://expressjs.com/en/resources/middleware/session/).

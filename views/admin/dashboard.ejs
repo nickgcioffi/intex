@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff dashboard | SRCA</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <main>
+    <h1>Staff dashboard</h1>
+    <p>Welcome, <%= user.first_name %>.</p>
+    <nav aria-label="Staff tools">
+      <ul>
+        <li><a href="/admin/content-editor">Content editor</a></li>
+        <li><a href="/admin/field-review">Field review</a></li>
+        <li><a href="/admin/inquiries">Inquiries</a></li>
+        <li><a href="/admin/university-review">University review</a></li>
+        <li><a href="/admin/university-milestones">University milestones</a></li>
+        <li><a href="/field/new-visit">Record a field visit</a></li>
+      </ul>
+    </nav>
+    <%- include('../partials/logout', { csrfToken }) %>
+  </main>
+</body>
+</html>
