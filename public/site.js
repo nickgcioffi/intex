@@ -2,17 +2,43 @@
   const menuButton = document.querySelector('[data-nav-toggle]');
   const nav = document.getElementById('primary-nav');
   if (menuButton && nav) {
-    menuButton.addEventListener('click', () => {
-      const open = menuButton.getAttribute('aria-expanded') !== 'true';
+    const isOpen = () => menuButton.getAttribute('aria-expanded') === 'true';
+    const setOpen = (open) => {
       menuButton.setAttribute('aria-expanded', String(open));
       menuButton.querySelector('.sr-only').textContent = open ? 'Close navigation' : 'Open navigation';
       nav.classList.toggle('is-open', open);
+    };
+
+    menuButton.addEventListener('click', () => {
+      if (isOpen()) {
+        setOpen(false);
+        menuButton.focus();
+      } else {
+        setOpen(true);
+        nav.querySelector('a')?.focus();
+      }
     });
     nav.addEventListener('click', (event) => {
-      if (event.target.closest('a')) {
-        menuButton.setAttribute('aria-expanded', 'false');
-        menuButton.querySelector('.sr-only').textContent = 'Open navigation';
-        nav.classList.remove('is-open');
+      if (isOpen() && event.target.closest('a')) {
+        setOpen(false);
+        menuButton.focus();
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !isOpen()) return;
+      event.preventDefault();
+      setOpen(false);
+      menuButton.focus();
+    });
+    document.addEventListener('focusin', (event) => {
+      if (isOpen() && !menuButton.contains(event.target) && !nav.contains(event.target)) setOpen(false);
+    });
+    window.matchMedia('(max-width: 1050px)').addEventListener('change', (event) => {
+      if (!event.matches) {
+        setOpen(false);
+        if (document.activeElement === menuButton) nav.querySelector('a')?.focus();
+      } else if (nav.contains(document.activeElement)) {
+        menuButton.focus();
       }
     });
   }
@@ -28,6 +54,16 @@
     const selectedProject = new URLSearchParams(window.location.search).get('project');
     if (selectedProject && [...projectSelect.options].some((option) => option.value === selectedProject)) projectSelect.value = selectedProject;
   }
+
+  document.querySelectorAll('[data-required-checkbox-group]').forEach((group) => {
+    const boxes = [...group.querySelectorAll('input[type="checkbox"]')];
+    // Native validation can require a single checkbox, so use the first to report a group error.
+    const validate = () => boxes[0].setCustomValidity(
+      boxes.some((box) => box.checked) ? '' : 'Select at least one pillar.');
+    group.addEventListener('change', validate);
+    window.addEventListener('pageshow', validate);
+    validate();
+  });
 
   document.querySelectorAll('[data-demo-form]').forEach((form) => {
     form.addEventListener('submit', (event) => {

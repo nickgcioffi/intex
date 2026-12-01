@@ -37,3 +37,20 @@ test('remote database config verifies certificates and forbids host/TLS URL over
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a loopback tunnel can use TLS and verify the remote certificate name', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'intex-tunnel-'));
+  try {
+    const ca = path.join(dir, 'ca.pem');
+    writeFileSync(ca, 'test-ca');
+    const hostname = 'database.example';
+    const config = databaseConfig({ DB_HOST: '127.0.0.1', DB_NAME: 'intex', DB_SSL: 'true',
+      DB_SSL_CA: ca, DB_SSL_SERVERNAME: hostname });
+    assert.equal(config.ssl.rejectUnauthorized, true);
+    assert.equal(config.ssl.ca, 'test-ca');
+    assert.equal(config.ssl.servername, hostname);
+    assert.equal(config.ssl.checkServerIdentity('localhost', { subjectaltname: 'DNS:' + hostname }), undefined);
+    assert.equal(config.ssl.checkServerIdentity('localhost', { subjectaltname: 'DNS:localhost' }).code,
+      'ERR_TLS_CERT_ALTNAME_INVALID');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

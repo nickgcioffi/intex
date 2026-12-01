@@ -1,49 +1,31 @@
 <footer class="site-footer">
-  <div class="shell footer-top">
-    <div class="footer-brand-block">
-      <a class="brand brand-footer" href="/">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48">
-            <circle cx="24" cy="24" r="22" fill="#274f45"/>
-            <path
-              d="M10 29c4-5 8-7 14-7s10 2 14 7M14 33c3-2 6-3 10-3s7 1 10 3"
-              fill="none"
-              stroke="#e2ece2"
-              stroke-width="2.4"
-              stroke-linecap="round"/>
-            <path d="M18 21a6 6 0 0 1 12 0" fill="#e7aa60"/>
-          </svg>
-        </span>
-        <span class="brand-copy">
-          <strong>Solomon Rise &amp; Care</strong>
-          <small>Association</small>
-        </span>
-      </a>
-      <p>Working alongside communities to grow opportunity, care, and lasting local enterprise.</p>
-    </div>
+  <nav class="shell footer-top" aria-label="Footer navigation">
     <div class="footer-links">
-      <strong>Explore</strong>
+      <h2>Explore</h2>
       <a href="/about">About SR&amp;C</a>
       <a href="/ourwork">Our work</a>
       <a href="/impact-map">Impact map</a>
       <a href="/accountability">Accountability</a>
     </div>
     <div class="footer-links">
-      <strong>Take part</strong>
+      <h2>Take part</h2>
       <a href="/getinvolved?type=donor">Support our work</a>
       <a href="/university-projects">University projects</a>
       <a href="/businesses">Our businesses</a>
       <a href="/contact">Contact us</a>
+      <a href="/contact">Send an inquiry <span aria-hidden="true">↗</span></a>
     </div>
-    <div class="footer-contact">
-      <strong>Start a conversation</strong>
-      <p>We welcome thoughtful ideas, practical expertise, and long-term partnership.</p>
-      <a class="footer-email" href="/contact">Send an inquiry <span aria-hidden="true">↗</span></a>
-    </div>
-  </div>
+  </nav>
   <div class="shell footer-bottom">
-    <span>© <%= new Date().getFullYear() %> Solomon Rise &amp; Care Association</span>
-    <span>Sample concept content · confirm all details before launch</span>
-    <a href="/accountability">Privacy &amp; accountability</a>
+    <span>© <%= new Date().getFullYear() %> <a href="/">Solomon Rise &amp; Care Association</a></span>
+    <div class="footer-actions">
+      <div class="footer-policy-links">
+        <a href="/privacy">Privacy policy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/usage">Terms of use</a>
+        <span aria-hidden="true">·</span>
+      </div>
+      <a href="/login">Staff sign in</a>
+    </div>
   </div>
 </footer>
