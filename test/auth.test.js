@@ -1,119 +1,197 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import session from 'express-session';
 import bcrypt from 'bcrypt';
+import { generate } from 'otplib';
 import { createApp } from '../index.js';
 
 const password = 'test-password';
 const password_hash = await bcrypt.hash(password, 4);
 const token = response => response.text.match(/name="_csrf" value="([^"]+)"/)[1];
+const setupKey = response => response.text.match(/id="setup-key"[^>]*>([^<]+)/)[1];
 
-function fixture(role_name = 'admin') {
-  const user = { user_id: 1, first_name: 'Test', last_name: 'User', email: 'test@example.com',
-    is_active: true, password_hash, role_name };
-  const database = { query: async (sql, params) => {
-    assert.match(sql, /\$1/);
-    const found = sql.includes('password_hash') ? params[0] === user.email :
-      params[0] === user.user_id && user.is_active;
-    return { rows: found ? [{ ...user }] : [] };
-  } };
+// Model the rows and transaction boundary in memory. The HTTP flow and crypto are real.
+function fixture(t, overrides = {}) {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const user = { user_id: 1, username: 'test-user', password_hash, is_active: true,
+    role_name: 'Admin', ...overrides };
+  let mfa;
+  function database(table) {
+    assert.ok(['users', 'user_mfa'].includes(table));
+    let conditions;
+    function save(row) {
+      // Match the PostgreSQL constraint tying the encrypted secret to the accepted step.
+      assert.equal(row.encrypted_secret == null, row.last_totp_step == null);
+      if (typeof row.recovery_code_hashes === 'string') {
+        row.recovery_code_hashes = JSON.parse(row.recovery_code_hashes);
+      }
+      mfa = row;
+    }
+    const query = {
+      where(filter) { conditions = filter; return query; },
+      join() { return query; },
+      forUpdate() { return query; },
+      async first() {
+        const row = table === 'users' ? user : mfa;
+        if (!row) return undefined;
+        const matches = Object.entries(conditions).every(([key, value]) =>
+          row[key.replace(/^users\./, '')] === value);
+        return matches ? structuredClone(row) : undefined;
+      },
+      async insert(row) {
+        assert.equal(mfa, undefined);
+        save({ recovery_code_hashes: [], ...row });
+      },
+      async update(changes) {
+        assert.equal(conditions.user_id, mfa.user_id);
+        save({ ...mfa, ...changes });
+      },
+    };
+    return query;
+  }
+  let queue = Promise.resolve();
+  database.transaction = work => {
+    const transaction = queue.then(() => work(database));
+    queue = transaction.catch(() => {});
+    return transaction;
+  };
   const app = createApp({ database, sessionStore: new session.MemoryStore(),
-    env: { SESSION_SECRET: 'test-only-session-secret' } });
-  return { app, user, agent: request.agent(app) };
+    env: { SESSION_SECRET: 'test-only-session-secret', MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex') } });
+  return { app, user, row: () => mfa, advance: ms => { now += ms; } };
 }
-async function login(agent, values = {}) {
+
+async function passwordStep(agent, credentials = {}) {
   const form = await agent.get('/login').expect(200);
   return agent.post('/login').type('form').send({
-    _csrf: token(form), email: 'test@example.com', password, ...values,
+    _csrf: token(form), username: 'test-user', password, ...credentials,
   });
 }
 
-test('anonymous users cannot open any protected page', async () => {
-  const { app } = fixture();
-  for (const route of ['/admin', '/admin/dashboard', '/admin/content-editor',
-    '/admin/field-review', '/admin/inquiries', '/admin/inquiry-detail',
-    '/admin/university-review', '/admin/university-milestones',
-    '/field/new-visit', '/field/business-report', '/field/sync-status', '/field/sync-conflict']) {
-    await request(app).get(route).expect(302).expect('Location', '/login');
-  }
+async function challenge(agent) {
+  const signedIn = await passwordStep(agent);
+  assert.equal(signedIn.status, 302);
+  assert.equal(signedIn.headers.location, '/mfa');
+  return { signedIn, form: await agent.get('/mfa').expect(200) };
+}
+
+function submit(agent, form, code, fields = {}) {
+  return agent.post('/mfa').type('form').send({ _csrf: token(form), mfa_code: code, ...fields });
+}
+
+function currentCode(secret) {
+  return generate({ secret, epoch: Math.floor(Date.now() / 1000) });
+}
+
+async function enroll(agent) {
+  const { signedIn, form } = await challenge(agent);
+  const secret = setupKey(form);
+  const response = await submit(agent, form, await currentCode(secret)).expect(200);
+  const codes = [...response.text.matchAll(/<code class="text-break">([a-f0-9]{32})<\/code>/g)]
+    .map(match => match[1]);
+  return { signedIn, form, response, secret, codes };
+}
+
+test('enrollment requires an authenticator code and stores encrypted secrets and hashed recovery codes', async t => {
+  const { app, row } = fixture(t);
+  const agent = request.agent(app);
+  const { form, response, signedIn, secret, codes } = await enroll(agent);
+  assert.match(form.text, /data:image\/png;base64,/);
+  assert.match(form.headers['cache-control'], /no-store/);
+  assert.equal(codes.length, 8);
+  assert.equal(new Set(codes).size, 8);
+  assert.equal(row().recovery_code_hashes.length, 8);
+  assert.ok(row().recovery_code_hashes.every(hash => /^[a-f0-9]{64}$/.test(hash)));
+  assert.equal(row().encrypted_secret.includes(secret), false);
+  assert.equal(JSON.stringify(row()).includes(codes[0]), false);
+  assert.ok(row().last_totp_step > 0);
+  assert.notEqual(response.headers['set-cookie'][0].split(';')[0], signedIn.headers['set-cookie'][0].split(';')[0]);
+  await agent.get('/dashboard').expect(200);
+  await agent.get('/mfa').expect(302).expect('Location', '/login');
 });
 
-test('login rotates session, authenticates, and logout revokes access', async () => {
-  const { agent } = fixture();
-  const form = await agent.get('/login').expect(200);
-  const originalCookie = form.headers['set-cookie'][0].split(';')[0];
-  const signedIn = await agent.post('/login').type('form').send({
-    _csrf: token(form), email: 'test@example.com', password,
-  }).expect(302).expect('Location', '/admin/dashboard');
-  assert.notEqual(signedIn.headers['set-cookie'][0].split(';')[0], originalCookie);
-  assert.match(signedIn.headers['set-cookie'][0], /HttpOnly/);
-  assert.match(signedIn.headers['set-cookie'][0], /SameSite=Lax/);
-  const dashboard = await agent.get('/admin/dashboard').expect(200);
-  assert.match(dashboard.text, /Welcome, Test/);
-  await agent.post('/logout').type('form').send({ _csrf: token(dashboard) })
-    .expect(302).expect('Location', '/');
-  await agent.get('/admin/dashboard').expect(302).expect('Location', '/login');
+test('a returning user must verify a new code and is redirected to the dashboard', async t => {
+  const { app, advance } = fixture(t);
+  const { secret } = await enroll(request.agent(app));
+  const agent = request.agent(app);
+  advance(30_000);
+  const { form } = await challenge(agent);
+  assert.doesNotMatch(form.text, /setup-key|data:image/);
+  await agent.get('/dashboard').expect(302).expect('Location', '/login');
+  await submit(agent, form, await currentCode(secret)).expect(302).expect('Location', '/dashboard');
+  const dashboard = await agent.get('/dashboard').expect(200);
+  await agent.post('/logout').type('form').send({ _csrf: token(dashboard) }).expect(302);
+  await agent.get('/dashboard').expect(302).expect('Location', '/login');
 });
 
-test('invalid, unknown and inactive users receive the same login error', async () => {
-  const { agent, user } = fixture();
-  const wrong = await login(agent, { password: 'wrong' });
-  assert.equal(wrong.status, 401);
-  const unknown = await login(agent, { email: "' OR true --" });
-  assert.equal(unknown.status, 401);
+test('invalid codes cannot complete enrollment and the account limit survives a new session', async t => {
+  const { app, row } = fixture(t);
+  const agent = request.agent(app);
+  const { form } = await challenge(agent);
+  const correct = await currentCode(setupKey(form));
+  const wrong = correct === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) await submit(agent, form, wrong).expect(401);
+  assert.equal(row().encrypted_secret, undefined);
+  const second = request.agent(app);
+  const { form: next } = await challenge(second);
+  await submit(second, next, await currentCode(setupKey(next))).expect(429);
+  await second.get('/dashboard').expect(302);
+});
+
+test('expired authenticator codes and expired MFA challenges are rejected', async t => {
+  const { app, advance } = fixture(t);
+  const agent = request.agent(app);
+  const { form } = await challenge(agent);
+  const secret = setupKey(form);
+  const stale = await currentCode(secret);
+  advance(90_000);
+  await submit(agent, form, stale).expect(401);
+  advance(5 * 60_000);
+  await submit(agent, form, await currentCode(secret)).expect(302).expect('Location', '/login');
+  await agent.get('/dashboard').expect(302);
+});
+
+test('a TOTP step can only be used once across concurrent challenges', async t => {
+  const { app, advance } = fixture(t);
+  const { secret } = await enroll(request.agent(app));
+  advance(30_000);
+  const agents = [request.agent(app), request.agent(app)];
+  const challenges = await Promise.all(agents.map(challenge));
+  const code = await currentCode(secret);
+  const responses = await Promise.all(agents.map((agent, i) => submit(agent, challenges[i].form, code)));
+  assert.deepEqual(responses.map(result => result.status).sort(), [302, 401]);
+});
+
+test('a recovery code works once, even when two pending sessions submit it', async t => {
+  const { app, row } = fixture(t);
+  const { codes } = await enroll(request.agent(app));
+  const agents = [request.agent(app), request.agent(app)];
+  const challenges = await Promise.all(agents.map(challenge));
+  const responses = await Promise.all(agents.map((agent, i) => submit(agent, challenges[i].form, codes[0])));
+  assert.deepEqual(responses.map(result => result.status).sort(), [302, 401]);
+  assert.equal(row().recovery_code_hashes.length, 7);
+});
+
+test('password-only sessions, missing CSRF tokens, and wrong credentials cannot bypass MFA', async t => {
+  const { app } = fixture(t);
+  const agent = request.agent(app);
+  await agent.post('/mfa').send({ mfa_code: '123456', userID: 1, mfaVerified: true }).expect(302);
+  assert.equal((await passwordStep(agent, { password: 'wrong' })).status, 401);
+  const { form } = await challenge(agent);
+  await agent.get('/dashboard').expect(302).expect('Location', '/login');
+  await submit(agent, form, await currentCode(setupKey(form)), { _csrf: '' }).expect(403);
+  await agent.get('/dashboard').expect(302);
+});
+
+test('MFA does not authorize a non-staff role, and disabling staff revokes access', async t => {
+  const { app, user } = fixture(t, { role_name: 'field_rep' });
+  const agent = request.agent(app);
+  await enroll(agent);
+  await agent.get('/dashboard').expect(403);
+  user.role_name = 'staff';
+  await agent.get('/dashboard').expect(200);
   user.is_active = false;
-  const disabled = await login(agent);
-  assert.equal(disabled.status, 401);
-  for (const response of [wrong, unknown, disabled]) {
-    assert.match(response.text, /Invalid email or password/);
-  }
-});
-
-test('disabled accounts lose existing sessions and field reps cannot use admin pages', async () => {
-  const { agent, user } = fixture('field_rep');
-  const response = await login(agent);
-  assert.equal(response.headers.location, '/field/new-visit');
-  await agent.get('/field/new-visit').expect(200);
-  await agent.get('/admin/dashboard').expect(403);
-  user.is_active = false;
-  await agent.get('/field/new-visit').expect(302).expect('Location', '/login');
-});
-
-test('POST forms require CSRF tokens and validate field types', async () => {
-  const { agent } = fixture();
-  await agent.post('/login').send({ email: 'test@example.com', password }).expect(403);
-  const form = await agent.get('/login');
-  await agent.post('/login').send({ _csrf: token(form), email: {}, password }).expect(400);
-  await login(agent);
-  await agent.post('/logout').expect(403);
-  await agent.get('/admin/dashboard').expect(200);
-});
-
-test('login throttles repeated attempts', async () => {
-  const { agent } = fixture();
-  const form = await agent.get('/login');
-  for (let i = 0; i < 10; i++) {
-    await agent.post('/login').send({ _csrf: token(form), email: 'test@example.com', password: 'wrong' }).expect(401);
-  }
-  await agent.post('/login').send({ _csrf: token(form), email: 'test@example.com', password }).expect(429);
-});
-
-test('public routes and health work without a database; login explains missing configuration', async () => {
-  const agent = request.agent(createApp({ env: {} }));
-  for (const route of ['/', '/about', '/ourwork', '/pillar/1', '/impact-map',
-    '/accountability', '/getinvolved', '/contact', '/businesses', '/business/1',
-    '/university-projects', '/university-application', '/css/styles.css', '/health']) {
-    await agent.get(route).expect(200);
-  }
-  assert.equal((await login(agent)).status, 503);
-});
-
-test('production serves public pages while authentication is unconfigured', async () => {
-  const app = createApp({ env: { NODE_ENV: 'production' } });
-  await request(app).get('/').expect(200);
-  await request(app).get('/health').expect(200);
-  await request(app).get('/login').expect(503);
-  await request(app).post('/login').expect(503);
-  await request(app).get('/admin/dashboard').expect(302).expect('Location', '/login');
+  await agent.get('/dashboard').expect(302).expect('Location', '/login');
 });

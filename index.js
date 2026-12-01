@@ -2,217 +2,397 @@ const express = require('express');
 const session = require('express-session');
 const PgStore = require('connect-pg-simple')(session);
 const bcrypt = require('bcrypt');
+const knex = require('knex');
 const { rateLimit } = require('express-rate-limit');
-const { randomBytes } = require('node:crypto');
+const { generateSecret, generateURI, verify } = require('otplib');
+const QRCode = require('qrcode');
+const { createCipheriv, createDecipheriv, createHash, randomBytes } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { Pool } = require('pg');
 const release = require('./version.json');
 
-const cookieName = 'intex.sid';
+const challengeLifetime = 5 * 60 * 1000;
+const attemptWindow = 15 * 60 * 1000;
+const attemptLimit = 5;
+const staffRoles = ['admin', 'staff'];
 
-// Configure PostgreSQL only when a connection URL is supplied.
 function databaseConfig(env = process.env) {
-  if (!env.DATABASE_URL) return null;
-  let url;
-  try { url = new URL(env.DATABASE_URL); } catch { throw new Error('Invalid DATABASE_URL'); }
-  if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('Expected PostgreSQL URL');
-  // pg query parameters can override both the host and explicit TLS options.
-  if (url.search) throw new Error('URL query overrides are unsupported; configure TLS with DB_SSL_CA_FILE');
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if (!local && !env.DB_SSL_CA_FILE) throw new Error('Remote PostgreSQL requires DB_SSL_CA_FILE');
-  return { connectionString: env.DATABASE_URL, max: 3, connectionTimeoutMillis: 5000,
-    idleTimeoutMillis: 30000, ssl: local ? false : {
-      rejectUnauthorized: true, ca: readFileSync(env.DB_SSL_CA_FILE, 'utf8'),
-    } };
+    if (!env.DATABASE_URL && !env.DB_NAME) return null;
+    let connection;
+    if (env.DATABASE_URL) {
+        const url = new URL(env.DATABASE_URL);
+        if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('Expected PostgreSQL URL');
+        if (url.search) throw new Error('Database URL overrides are unsupported. Configure TLS with DB_SSL_CA_FILE.');
+        connection = { connectionString: env.DATABASE_URL, host: url.hostname };
+    } else {
+        connection = {
+            host: env.DB_HOST || 'localhost',
+            port: Number(env.DB_PORT || 5432),
+            user: env.DB_USER || 'postgres',
+            password: env.DB_PASSWORD,
+            database: env.DB_NAME,
+        };
+    }
+    const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(connection.host);
+    if (!local && !env.DB_SSL_CA_FILE) throw new Error('Remote PostgreSQL requires DB_SSL_CA_FILE');
+    connection.ssl = local ? false : {
+        ca: readFileSync(env.DB_SSL_CA_FILE, 'utf8'),
+        rejectUnauthorized: true,
+    };
+    return connection;
 }
+
 function createDatabasePool(env = process.env) {
-  const config = databaseConfig(env);
-  return config ? new Pool(config) : null;
+    const connection = databaseConfig(env);
+    return connection ? knex({ client: 'pg', connection, searchPath: ['public'] }) : null;
 }
 
-// Build the app separately from listening so tests don't have to start a server.
-function createApp({ version = release.version, database = null,
-  sessionStore, env = process.env } = {}) {
-  const app = express();
-  const production = env.NODE_ENV === 'production';
-  // Public pages and liveness work before PostgreSQL and the session secret are set up.
-  const sessionsEnabled = !production || (env.SESSION_SECRET && (database || sessionStore));
-  app.disable('x-powered-by');
-  // Set this only when running behind a known proxy, such as Beanstalk's nginx.
-  if (env.TRUST_PROXY_HOPS) {
-    const hops = Number(env.TRUST_PROXY_HOPS);
-    if (!Number.isInteger(hops) || hops < 1) throw new Error('Invalid TRUST_PROXY_HOPS');
-    app.set('trust proxy', hops);
-  }
-  app.set('view engine', 'ejs');
-  app.set('views', path.join(__dirname, 'views'));
-  app.use((req, res, next) => {
-    const started = Date.now();
-    const requestPath = req.path;
-    res.on('finish', () => console.log(JSON.stringify({
-      event: 'request', method: req.method, path: requestPath,
-      status: res.statusCode, durationMs: Date.now() - started,
-    })));
-    next();
-  });
-
-  // Liveness and static assets don't depend on a working database or session.
-  app.get('/health', (_req, res) => res.json({ status: 'ok', version }));
-  app.use('/css', express.static(path.join(__dirname, 'css')));
-  app.use(express.static(path.join(__dirname, 'public')));
-  app.use(express.urlencoded({ extended: false, limit: '16kb' }));
-  app.use(express.json({ limit: '16kb' }));
-
-  if (sessionsEnabled) {
-    app.use(session({
-      name: cookieName,
-      // A temporary local secret is fine for development; production must supply one.
-      secret: env.SESSION_SECRET || randomBytes(32).toString('hex'),
-      store: sessionStore || (database ? new PgStore({ pool: database, schemaName: 'public' }) : undefined),
-      resave: false,
-      saveUninitialized: false,
-      cookie: { httpOnly: true, sameSite: 'lax', secure: production, maxAge: 8 * 60 * 60 * 1000 },
-    }));
-  }
-
-  // Check the DB on each protected request so disabled users lose access immediately.
-  async function requireLogin(req, res, next) {
-    res.set('Cache-Control', 'no-store');
-    if (!req.session?.userID) return res.redirect('/login');
-    if (!database) return res.status(503).send('Authentication is not configured.');
-    const { rows } = await database.query(
-      `SELECT u.user_id, u.first_name, u.last_name, u.email, r.role_name
-       FROM public.users u JOIN public.roles r ON r.role_id = u.role_id
-       WHERE u.user_id = $1 AND u.is_active = true`, [req.session.userID]);
-    if (!rows[0]) return req.session.destroy(err => err ? next(err) : res.redirect('/login'));
-    res.locals.user = rows[0];
-    next();
-  }
-  const requireRole = (...roles) => (_req, res, next) => {
-    if (!roles.includes(res.locals.user.role_name)) return res.status(403).send('Access denied.');
-    next();
-  };
-  function csrfToken(req) {
-    req.session.csrfToken ||= randomBytes(32).toString('hex');
-    return req.session.csrfToken;
-  }
-  // Include this token in every future form that changes server-side data.
-  function requireCsrf(req, res, next) {
-    if (!req.session?.csrfToken || req.body?._csrf !== req.session.csrfToken) {
-      return res.status(403).send('Invalid form token. Reload the page and try again.');
-    }
-    next();
-  }
-
-  // Explicit mappings keep arbitrary templates from being exposed through URLs.
-  const publicPages = {
-    '/': 'index', '/about': 'about', '/ourwork': 'ourwork', '/pillar/:id': 'pillar',
-    '/impact-map': 'impact-map', '/accountability': 'accountability',
-    '/getinvolved': 'getinvolved', '/contact': 'contact', '/businesses': 'businesses',
-    '/business': 'business', '/business/:id': 'business', '/university-projects': 'university-projects',
-    '/university-application': 'university-application',
-  };
-  for (const [route, page] of Object.entries(publicPages)) {
-    app.get(route, (req, res) => res.render(`public/${page}`, {
-      loggedIn: !!req.session?.userID, pillarId: req.params.id,
-    }));
-  }
-  app.get(['/login', '/admin/login'], (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    if (!req.session) return res.status(503).send('Authentication is not configured.');
-    res.render('admin/login', { error: null, csrfToken: csrfToken(req) });
-  });
-  const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10,
-    standardHeaders: 'draft-8', legacyHeaders: false });
-  app.post(['/login', '/admin/login'], loginLimiter, (req, res, next) => {
-    res.set('Cache-Control', 'no-store');
-    if (!database || !req.session) return res.status(503).send('Authentication is not configured.');
-    next();
-  }, requireCsrf, async (req, res, next) => {
-    const { email, password } = req.body;
-    if (typeof email !== 'string' || typeof password !== 'string' ||
-        !email.trim() || email.length > 255 || !password || Buffer.byteLength(password) > 72) {
-      return res.status(400).render('admin/login', {
-        error: 'Enter a valid email and password.', csrfToken: csrfToken(req),
-      });
-    }
-    const { rows } = await database.query(
-      `SELECT u.user_id, u.password_hash, u.is_active, r.role_name
-       FROM public.users u JOIN public.roles r ON r.role_id = u.role_id
-       WHERE lower(u.email) = lower($1) LIMIT 1`, [email.trim()]);
-    const user = rows[0];
-    if (!user?.is_active || !(await bcrypt.compare(password, user.password_hash))) {
-      return res.status(401).render('admin/login', {
-        error: 'Invalid email or password.', csrfToken: csrfToken(req),
-      });
-    }
-    // Rotate the session ID after login, then persist before redirecting.
-    req.session.regenerate(err => {
-      if (err) return next(err);
-      req.session.userID = user.user_id;
-      req.session.save(err => err ? next(err) : res.redirect(
-        user.role_name === 'field_rep' ? '/field/new-visit' : '/admin/dashboard'));
-    });
-  });
-  app.post('/logout', requireCsrf, (req, res, next) => {
-    req.session.destroy(err => {
-      if (err) return next(err);
-      res.clearCookie(cookieName, { path: '/', httpOnly: true, sameSite: 'lax', secure: production });
-      res.redirect('/');
-    });
-  });
-
-  // Prefix middleware protects all current and future pages in each area.
-  app.use('/admin', requireLogin, requireRole('admin', 'staff'));
-  app.get('/admin', (_req, res) => res.redirect('/admin/dashboard'));
-  for (const page of ['dashboard', 'content-editor', 'field-review', 'inquiries',
-    'inquiry-detail', 'university-review', 'university-milestones']) {
-    app.get(`/admin/${page}`, (req, res) => res.render(`admin/${page}`, { csrfToken: csrfToken(req) }));
-  }
-  app.use('/field', requireLogin, requireRole('admin', 'staff', 'field_rep'));
-  for (const page of ['new-visit', 'business-report', 'sync-status', 'sync-conflict']) {
-    app.get(`/field/${page}`, (req, res) => res.render(`field/${page}`, { csrfToken: csrfToken(req) }));
-  }
-  app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
-  // Express 5 forwards async errors here; keep SQL and stack traces out of responses.
-  app.use((err, _req, res, next) => {
-    console.error(err);
-    if (res.headersSent) return next(err);
-    const status = [400, 413].includes(err.status) ? err.status : 500;
-    res.status(status).json({ error: status === 500 ? 'Internal server error' : 'Invalid request' });
-  });
-  return app;
+function encryptSecret(secret, key, userID) {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    // Bind the ciphertext to the account so it cannot be moved to another user.
+    cipher.setAAD(Buffer.from(String(userID)));
+    const ciphertext = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
+    return [iv, cipher.getAuthTag(), ciphertext].map(part => part.toString('base64')).join('.');
 }
 
-// Start the HTTP server only when this file is run directly.
+function decryptSecret(value, key, userID) {
+    const [iv, tag, ciphertext] = value.split('.').map(part => Buffer.from(part, 'base64'));
+    const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
+    decipher.setAAD(Buffer.from(String(userID)));
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+}
+
+function recoveryHash(code) {
+    return createHash('sha256').update(code.toLowerCase()).digest('hex');
+}
+
+// Wrap setup so HTTP tests can supply a test database without starting a listener.
+function createApp({ database, env = process.env, version = release.version, sessionStore } = {}) {
+    const app = express();
+    const production = env.NODE_ENV === 'production';
+    const keyHex = env.MFA_ENCRYPTION_KEY || '';
+    if (keyHex && !/^[0-9a-f]{64}$/i.test(keyHex)) {
+        throw new Error('MFA_ENCRYPTION_KEY must contain exactly 64 hexadecimal characters.');
+    }
+    const encryptionKey = keyHex ? Buffer.from(keyHex, 'hex') : null;
+    const authReady = database && encryptionKey && (!production || env.SESSION_SECRET);
+    const cookieName = 'intex.sid';
+    const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: production };
+
+    app.disable('x-powered-by');
+    app.set('view engine', 'ejs');
+    app.set('views', path.join(__dirname, 'views'));
+    if (env.TRUST_PROXY_HOPS) {
+        const hops = Number(env.TRUST_PROXY_HOPS);
+        if (!Number.isInteger(hops) || hops < 1) throw new Error('Invalid TRUST_PROXY_HOPS');
+        app.set('trust proxy', hops);
+    }
+
+    // Deployment health does not require the database or sessions.
+    app.get('/health', (_req, res) => res.json({ status: 'ok', version }));
+    app.use('/css', express.static(path.join(__dirname, 'css')));
+    app.use(express.static(path.join(__dirname, 'public')));
+    app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+    app.use(express.json({ limit: '16kb' }));
+
+    const store = sessionStore || (authReady && production
+        ? new PgStore({ conObject: databaseConfig(env), schemaName: 'public' })
+        : undefined);
+    if (authReady) {
+        app.use(session({
+            name: cookieName,
+            store,
+            secret: env.SESSION_SECRET || randomBytes(32).toString('hex'),
+            resave: false,
+            saveUninitialized: false,
+            cookie: { ...cookieOptions, maxAge: 8 * 60 * 60 * 1000 },
+        }));
+    }
+
+    function csrfToken(req) {
+        req.session.csrfToken ||= randomBytes(32).toString('hex');
+        return req.session.csrfToken;
+    }
+
+    function requireCsrf(req, res, next) {
+        if (!req.session?.csrfToken || req.body?._csrf !== req.session.csrfToken) {
+            return res.status(403).send('Invalid form token. Reload the page and try again.');
+        }
+        next();
+    }
+
+    function requirePending(req, res, next) {
+        const pending = req.session?.pendingMfa;
+        if (!pending || pending.expiresAt <= Date.now()) return res.redirect('/login');
+        next();
+    }
+
+    async function requireLogin(req, res, next) {
+        res.set('Cache-Control', 'no-store');
+        if (!req.session?.userID || req.session.mfaVerified !== true) return res.redirect('/login');
+        const user = await database('users')
+            .join('roles', 'roles.role_id', 'users.role_id')
+            .where({ 'users.user_id': req.session.userID, 'users.is_active': true })
+            .first('users.username', 'roles.role_name');
+        if (!user) return req.session.destroy(error => error ? next(error) : res.redirect('/login'));
+        res.locals.user = user;
+        next();
+    }
+
+    function requireStaff(_req, res, next) {
+        if (!staffRoles.includes(res.locals.user.role_name.toLowerCase())) {
+            return res.status(403).send('Access denied.');
+        }
+        next();
+    }
+
+    function startSession(req, values) {
+        return new Promise((resolve, reject) => {
+            req.session.regenerate(error => {
+                if (error) return reject(error);
+                Object.assign(req.session, values);
+                csrfToken(req);
+                req.session.save(error => error ? reject(error) : resolve());
+            });
+        });
+    }
+
+    async function renderMfa(req, res, status = 200, error = null) {
+        const pending = req.session.pendingMfa;
+        let manualKey = null;
+        let qrCode = null;
+        if (pending.enrollmentSecret) {
+            manualKey = decryptSecret(pending.enrollmentSecret, encryptionKey, pending.userID);
+            const uri = generateURI({ issuer: 'INTEX', label: pending.username, secret: manualKey,
+                algorithm: 'sha1', digits: 6, period: 30 });
+            qrCode = await QRCode.toDataURL(uri, { width: 220 });
+        }
+        res.status(status).render('login/mfa', { manualKey, qrCode, error, csrfToken: csrfToken(req) });
+    }
+
+    app.use(['/login', '/mfa'], (_req, res, next) => {
+        res.set('Cache-Control', 'no-store');
+        if (!authReady) return res.status(503).send('Authentication is not configured.');
+        next();
+    });
+
+    app.get('/login', (req, res) => {
+        res.render('login/login', { error: null, csrfToken: csrfToken(req) });
+    });
+
+    const passwordLimiter = rateLimit({ windowMs: attemptWindow, limit: 10,
+        standardHeaders: 'draft-8', legacyHeaders: false });
+    app.post('/login', passwordLimiter, requireCsrf, async (req, res) => {
+        const { username, password } = req.body;
+        if (typeof username !== 'string' || !username.trim() || username.trim().length > 50 ||
+            typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
+            return res.status(400).render('login/login', {
+                error: 'Enter a valid username and password.', csrfToken: csrfToken(req),
+            });
+        }
+
+        const user = await database('users').where({ username: username.trim(), is_active: true }).first();
+        if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+            return res.status(401).render('login/login', {
+                error: 'Invalid username or password.', csrfToken: csrfToken(req),
+            });
+        }
+
+        const mfa = await database('user_mfa').where({ user_id: user.user_id }).first();
+        const pendingMfa = { userID: user.user_id, username: user.username,
+            expiresAt: Date.now() + challengeLifetime };
+        if (!mfa?.encrypted_secret) {
+            pendingMfa.enrollmentSecret = encryptSecret(generateSecret(), encryptionKey, user.user_id);
+        }
+        // Password success clears any old login and creates a pending challenge only.
+        await startSession(req, { pendingMfa });
+        res.redirect('/mfa');
+    });
+
+    app.get('/mfa', requirePending, (req, res) => renderMfa(req, res));
+
+    const mfaLimiter = rateLimit({ windowMs: attemptWindow, limit: 30,
+        standardHeaders: 'draft-8', legacyHeaders: false });
+    app.post('/mfa', requirePending, mfaLimiter, requireCsrf, async (req, res) => {
+        const pending = req.session.pendingMfa;
+        const code = typeof req.body.mfa_code === 'string' ? req.body.mfa_code.trim() : '';
+        // The transaction locks the user even during first enrollment, when no MFA row exists.
+        // Every attempt for an account, across sessions and instances, uses this same lock.
+        const result = await database.transaction(async trx => {
+            const now = Date.now();
+            const user = await trx('users').where({ user_id: pending.userID, is_active: true })
+                .forUpdate().first('user_id');
+            if (!user || pending.expiresAt <= Date.now()) return { restart: true };
+
+            const mfa = await trx('user_mfa').where({ user_id: pending.userID }).first();
+            const enrolling = !!pending.enrollmentSecret;
+            if (enrolling === !!mfa?.encrypted_secret) return { restart: true };
+            const windowOpen = mfa?.attempt_window_started_at &&
+                now - new Date(mfa.attempt_window_started_at).getTime() < attemptWindow;
+            const failures = windowOpen ? mfa.failed_attempts : 0;
+            if (failures >= attemptLimit) return { limited: true };
+
+            const hashes = mfa?.recovery_code_hashes || [];
+            let matchedStep;
+            let recoveryIndex = -1;
+            if (/^[0-9]{6}$/.test(code)) {
+                const secret = decryptSecret(pending.enrollmentSecret || mfa.encrypted_secret,
+                    encryptionKey, pending.userID);
+                // Accept the current step or one previous step for codes entered at the boundary.
+                const match = await verify({ secret, token: code, epoch: Math.floor(Date.now() / 1000),
+                    epochTolerance: [30, 0], afterTimeStep: mfa?.last_totp_step == null
+                        ? undefined : Number(mfa.last_totp_step) });
+                if (match.valid) matchedStep = match.timeStep;
+            } else if (!enrolling && /^[0-9a-f]{32}$/i.test(code)) {
+                recoveryIndex = hashes.indexOf(recoveryHash(code));
+            }
+
+            const update = { failed_attempts: 0, attempt_window_started_at: null };
+            let recoveryCodes;
+            if (matchedStep === undefined && recoveryIndex < 0) {
+                update.failed_attempts = failures + 1;
+                update.attempt_window_started_at = windowOpen ? mfa.attempt_window_started_at : new Date(now);
+            } else if (enrolling) {
+                recoveryCodes = Array.from({ length: 8 }, () => randomBytes(16).toString('hex'));
+                update.encrypted_secret = pending.enrollmentSecret;
+                update.last_totp_step = matchedStep;
+                update.recovery_code_hashes = JSON.stringify(recoveryCodes.map(recoveryHash));
+            } else if (recoveryIndex >= 0) {
+                update.recovery_code_hashes = JSON.stringify(hashes.filter((_hash, index) => index !== recoveryIndex));
+            } else {
+                update.last_totp_step = matchedStep;
+            }
+
+            // PostgreSQL checks the proposed INSERT before handling an ON CONFLICT.
+            // An existing row needs a direct update to retain its encrypted secret.
+            if (mfa) {
+                await trx('user_mfa').where({ user_id: pending.userID }).update(update);
+            } else {
+                await trx('user_mfa').insert({ user_id: pending.userID, ...update });
+            }
+            return { invalid: update.failed_attempts > 0, recoveryCodes };
+        });
+
+        if (result.restart) return res.redirect('/login');
+        if (result.limited) return renderMfa(req, res, 429, 'Too many attempts. Wait 15 minutes before trying again.');
+        if (result.invalid) return renderMfa(req, res, 401, 'Invalid, expired, or already used code.');
+
+        await startSession(req, { userID: pending.userID, mfaVerified: true });
+        if (result.recoveryCodes) {
+            // Plaintext codes are shown once in this response. Only their hashes go into PostgreSQL.
+            return res.render('login/recovery', { codes: result.recoveryCodes });
+        }
+        res.redirect('/dashboard');
+    });
+
+    app.get('/dashboard', requireLogin, requireStaff, (req, res) => {
+        res.render('admin/dashboard', { csrfToken: csrfToken(req) });
+    });
+
+    app.post('/logout', requireCsrf, (req, res, next) => {
+        req.session.destroy(error => {
+            if (error) return next(error);
+            res.clearCookie(cookieName, cookieOptions);
+            res.redirect('/');
+        });
+    });
+
+    app.get('/', (req, res) => {
+        res.render('public/index', {
+        });
+    });
+
+    app.get('/about', (req, res) => {
+        res.render('public/about', {
+        });
+    });
+
+    app.get('/accountability', (req, res) => {
+        res.render('public/accountability', {
+        });
+    });
+
+    app.get(['/business', '/business/:id'], (req, res) => {
+        res.render('public/business', {
+        });
+    });
+
+    app.get('/contact', (req, res) => {
+        res.render('public/contact', {
+        });
+    });
+
+    app.get('/getinvolved', (req, res) => {
+        res.render('public/getinvolved', {
+        });
+    });
+
+    app.get(['/impactmap', '/impact-map'], (req, res) => {
+        res.render('public/impact-map', {
+        });
+    });
+
+    app.get('/ourwork', (req, res) => {
+        res.render('public/ourwork', {
+        });
+    });
+
+    app.get('/pillar/:id', (req, res) => {
+        const pillarId = req.params.id;
+        res.render('public/pillar', {
+            pillarId: pillarId
+        });
+    });
+
+    app.get('/university-application', (req, res) => {
+        res.render('public/university-application', {
+        });
+    });
+
+    app.get('/university-projects', (req, res) => {
+        res.render('public/university-projects', {
+        });
+    });
+
+    app.get('/businesses', (_req, res) => {
+        res.render('public/businesses');
+    });
+
+    app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+    app.use((error, _req, res, next) => {
+        // Database errors can include query values. Log only the type and error code.
+        console.error('Request failed:', error.name, error.code);
+        if (res.headersSent) return next(error);
+        const status = [400, 413].includes(error.status) ? error.status : 500;
+        res.status(status).send(status === 500 ? 'An error occurred. Please try again.' : 'Invalid request.');
+    });
+    return app;
+}
+
 if (require.main === module) {
-  // Load local settings using Node's built-in .env support. Deployed env vars win.
-  try { process.loadEnvFile(); } catch (err) {
-    if (err.code !== 'ENOENT') throw err;
-  }
-
-  const port = Number(process.env.PORT || 5000);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
-  const database = createDatabasePool();
-  database?.on('error', err => console.error('Idle database connection error:', err));
-  const server = createApp({ database }).listen(port, '0.0.0.0', () => {
-    console.log(JSON.stringify({ event: 'listening', port }));
-  });
-
-  // Let current requests finish, then release database connections before exiting.
-  let stopping = false;
-  for (const signal of ['SIGTERM', 'SIGINT']) {
-    process.on(signal, () => {
-      if (stopping) return;
-      stopping = true;
-      server.close(async () => {
-        try { await database?.end(); process.exit(0); }
-        catch (err) { console.error(err); process.exit(1); }
-      });
-      setTimeout(() => process.exit(1), 10000).unref();
+    // Shell settings take priority, then .env, then local.env.
+    require('dotenv').config({ path: [path.join(__dirname, '.env'), path.join(__dirname, 'local.env')] });
+    const port = Number(process.env.PORT || 3000);
+    const database = createDatabasePool();
+    const server = createApp({ database }).listen(port, error => {
+        if (error) {
+            console.error('Could not start server:', error.code || error.message);
+            process.exitCode = 1;
+            database?.destroy();
+            return;
+        }
+        console.log(`Server listening on port ${port} (PID ${process.pid})`);
     });
-  }
+    for (const signal of ['SIGTERM', 'SIGINT']) {
+        process.once(signal, () => {
+            server.close(async () => {
+                await database?.destroy();
+                process.exit(0);
+            });
+        });
+    }
 }
 
 module.exports = { createApp, databaseConfig, createDatabasePool };

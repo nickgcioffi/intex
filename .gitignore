@@ -66,6 +66,7 @@ web_modules/
 .yarn-integrity
 
 # dotenv environment variable files
+local.env
 .env
 .env.*
 !.env.example
