@@ -316,6 +316,7 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     app.get(['/business', '/business/:id'], (req, res) => {
         res.render('public/business', {
+            businessId: req.params.id || 'solomon-stitchworks',
         });
     });
 
