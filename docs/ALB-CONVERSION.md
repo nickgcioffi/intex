@@ -1,9 +1,11 @@
-# Sydney ALB conversion — approval required
+# Sydney ALB conversion
 
-Prepared November 30, 2026. No AWS deployment, import, DNS write, or deletion was executed.
+Reviewed and approved November 30, 2026. The same-name environment recreation has
+been executed; the new environment is Ready/Green and public HTTPS is verified.
+The original planning details below record why recreation was required.
 Branch: `codex/intex-alb-https`.
 
-## Live-state finding and deployment blocker
+## Original live-state finding and deployment blocker
 
 Account `600138214348`, region `ap-southeast-2`, stack `IntexPipeline`.
 `intex-dev` (`e-jrkfe2bzbu`) is Ready/Green and SingleInstance. There is no ALB.
@@ -151,7 +153,8 @@ three new parameters, HTTPS endpoint output and ALB endpoint output. No parent-s
 resource deletion, logical-ID replacement, IAM policy change, VPC or subnet change.
 This is a template-only diff, not an executed change set or a claim that an in-place
 update is accepted. AWS validation rejects that update as described above.
-Live HTTPS, redirects and CI success await approved recreation/release and DNS setup.
+The initial release is live and HTTPS/redirect checks passed. Final CI verification
+and runtime-permission rebinding are recorded in the completion evidence.
 
 ## Sources
 
@@ -162,3 +165,30 @@ Live HTTPS, redirects and CI success await approved recreation/release and DNS s
 - [Elastic Load Balancing pricing](https://aws.amazon.com/elasticloadbalancing/pricing/)
 - [VPC public IPv4 pricing](https://aws.amazon.com/vpc/pricing/)
 - [ACM pricing](https://aws.amazon.com/certificate-manager/pricing/)
+
+
+## Deployment evidence — November 30, 2026
+
+The approved removal change set deleted only the old environment and its health alarm.
+The creation change set uses REVERT_DRIFT and SyncWithActual for the existing EC2 SG:
+CloudFormation explicitly skipped the rule update because actual state matched desired
+state. It created the two absent ALB rules and one dedicated Beanstalk ALB.
+
+The replacement environment is `e-mmg5dezdkm`; the original Beanstalk CNAME was reused,
+so the existing proxied Cloudflare apex and www records did not require editing.
+Cloudflare origin encryption was inspected and remains Full. The ACM validation record
+was preserved. Direct origin TLS verification used the solomonrc.org hostname with
+curl --connect-to and normal certificate validation; public HTTPS was verified too.
+
+The initial release `codex-alb-20261201-approval` returned status ok from `/health`.
+The port 80 ALB listener returns HTTP 301 to HTTPS, preserving path and query. AWS
+includes an explicit default :443 port in Location; the deployment verifier canonicalizes
+URLs before comparing them. A regression test includes that exact ALB behavior.
+The HTTPS listener uses the existing regional ACM certificate. The target group checks
+HTTP `/health` on port 80, expects 200, and its instance target is healthy.
+
+The ASG reports minimum 1, maximum 2, desired 1 and both existing public subnets.
+Its running t3.micro uses only the original application SG; the ALB uses only
+intex-alb-sg. DisableDefaultEC2SecurityGroup remains true. No VPC or subnet was replaced.
+PR #16 merged after GitHub validation passed, including tests, audits, synthesis and
+CloudFormation linting. Application automation remained paused during maintenance.
