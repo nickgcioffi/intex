@@ -36,7 +36,7 @@ jobs:
       # Revalidate this exact main commit before requesting AWS credentials.
       - run: npm ci && npm run check && npm test && npm audit --audit-level=high
       - run: npm ci --prefix infra && npm --prefix infra run check && npm --prefix infra test && npm --prefix infra run synth
-      - run: bash scripts/bundle.sh "$VERSION"
+      - run: bash scripts/bundle.sh "$VERSION" && node scripts/smoke-bundle.mjs "$VERSION"
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}

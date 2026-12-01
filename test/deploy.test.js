@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createApp } from '../src/app.js';
+import { createApp } from '../index.js';
 const exec = promisify(execFile);
 const deploy = path.resolve('scripts/deploy.sh');
 

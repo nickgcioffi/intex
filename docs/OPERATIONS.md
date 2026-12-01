@@ -253,8 +253,8 @@ schema changes or restore data.
 
 The VPC has two isolated subnets across AZs and a reserved DB security group allowing
 5432 only from the app security group. No database, subnet group, DB secret or paid
-DB storage is created. `src/database.js` lazily creates a small `pg` pool only when
-explicitly called with `DATABASE_URL`; the placeholder never calls it.
+DB storage is created. `index.js` creates a small `pg` pool only when
+`DATABASE_URL` is configured.
 
 For future separately approved RDS work: create a separate database stack with a DB
 subnet group using output `IsolatedDatabaseSubnets`, output DB security group,
