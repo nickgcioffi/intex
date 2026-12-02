@@ -274,7 +274,12 @@ h3 { margin-bottom: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.0
 .path-card p { color: var(--muted); font-size: 12px; }
 .path-card ul { display: grid; gap: 7px; margin: 5px 0 24px; padding: 0; list-style: none; color: var(--ink-soft); font-size: 11px; }
 .path-card li::before { margin-right: 8px; color: var(--coral); content: "•"; }
-.path-card .button { margin-top: auto; align-self: flex-start; }
+.path-card > .button, .path-actions { margin-top: auto; }
+.path-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.path-card .button { align-self: flex-start; min-height: 48px; max-width: 100%; }
+.path-card .button-outline { background: transparent; color: var(--green); }
+.path-card .button-outline:hover { background: var(--green-pale); }
+.path-card .button:active { background: var(--green-deep); color: white; transform: none; }
 .form-layout { display: grid; grid-template-columns: .7fr 1.3fr; gap: 50px; }
 .form-aside { padding-top: 10px; }
 .form-aside h2 { font-size: 35px; }
