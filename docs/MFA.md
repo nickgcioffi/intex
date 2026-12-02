@@ -23,8 +23,7 @@ settings can go in `.env` or `local.env` at the project root. Set
 Generate it with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
 Keep this key separate from `SESSION_SECRET`, back it up securely, and use the
 same key on all instances. Losing or replacing it without re-encrypting data
-makes enrolled authenticator secrets unreadable. The app has no key rotation
-or account reset UI.
+makes enrolled authenticator secrets unreadable. Administrators can use **Staff accounts → Reset MFA** to remove an enrollment and its recovery codes. This revokes the existing authenticated session and prompts enrollment on the next sign-in. The app has no key rotation UI.
 
 Production requires a session secret, HTTPS, and the existing PostgreSQL
 session table. Configure the trusted reverse proxy count if TLS terminates at

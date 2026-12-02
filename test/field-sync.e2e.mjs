@@ -91,7 +91,9 @@ try {
   await login(undefined, adminName, password);
   await visit('/dashboard');
   await page.getByRole('link', { name: 'Staff accounts' }).click();
-  const staffAccountsUrl = origin + '/admin/staff-accounts';
+  assert.equal(page.url(), origin + '/staff');
+  await page.getByRole('link', { name: 'Create staff account' }).click();
+  const staffAccountsUrl = origin + '/staff/create';
   assert.equal(page.url(), staffAccountsUrl);
   assert.deepEqual(new Set(await page.locator('#staff-role option').allTextContents()),
     new Set(['Choose a role', 'Administrator', 'Editor', 'Field staff', 'Viewer']));
@@ -161,14 +163,67 @@ try {
   assert.deepEqual(emails.at(-1).to, [newAdmin.email]);
   const newAdminPassword = emails.at(-1).text.match(/Password: ([\w-]{32})\n/)[1];
   assert.notEqual(newAdminPassword, staffPassword);
+  const originalAdminCookies = await context.cookies();
   await context.clearCookies();
   await login(undefined, newAdmin.username, newAdminPassword);
-  assert.equal((await visit('/admin/staff-accounts')).status(), 200);
+  assert.equal((await visit('/staff')).status(), 200);
+  const rows = page.getByRole('row');
+  assert.match(await rows.filter({ hasText: 'admin@example.invalid' }).first().textContent(), /Yes/);
+  assert.match(await rows.filter({ hasText: 'river@example.invalid' }).textContent(), /No/);
+  await page.selectOption('#staff-filter', String(editor.role_id));
+  await page.getByRole('button', { name: 'Filter' }).click();
+  assert.equal(await rows.count(), 2);
+  await rows.filter({ hasText: 'editor@example.invalid' }).getByRole('link', { name: 'Edit' }).click();
+  await page.fill('#staff-last-name', 'Updated');
+  await page.fill('#staff-email', 'updated-editor@example.invalid');
+  await page.selectOption('#staff-role', String(viewer.role_id));
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('status').filter({ hasText: 'Account updated' }).waitFor();
+  assert.equal((await db('users').where({ username: 'fictional-editor' }).first()).role_id, viewer.role_id);
+  assert.equal((await db('staff').where({ username: 'fictional-editor' }).first()).email, 'updated-editor@example.invalid');
+
+  const accountPost = (id, action, form) => context.request.post(`${origin}/staff/${id}/${action}`, { form, maxRedirects: 0 });
+  assert.equal((await accountPost(adminUser.user_id, 'reset-mfa', {})).status(), 403);
+  await rows.filter({ has: page.getByRole('cell', { name: 'admin@example.invalid', exact: true }) })
+    .getByRole('link', { name: 'Reset MFA' }).click();
+  await page.getByRole('button', { name: 'Reset MFA' }).click();
+  await page.getByRole('status').filter({ hasText: 'MFA reset' }).waitFor();
+  assert.equal(await db('user_mfa').where(adminUser).first(), undefined);
+
+  await context.clearCookies();
+  await context.addCookies(originalAdminCookies);
+  const revoked = await context.request.get(origin + '/staff', { maxRedirects: 0 });
+  assert.equal(revoked.status(), 302);
+  assert.equal(revoked.headers().location, '/login');
+  await login(undefined, adminName, password);
+  assert.equal(await page.locator('code.text-break').count(), 8);
+
+  const newAdminAccount = await db('users').where({ username: newAdmin.username }).first();
+  await visit('/staff');
+  await rows.filter({ hasText: newAdmin.email }).getByRole('link', { name: 'Delete' }).click();
+  const deleteCsrf = await page.locator('[name="_csrf"]').getAttribute('value');
+  await page.getByRole('button', { name: 'Delete login' }).click();
+  await page.getByRole('status').filter({ hasText: 'Login deleted' }).waitFor();
+  assert.equal(await db('users').where({ username: newAdmin.username }).first(), undefined);
+  assert.equal(await db('user_mfa').where({ user_id: newAdminAccount.user_id }).first(), undefined);
+  assert.equal((await db('staff').where({ username: newAdmin.username }).first()).is_active, false);
+  assert.equal((await accountPost(adminUser.user_id, 'delete', { _csrf: deleteCsrf })).status(), 403);
+
+  const [{ field_entry_id }] = await db('field_entries').insert({ project_id: '1',
+    recorded_by_username: staffName, client_uuid: randomUUID(), sync_user_id: user.user_id,
+    submission_hash: 'fixture' }).returning('field_entry_id');
+  const linkedDelete = await accountPost(user.user_id, 'delete', { _csrf: deleteCsrf });
+  assert.equal(linkedDelete.status(), 409);
+  assert.match(await linkedDelete.text(), /This account has linked records/);
+  assert.ok(await db('users').where(user).first());
+  await db('field_entries').where({ field_entry_id }).del();
+  console.log('PASS staff directory filters, edits, re-enrollment, session revocation, and deletion safeguards');
 
   await context.clearCookies();
   await login();
   const recovery = await page.locator('code.text-break').allTextContents();
   assert.equal(recovery.length, 8);
+  assert.equal((await context.request.get(origin + '/staff')).status(), 403);
   assert.equal((await context.request.get(staffAccountsUrl)).status(), 403);
   assert.equal((await postStaff('', staffForm)).status(), 403);
   assert.equal((await postStaff('/profile', { existing_username: adminName })).status(), 403);

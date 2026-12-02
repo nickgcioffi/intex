@@ -1,17 +1,7 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Staff accounts | SRCA</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css"
-      integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX"
-      crossorigin="anonymous">
-  </head>
-  <body class="bg-body-tertiary">
+<%- include('../partials/staff-head', { title: 'Create staff account' }) %>
     <main class="container py-5">
-      <a href="/dashboard">Back to staff dashboard</a>
-      <h1 class="h2 mt-3 mb-4">Staff accounts</h1>
+      <a href="/staff">Back to staff accounts</a>
+      <h1 class="h2 mt-3 mb-4">Create staff account</h1>
       <% if (error) { %>
         <p class="alert alert-danger" role="alert"><%= error %></p>
       <% } else if (result === 'created') { %>
@@ -22,9 +12,8 @@
 
       <div class="row g-4">
         <section class="col-md-6">
-          <h2 class="h4">Create staff account</h2>
           <% if (roles.length) { %>
-            <form method="post" action="/admin/staff-accounts" class="border rounded p-3 bg-white">
+            <form method="post" action="/staff/create" class="border rounded p-3 bg-white">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <div class="mb-3">
                 <label for="staff-first-name" class="form-label">First name</label>
@@ -47,9 +36,8 @@
                 <label for="staff-role" class="form-label">Role</label>
                 <select id="staff-role" name="role_id" class="form-select" aria-describedby="staff-role-hint" required>
                   <option value="">Choose a role</option>
-                  <% const roleLabels = { admin: 'Administrator', editor: 'Editor', field_staff: 'Field staff', viewer: 'Viewer', staff: 'Staff' }; %>
                   <% for (const role of roles) { %>
-                    <option value="<%= role.role_id %>" <%= form.role_id === String(role.role_id) ? 'selected' : '' %>><%= roleLabels[role.role_name.toLowerCase()] || role.role_name %></option>
+                    <option value="<%= role.role_id %>" <%= form.role_id === String(role.role_id) ? 'selected' : '' %>><%= staffRoleLabel(role.role_name) %></option>
                   <% } %>
                 </select>
                 <div id="staff-role-hint" class="form-text">The Administrator role gives full access to the site and its functions, including account management.</div>
@@ -64,7 +52,7 @@
 
         <section class="col-md-6">
           <h2 class="h4">Add staff profile</h2>
-          <form method="post" action="/admin/staff-accounts/profile" class="border rounded p-3 bg-white">
+          <form method="post" action="/staff/create/profile" class="border rounded p-3 bg-white">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <div class="mb-3">
               <label for="staff-existing-username" class="form-label">Existing login username</label>

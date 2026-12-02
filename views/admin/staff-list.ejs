@@ -1,0 +1,69 @@
+<%- include('../partials/staff-head', { title: 'Staff accounts' }) %>
+    <main class="container py-5">
+      <a href="/dashboard">Back to staff dashboard</a>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 mb-4">
+        <h1 class="h2 mb-0">Staff accounts</h1>
+        <a class="btn btn-primary" href="/staff/create">Create staff account</a>
+      </div>
+      <% if (result === 'updated') { %>
+        <p class="alert alert-success" role="status">Account updated.</p>
+      <% } else if (result === 'mfa-reset') { %>
+        <p class="alert alert-success" role="status">MFA reset. The user will enroll again at their next sign-in.</p>
+      <% } else if (result === 'deleted') { %>
+        <p class="alert alert-success" role="status">Login deleted.</p>
+      <% } %>
+
+      <form action="/staff" method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+        <div>
+          <label for="staff-filter" class="form-label">Staff type</label>
+          <select id="staff-filter" name="role" class="form-select">
+            <option value="">All staff types</option>
+            <% for (const option of roles) { %>
+              <option value="<%= option.role_id %>" <%= role === String(option.role_id) ? 'selected' : '' %>><%= staffRoleLabel(option.role_name) %></option>
+            <% } %>
+          </select>
+        </div>
+        <button class="btn btn-outline-secondary" type="submit">Filter</button>
+      </form>
+
+      <div class="table-responsive">
+        <table class="table table-bordered align-middle">
+          <thead>
+            <tr>
+              <th scope="col">First Name</th>
+              <th scope="col">Last Name</th>
+              <th scope="col">Email</th>
+              <th scope="col">Staff Type</th>
+              <th scope="col">MFA Enabled</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% for (const account of accounts) { %>
+              <tr>
+                <td><%= account.first_name %></td>
+                <td><%= account.last_name %></td>
+                <td><%= account.email %></td>
+                <td>
+                  <%= staffRoleLabel(account.role_name) %>
+                  <% if (!account.is_active) { %><span class="d-block text-body-secondary small">Inactive</span><% } %>
+                </td>
+                <td><%= account.mfa_enabled ? 'Yes' : 'No' %></td>
+                <td>
+                  <div class="d-flex flex-wrap gap-2">
+                    <a href="/staff/<%= account.user_id %>/edit" class="btn btn-sm btn-outline-secondary">Edit</a>
+                    <a href="/staff/<%= account.user_id %>/reset-mfa" class="btn btn-sm btn-outline-secondary">Reset MFA</a>
+                    <% if (account.user_id !== user.user_id) { %>
+                      <a href="/staff/<%= account.user_id %>/delete" class="btn btn-sm btn-outline-danger">Delete</a>
+                    <% } %>
+                  </div>
+                </td>
+              </tr>
+            <% } %>
+            <% if (!accounts.length) { %><tr><td colspan="6">No accounts match this filter.</td></tr><% } %>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </body>
+</html>

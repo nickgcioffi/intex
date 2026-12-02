@@ -19,6 +19,9 @@ const attemptLimit = 5;
 const staffRoles = ['admin', 'staff'];
 const fieldRoles = ['field staff', 'field_staff', 'field_rep'];
 const allowedFieldRoles = [...staffRoles, ...fieldRoles];
+const staffRoleLabels = new Map([
+    ['admin', 'Administrator'], ['editor', 'Editor'], ['field_staff', 'Field staff'], ['viewer', 'Viewer'], ['staff', 'Staff'],
+]);
 
 function databaseConfig(env = process.env) {
     if (!env.DATABASE_URL && !env.DB_NAME) return null;
@@ -77,6 +80,27 @@ function recoveryHash(code) {
     return createHash('sha256').update(code.toLowerCase()).digest('hex');
 }
 
+function mfaEnrollmentId(encryptedSecret) {
+    return encryptedSecret ? createHash('sha256').update(encryptedSecret).digest('hex') : null;
+}
+
+function validStaffId(value) {
+    return typeof value === 'string' && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 2147483647;
+}
+
+function staffFormValues(body, fields) {
+    const form = {};
+    for (const key of fields) form[key] = typeof body[key] === 'string' ? body[key].trim() : '';
+    form.email = form.email.toLowerCase();
+    return form;
+}
+
+function validStaffDetails({ first_name, last_name, email, role_id }) {
+    return first_name && last_name && first_name.length <= 50 && last_name.length <= 50 &&
+        !/\p{Cc}/u.test(first_name + last_name) && email.length <= 255 &&
+        /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email) && validStaffId(role_id);
+}
+
 async function sendStaffCredentials(emailFetch, apiKey, { email, username, password }) {
     try {
         const response = await emailFetch('https://api.resend.com/emails', {
@@ -116,6 +140,7 @@ function createApp({ database, env = process.env, version = release.version, ses
     const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: production };
 
     app.disable('x-powered-by');
+    app.locals.staffRoleLabel = name => staffRoleLabels.get(name.toLowerCase()) || name;
     app.set('view engine', 'ejs');
     app.set('views', path.join(__dirname, 'views'));
     if (env.TRUST_PROXY_HOPS) {
@@ -171,14 +196,18 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     async function requireLogin(req, res, next) {
         res.set('Cache-Control', 'no-store');
-        if (!req.session?.userID || req.session.mfaVerified !== true) return loginRequired(req, res);
+        if (!req.session?.userID || req.session.mfaVerified !== true || !req.session.mfaEnrollment) return loginRequired(req, res);
         const user = await database('users')
             .join('roles', 'roles.role_id', 'users.role_id')
+            .leftJoin('user_mfa', 'user_mfa.user_id', 'users.user_id')
             .where({ 'users.user_id': req.session.userID, 'users.is_active': true })
             .first('users.user_id', 'users.username', 'roles.role_name',
-                'users.can_edit_content');
-        if (!user) return req.session.destroy(error => error ? next(error) : loginRequired(req, res));
-        res.locals.user = user;
+                'users.can_edit_content', 'user_mfa.encrypted_secret');
+        if (!user || mfaEnrollmentId(user.encrypted_secret) !== req.session.mfaEnrollment) {
+            return req.session.destroy(error => error ? next(error) : loginRequired(req, res));
+        }
+        const { encrypted_secret, ...account } = user;
+        res.locals.user = account;
         next();
     }
 
@@ -252,6 +281,7 @@ function createApp({ database, env = process.env, version = release.version, ses
 
         const mfa = await database('user_mfa').where({ user_id: user.user_id }).first();
         const pendingMfa = { userID: user.user_id, username: user.username,
+            mfaEnrollment: mfaEnrollmentId(mfa?.encrypted_secret),
             expiresAt: Date.now() + challengeLifetime };
         if (!mfa?.encrypted_secret) {
             pendingMfa.enrollmentSecret = encryptSecret(generateSecret(), encryptionKey, user.user_id);
@@ -279,7 +309,7 @@ function createApp({ database, env = process.env, version = release.version, ses
 
             const mfa = await trx('user_mfa').where({ user_id: pending.userID }).first();
             const enrolling = !!pending.enrollmentSecret;
-            if (enrolling === !!mfa?.encrypted_secret) return { restart: true };
+            if (pending.mfaEnrollment !== mfaEnrollmentId(mfa?.encrypted_secret)) return { restart: true };
             const windowOpen = mfa?.attempt_window_started_at &&
                 now - new Date(mfa.attempt_window_started_at).getTime() < attemptWindow;
             const failures = windowOpen ? mfa.failed_attempts : 0;
@@ -323,14 +353,15 @@ function createApp({ database, env = process.env, version = release.version, ses
             } else {
                 await trx('user_mfa').insert({ user_id: pending.userID, ...update });
             }
-            return { invalid: update.failed_attempts > 0, recoveryCodes };
+            return { invalid: update.failed_attempts > 0, recoveryCodes,
+                mfaEnrollment: mfaEnrollmentId(update.encrypted_secret || mfa?.encrypted_secret) };
         });
 
         if (result.restart) return res.redirect('/login');
         if (result.limited) return renderMfa(req, res, 429, 'Too many attempts. Wait 15 minutes before trying again.');
         if (result.invalid) return renderMfa(req, res, 401, 'Invalid, expired, or already used code.');
 
-        await startSession(req, { userID: pending.userID, mfaVerified: true });
+        await startSession(req, { userID: pending.userID, mfaVerified: true, mfaEnrollment: result.mfaEnrollment });
         if (result.recoveryCodes) {
             // Plaintext codes are shown once in this response. Only their hashes go into PostgreSQL.
             return res.render('login/recovery', { codes: result.recoveryCodes });
@@ -471,8 +502,41 @@ function createApp({ database, env = process.env, version = release.version, ses
         res.redirect(303, '/admin/editor-access');
     });
 
+    function staffAccountRoles() {
+        return database('roles').orderBy('role_name').select('role_id', 'role_name');
+    }
+
+    function staffAccount(id) {
+        return database('users').where({ user_id: id })
+            .first('user_id', 'username', 'first_name', 'last_name', 'email', 'role_id', 'is_active');
+    }
+
+    async function lockStaffAccount(trx, adminID, targetID) {
+        // Lock both accounts in ID order so two administrators cannot remove each other's access at once.
+        const accounts = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
+            .whereIn('users.user_id', [adminID, targetID]).orderBy('users.user_id').forUpdate('users')
+            .select('users.user_id', 'users.username', 'users.role_id', 'users.is_active', 'roles.role_name');
+        const admin = accounts.find(account => account.user_id === adminID);
+        if (!admin?.is_active || admin.role_name.toLowerCase() !== 'admin') return { status: 403 };
+        const target = accounts.find(account => account.user_id === targetID);
+        return target ? { target } : { status: 404 };
+    }
+
+    app.get('/staff', requireLogin, requireAdmin, async (req, res) => {
+        const role = req.query.role ?? '';
+        if (role !== '' && !validStaffId(role)) return res.sendStatus(400);
+        const accounts = database('users').join('roles', 'roles.role_id', 'users.role_id')
+            .leftJoin('user_mfa', 'user_mfa.user_id', 'users.user_id')
+            .orderBy(['users.last_name', 'users.first_name', 'users.user_id'])
+            .select('users.user_id', 'users.first_name', 'users.last_name', 'users.email', 'users.is_active', 'roles.role_name',
+                database.raw('user_mfa.encrypted_secret IS NOT NULL AS mfa_enabled'));
+        if (role) accounts.where('users.role_id', role);
+        res.render('admin/staff-list', { accounts: await accounts, roles: await staffAccountRoles(),
+            role, result: req.query.result });
+    });
+
     async function renderStaffAccounts(req, res, status = 200, error = null, form = {}) {
-        const roles = await database('roles').orderBy('role_name').select('role_id', 'role_name');
+        const roles = await staffAccountRoles();
         res.status(status).render('admin/staff-accounts', {
             roles, error, form, result: req.query.result, csrfToken: csrfToken(req),
         });
@@ -483,21 +547,15 @@ function createApp({ database, env = process.env, version = release.version, ses
             created_at: trx.fn.now(), updated_at: trx.fn.now() });
     }
 
-    app.get('/admin/staff-accounts', requireLogin, requireAdmin, (req, res) => renderStaffAccounts(req, res));
+    app.get('/staff/create', requireLogin, requireAdmin, (req, res) => renderStaffAccounts(req, res));
+    app.get('/admin/staff-accounts', requireLogin, requireAdmin, (_req, res) => res.redirect('/staff'));
 
-    app.post('/admin/staff-accounts', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
-        const form = {};
-        for (const key of ['username', 'first_name', 'last_name', 'email', 'role_id']) {
-            form[key] = typeof req.body[key] === 'string' ? req.body[key].trim() : '';
-        }
+    app.post('/staff/create', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const form = staffFormValues(req.body, ['username', 'first_name', 'last_name', 'email', 'role_id']);
         form.username = form.username.toLowerCase();
-        form.email = form.email.toLowerCase();
         const { username, first_name, last_name, email, role_id } = form;
 
-        if (!/^[a-z0-9][a-z0-9._-]{0,49}$/.test(username) || !first_name || !last_name ||
-            first_name.length > 50 || last_name.length > 50 || /\p{Cc}/u.test(first_name + last_name) ||
-            email.length > 255 || !/^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email) ||
-            !/^[1-9][0-9]{0,9}$/.test(role_id) || Number(role_id) > 2147483647) {
+        if (!/^[a-z0-9][a-z0-9._-]{0,49}$/.test(username) || !validStaffDetails(form)) {
             return renderStaffAccounts(req, res, 400, 'Enter a valid name, username, email, and role.', form);
         }
         if (!env.RESEND_API_KEY?.trim()) {
@@ -535,10 +593,10 @@ function createApp({ database, env = process.env, version = release.version, ses
             if (error.code !== '23505') throw error;
             return renderStaffAccounts(req, res, 409, 'That username or email is already in use.', form);
         }
-        res.redirect(303, '/admin/staff-accounts?result=created');
+        res.redirect(303, '/staff/create?result=created');
     });
 
-    app.post('/admin/staff-accounts/profile', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+    app.post('/staff/create/profile', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
         const existing_username = typeof req.body.existing_username === 'string' ? req.body.existing_username.trim() : '';
         const form = { existing_username };
         if (!existing_username || existing_username.length > 50 || /\p{Cc}/u.test(existing_username)) {
@@ -560,7 +618,94 @@ function createApp({ database, env = process.env, version = release.version, ses
             if (error.code !== '23505') throw error;
             return renderStaffAccounts(req, res, 409, 'This login already has a staff profile.', form);
         }
-        res.redirect(303, '/admin/staff-accounts?result=profile-added');
+        res.redirect(303, '/staff/create?result=profile-added');
+    });
+
+    async function renderStaffEdit(req, res, account, form, status = 200, error = null) {
+        res.status(status).render('admin/staff-edit', { account, form, error, roles: await staffAccountRoles(),
+            csrfToken: csrfToken(req) });
+    }
+
+    app.get('/staff/:id/edit', requireLogin, requireAdmin, async (req, res) => {
+        const account = validStaffId(req.params.id) && await staffAccount(req.params.id);
+        if (!account) return res.sendStatus(404);
+        return renderStaffEdit(req, res, account, { ...account, is_active: String(account.is_active) });
+    });
+
+    app.post('/staff/:id/edit', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const account = validStaffId(req.params.id) && await staffAccount(req.params.id);
+        if (!account) return res.sendStatus(404);
+        const form = staffFormValues(req.body, ['first_name', 'last_name', 'email', 'role_id', 'is_active']);
+        if (!validStaffDetails(form) || !['true', 'false'].includes(form.is_active)) {
+            return renderStaffEdit(req, res, account, form, 400, 'Enter a valid name, email, role, and account status.');
+        }
+        const { first_name, last_name, email } = form;
+        const role_id = Number(form.role_id);
+        const is_active = form.is_active === 'true';
+        try {
+            const status = await database.transaction(async trx => {
+                const { target, status } = await lockStaffAccount(trx, req.session.userID, account.user_id);
+                if (status) return status;
+                if (target.user_id === req.session.userID && (target.role_id !== role_id || !is_active)) return 403;
+                if (!await trx('roles').where({ role_id }).forShare().first('role_id')) return 400;
+                const duplicate = await trx('users').whereNot('user_id', target.user_id)
+                    .whereRaw('lower(email) = ?', [email]).first('user_id');
+                if (duplicate) return 409;
+
+                const details = { first_name, last_name, email, updated_at: trx.fn.now() };
+                const permissions = target.role_id !== role_id ? { can_edit_content: false } : {};
+                await trx('users').where({ user_id: target.user_id }).update({ ...details, role_id, is_active, ...permissions });
+                if (target.username) await trx('staff').where({ username: target.username }).update(details);
+                return 303;
+            });
+            if (status === 400) return renderStaffEdit(req, res, account, form, 400, 'Choose an available role.');
+            if (status === 409) return renderStaffEdit(req, res, account, form, 409, 'That email is already in use.');
+            if (status !== 303) return res.sendStatus(status);
+        } catch (error) {
+            if (error.code !== '23505') throw error;
+            return renderStaffEdit(req, res, account, form, 409, 'That email is already in use.');
+        }
+        res.redirect(303, '/staff?result=updated');
+    });
+
+    app.get('/staff/:id/:action', requireLogin, requireAdmin, async (req, res) => {
+        const { id, action } = req.params;
+        if (!['reset-mfa', 'delete'].includes(action) || !validStaffId(id)) return res.sendStatus(404);
+        const account = await staffAccount(id);
+        if (!account) return res.sendStatus(404);
+        if (action === 'delete' && account.user_id === req.session.userID) return res.sendStatus(403);
+        res.render('admin/staff-confirm', { account, action, error: null, csrfToken: csrfToken(req) });
+    });
+
+    app.post('/staff/:id/:action', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const { id, action } = req.params;
+        if (!['reset-mfa', 'delete'].includes(action) || !validStaffId(id)) return res.sendStatus(404);
+        try {
+            const status = await database.transaction(async trx => {
+                const { target, status } = await lockStaffAccount(trx, req.session.userID, Number(id));
+                if (status) return status;
+                if (action === 'reset-mfa') {
+                    await trx('user_mfa').where({ user_id: target.user_id }).del();
+                } else {
+                    if (target.user_id === req.session.userID) return 403;
+                    await trx('users').where({ user_id: target.user_id }).del();
+                    if (target.username) await trx('staff').where({ username: target.username })
+                        .update({ is_active: false, updated_at: trx.fn.now() });
+                }
+                return 303;
+            });
+            if (status !== 303) return res.sendStatus(status);
+        } catch (error) {
+            if (action !== 'delete' || error.code !== '23503') throw error;
+            const account = await staffAccount(id);
+            if (!account) return res.sendStatus(404);
+            return res.status(409).render('admin/staff-confirm', { account, action, csrfToken: csrfToken(req),
+                error: 'This account has linked records. Deactivate it from Edit to keep its history.' });
+        }
+        if (action === 'reset-mfa' && Number(id) === req.session.userID) {
+            return req.session.destroy(error => error ? next(error) : res.redirect(303, '/login'));
+        }
+        res.redirect(303, action === 'reset-mfa' ? '/staff?result=mfa-reset' : '/staff?result=deleted');
     });
 
     app.get('/field', requireLogin, requireFieldAccess, (req, res) => {
