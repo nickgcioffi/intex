@@ -4,7 +4,9 @@
 
 Apply [the field sync migration](../sql/intex_field_sync_migration.sql) once, with database-owner approval, before releasing the application. It adds a unique client UUID, immutable login account ID and submission digest to `field_entries`, and a bounded private `bytea` column to `media`. Existing entries can keep these fields null. The existing bigint identity keys and `field_entry_photos` relationship continue to identify entries and attachments. Application startup does not run SQL.
 
-Field authors and reviewers need an active MFA login in `users` and an active domain profile in `staff` with the same username. Field entry and media foreign keys reference `staff.username`. Provision the matching profiles through the database administrator. The application uses the login account’s current role for access. Keep usernames tied to their original staff identities.
+Field authors and reviewers need an active MFA login in `users` and an active domain profile in `staff` with the same username. Field entry and media foreign keys reference `staff.username`. On the staff dashboard, admins can open **Staff accounts** to create a login and profile together or add a profile to an existing active login. The creation form lists the roles configured in the database. The application uses the login account’s current role for access. Keep usernames tied to their original staff identities.
+
+For a new login, the app generates a password and uses `RESEND_API_KEY` to email the username and password from `admin@solomonrc.org`. The sender domain must be verified in Resend. The app commits the new records after Resend accepts the email. The new user sets up MFA at first sign-in.
 
 The inspected schema has role-wide field access and no project assignment table. Authorized field roles receive project and business IDs and names. If assignments are introduced, apply the same assignment filter to both the catalog query and the submission lookup.
 
