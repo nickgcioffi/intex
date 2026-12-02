@@ -24,10 +24,32 @@
     link.href = point.detailUrl;
     link.textContent = 'Learn more';
     link.setAttribute('aria-label', `Learn more about ${point.name}`);
-    popup.append(title, community, link);
+    popup.append(title, community);
+    if (point.summary) {
+      const summary = document.createElement('p');
+      summary.textContent = point.summary;
+      popup.append(summary);
+    }
+    popup.append(link);
 
     const marker = leaflet.marker([point.latitude, point.longitude], { alt: point.name })
       .addTo(map).bindPopup(popup);
+    if (point.photoUrl) {
+      marker.once('popupopen', () => {
+        const photo = document.createElement('img');
+        photo.alt = '';
+        photo.width = 240;
+        photo.style.height = 'auto';
+        photo.src = point.photoUrl;
+        const caption = document.createElement('small');
+        caption.textContent = point.photoCaption || '';
+        community.after(photo, caption);
+        photo.addEventListener('load', () => {
+          if (marker.isPopupOpen()) marker.getPopup().update();
+        }, { once: true });
+        marker.getPopup().update();
+      });
+    }
     markers.set(point.key, marker);
   }
   if (markers.size) {
