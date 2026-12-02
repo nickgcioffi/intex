@@ -149,7 +149,8 @@ function createApp({ database, env = process.env, version = release.version, ses
         const user = await database('users')
             .join('roles', 'roles.role_id', 'users.role_id')
             .where({ 'users.user_id': req.session.userID, 'users.is_active': true })
-            .first('users.user_id', 'users.username', 'roles.role_name');
+            .first('users.user_id', 'users.username', 'roles.role_name',
+                'users.can_edit_content');
         if (!user) return req.session.destroy(error => error ? next(error) : loginRequired(req, res));
         res.locals.user = user;
         next();
@@ -313,9 +314,132 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     app.get('/dashboard', requireLogin, (_req, res, next) => {
         if (fieldRoles.includes(res.locals.user.role_name.toLowerCase())) return res.redirect('/field/');
+        if (['editor', 'viewer'].includes(res.locals.user.role_name.toLowerCase())) {
+            return res.redirect('/admin/content-editor');
+        }
         next();
     }, requireStaff, (req, res) => {
         res.render('admin/dashboard', { csrfToken: csrfToken(req) });
+    });
+
+    function contentPermissions(user) {
+        const role = user.role_name.toLowerCase();
+        const canEdit = ['admin', 'editor'].includes(role)
+            || (fieldRoles.includes(role) && user.can_edit_content === true);
+        return { canEdit, canView: canEdit || role === 'viewer' };
+    }
+
+    function requireContentView(_req, res, next) {
+        if (!contentPermissions(res.locals.user).canView) return res.sendStatus(403);
+        next();
+    }
+
+    function requireAdmin(_req, res, next) {
+        if (res.locals.user.role_name.toLowerCase() !== 'admin') return res.sendStatus(403);
+        next();
+    }
+
+    const businessContentKey = (id) => ({
+        page_url: `/impact-map/business/${id}`,
+        content_section: 'business_description',
+    });
+
+    app.get('/admin/content-editor', requireLogin, requireContentView, async (req, res) => {
+        const businesses = await database('business').orderBy('name').select('business_id', 'name');
+        const selectedId = req.query.business || String(businesses[0]?.business_id || '');
+        const business = businesses.find(item => String(item.business_id) === selectedId);
+        const history = business ? await database('public_content')
+            .where(businessContentKey(business.business_id))
+            .orderBy('content_version', 'desc').limit(20)
+            .select('public_content_id', 'content_body', 'content_version', 'publication_status') : [];
+        const profile = business ? await database('business').where({ business_id: business.business_id }).first('description') : null;
+        res.render('admin/content-editor', {
+            businesses, business, history, profile, csrfToken: csrfToken(req),
+            ...contentPermissions(res.locals.user),
+        });
+    });
+
+    app.post('/admin/content-editor/:id', requireLogin, requireCsrf, async (req, res) => {
+        if (!contentPermissions(res.locals.user).canEdit) return res.sendStatus(403);
+        if (!/^[1-9][0-9]{0,17}$/.test(req.params.id)) return res.sendStatus(404);
+        const { action, draftId } = req.body;
+        const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+        if (action === 'save' ? !description || description.length > 2000
+            : action !== 'publish' || typeof draftId !== 'string' || !/^[1-9][0-9]{0,18}$/.test(draftId) || BigInt(draftId) > 9223372036854775807n) {
+            return res.status(400).send('Invalid description or draft.');
+        }
+
+        const status = await database.transaction(async trx => {
+            // Check current authorization under lock before making any content or audit changes.
+            const actor = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
+                .join('staff', 'staff.username', 'users.username')
+                .where({ 'users.user_id': req.session.userID, 'users.is_active': true, 'staff.is_active': true })
+                .forShare().first('users.username', 'roles.role_name',
+                    'users.can_edit_content');
+            if (!actor || !contentPermissions(actor).canEdit) return 403;
+            const business = await trx('business').where({ business_id: req.params.id }).forUpdate().first();
+            if (!business) return 404;
+
+            const key = businessContentKey(business.business_id);
+            const versions = () => trx('public_content').where(key);
+            if (action === 'save') {
+                const latest = await versions().orderBy('content_version', 'desc', 'last').first('content_version');
+                await versions().where('publication_status', 'draft').update({ publication_status: 'archived' });
+                await trx('public_content').insert({
+                    ...key, page_name: business.name, content_body: description,
+                    content_version: (latest?.content_version || 0) + 1, publication_status: 'draft',
+                    last_edited_by_username: actor.username, last_edited_at: trx.fn.now(),
+                });
+                return 303;
+            }
+
+            const draft = await versions().where({ public_content_id: draftId, publication_status: 'draft' }).first();
+            if (!draft) return 409;
+            await versions().where('publication_status', 'published').update({ publication_status: 'archived' });
+            await versions().where({ public_content_id: draftId }).update({
+                publication_status: 'published', published_date: trx.raw('CURRENT_DATE'),
+            });
+            await trx('business').where({ business_id: business.business_id }).update({ description: draft.content_body });
+            await trx('audit_history').insert({
+                staff_username: actor.username, action: 'publish', affected_table: 'business',
+                affected_record_key: String(business.business_id), affected_field: 'description',
+                previous_value: business.description, new_value: draft.content_body, timestamp: trx.fn.now(),
+            });
+            return 303;
+        });
+
+        if (status !== 303) return res.sendStatus(status);
+        res.redirect(303, `/admin/content-editor?business=${req.params.id}`);
+    });
+
+    app.get('/admin/editor-access', requireLogin, requireAdmin, async (req, res) => {
+        const accounts = await database('users').join('roles', 'roles.role_id', 'users.role_id')
+            .where('users.is_active', true)
+            .whereIn(database.raw('lower(roles.role_name)'), fieldRoles)
+            .orderBy('users.username')
+            .select('users.user_id', 'users.username',
+                'users.can_edit_content');
+        res.render('admin/editor-access', { accounts, csrfToken: csrfToken(req) });
+    });
+
+    app.post('/admin/editor-access/:id', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        if (!/^[1-9][0-9]{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647
+            || !['grant', 'revoke'].includes(req.body.action)) return res.sendStatus(400);
+        const changed = await database.transaction(async trx => {
+            const admin = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
+                .where({ 'users.user_id': req.session.userID, 'users.is_active': true })
+                .whereRaw("lower(roles.role_name) = 'admin'").forShare().first('users.user_id');
+            if (!admin) return false;
+            const account = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
+                .where({ 'users.user_id': req.params.id, 'users.is_active': true })
+                .whereIn(trx.raw('lower(roles.role_name)'), fieldRoles).forUpdate().first('users.user_id');
+            if (!account) return false;
+            await trx('users').where({ user_id: account.user_id })
+                .update({ can_edit_content: req.body.action === 'grant' });
+            return true;
+        });
+        if (!changed) return res.sendStatus(403);
+        res.redirect(303, '/admin/editor-access');
     });
 
     app.get('/field', requireLogin, requireFieldAccess, (req, res) => {

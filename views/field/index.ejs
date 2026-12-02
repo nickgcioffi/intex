@@ -6,6 +6,9 @@
           <a class="btn btn-outline-primary btn-lg p-3 text-start" href="/field/new-visit">New Field Visit</a>
           <a class="btn btn-outline-primary btn-lg p-3 text-start" href="/field/business-report">Business Report</a>
           <a class="btn btn-outline-primary btn-lg p-3 text-start" href="/field/sync-status">Sync Status</a>
+          <% if (user.can_edit_content) { %>
+            <a class="btn btn-outline-primary btn-lg p-3 text-start" href="/admin/content-editor">Content editor</a>
+          <% } %>
         </nav>
         <section class="mt-4" aria-labelledby="offline-setup-heading">
           <h2 id="offline-setup-heading" class="h5">Offline access</h2>

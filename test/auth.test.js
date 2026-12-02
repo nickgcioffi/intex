@@ -205,9 +205,19 @@ test('field staff can open the field menu after MFA without access to the staff 
     const destination = await agent.get(route).expect(200);
     assert.match(destination.text, /href="\/field\/">Back to field menu/);
   }
+  await agent.get('/admin/content-editor').expect(403);
+  await agent.get('/admin/editor-access').expect(403);
+  user.can_edit_content = true;
+  assert.match((await agent.get('/field/').expect(200)).text, /href="\/admin\/content-editor"/);
+  user.can_edit_content = false;
+  assert.doesNotMatch((await agent.get('/field/').expect(200)).text, /href="\/admin\/content-editor"/);
   user.role_name = 'Viewer';
-  await agent.get('/dashboard').expect(403);
+  await agent.get('/dashboard').expect(302).expect('Location', '/admin/content-editor');
   await agent.get('/field').expect(403);
+  const fieldMenuToken = token(menu);
+  await agent.post('/admin/content-editor/1').type('form').send({
+    _csrf: fieldMenuToken, action: 'save', description: 'Viewer cannot save this',
+  }).expect(403);
   user.role_name = 'staff';
   await agent.get('/dashboard').expect(200);
   await agent.get('/field/').expect(200);
