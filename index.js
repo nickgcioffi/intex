@@ -529,6 +529,7 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         const points = [];
+        const pointsByEntry = new Map();
         let mapUnavailable = false;
         if (database) {
             try {
@@ -541,9 +542,9 @@ function createApp({ database, env = process.env, version = release.version, ses
                     .whereBetween('entry.longitude', [-180, 180])
                     .orderByRaw('entry.date DESC NULLS LAST')
                     .orderBy('entry.field_entry_id', 'desc')
-                    .select('entry.project_id', 'entry.business_id', 'entry.latitude', 'entry.longitude',
+                    .select('entry.field_entry_id', 'entry.project_id', 'entry.business_id', 'entry.latitude', 'entry.longitude',
                         'project.project_name', 'project.community as project_community',
-                        'business.name as business_name', 'business.community as business_community',
+                        'business.description as business_description', 'business.name as business_name', 'business.community as business_community',
                         'pillar.name as pillar_name');
 
                 // The first qualifying entry for each project or business is its latest map location.
@@ -553,18 +554,37 @@ function createApp({ database, env = process.env, version = release.version, ses
                     const key = isProject ? `project-${entry.project_id}` : `business-${entry.business_id}`;
                     if (seen.has(key)) continue;
                     seen.add(key);
-                    points.push({
+                    const point = {
                         key,
                         name: (isProject ? entry.project_name : entry.business_name) || (isProject ? 'Project' : 'Local business'),
                         category: entry.pillar_name || (isProject ? 'Project' : 'Local business'),
                         pillar: entry.pillar_name,
+                        summary: isProject ? null : entry.business_description,
                         detailUrl: isProject
                             ? `/project/${encodeURIComponent(entry.project_id)}`
                             : `/impact-map/business/${encodeURIComponent(entry.business_id)}`,
                         community: (isProject ? entry.project_community : entry.business_community) || 'Solomon Islands',
                         latitude: Number(Number(entry.latitude).toFixed(2)),
                         longitude: Number(Number(entry.longitude).toFixed(2)),
-                    });
+                    };
+                    points.push(point);
+                    if (entry.field_entry_id != null) pointsByEntry.set(entry.field_entry_id, point);
+                }
+
+                if (pointsByEntry.size) {
+                    const photos = await database('field_entry_photos as photo')
+                        .join('media as media', 'media.media_id', 'photo.media_id')
+                        .whereIn('photo.field_entry_id', [...pointsByEntry.keys()])
+                        .where({ 'media.consent_status': 'approved', 'media.publication_status': 'published' })
+                        .orderBy('media.media_id')
+                        .select('photo.field_entry_id', 'media.file_location', 'media.caption');
+
+                    for (const photo of photos) {
+                        const point = pointsByEntry.get(photo.field_entry_id);
+                        if (point.photoUrl || !/^\/images\/[a-z0-9-]+\.webp$/i.test(photo.file_location)) continue;
+                        point.photoUrl = photo.file_location;
+                        point.photoCaption = photo.caption;
+                    }
                 }
             } catch (error) {
                 console.error('Impact map unavailable:', error.name, error.code);
