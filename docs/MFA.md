@@ -34,6 +34,8 @@ startup.
 
 ## Security decisions
 
+- **Change password** sends a 15-minute reset link to the signed-in user's account email through Resend. A new password invalidates existing sessions and reset links. The user's MFA enrollment and recovery codes stay in place.
+- Before deploying **Forgot password**, apply [`sql/intex_password_reset_requests.sql`](../sql/intex_password_reset_requests.sql). The nullable `users.password_reset_requested_at` column records one pending request per account. The sign-in page queues the request. On **Staff accounts**, an admin can send the reset link to the saved email address. The request clears when Resend accepts the message or the user successfully changes their password.
 - Password success regenerates the session and creates a pending challenge.
   Only successful MFA regenerates it again and sets the authenticated user ID
   and MFA marker. Protected dashboard requests reload the account and role.

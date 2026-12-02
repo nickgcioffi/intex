@@ -3,6 +3,9 @@
 
     <main id="main" class="section-tight shell sign-in" data-field-lock-on-open>
       <h1>Staff sign in</h1>
+      <% if (typeof passwordChanged !== 'undefined' && passwordChanged) { %>
+        <p role="status">Password changed. Sign in with your new password.</p>
+      <% } %>
       <form class="contact-form sign-in-form" method="post" action="/login">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <% if (error) { %>
@@ -18,6 +21,7 @@
         </div>
         <button class="button" type="submit">Sign in</button>
       </form>
+      <p><a href="/forgot-password">Forgot password?</a></p>
     </main>
 
     <%- include('../partials/site-footer') %>

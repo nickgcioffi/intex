@@ -30,7 +30,9 @@ try {
   started = true;
   db = knex({ client: 'pg', connection: { host: socket, database: 'postgres', user: 'field_test' } });
   for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql', 'sql/intex_content_editor_access.sql',
-    'test/field-schema.sql', 'sql/intex_field_sync_migration.sql']) await db.raw(await readFile(file, 'utf8'));
+    'sql/intex_password_reset_requests.sql', 'test/field-schema.sql', 'sql/intex_field_sync_migration.sql']) {
+    await db.raw(await readFile(file, 'utf8'));
+  }
   const [role, admin, editor, viewer] = await db('roles').insert([
     { role_name: 'field_staff' }, { role_name: 'admin' }, { role_name: 'editor' }, { role_name: 'Viewer' },
   ]).returning('role_id');
@@ -44,15 +46,17 @@ try {
 
   const env = { MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex'), RESEND_API_KEY: 'fake-resend-key' };
   const emails = [];
+  let rejectEmail = false;
   async function emailFetch(url, options) {
     const body = JSON.parse(options.body);
     emails.push({ url, method: options.method, authorization: options.headers.Authorization, ...body });
-    if (body.to[0] === 'rejected@example.invalid') return new Response(null, { status: 403 });
+    if (rejectEmail || body.to[0] === 'rejected@example.invalid') return new Response(null, { status: 403 });
     return Response.json({ id: randomUUID() });
   }
   server = createApp({ database: db, env, emailFetch }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
+  env.APP_URL = origin;
   async function launch(offline = false) {
     context = await chromium.launchPersistentContext(path.join(base, 'browser'), { headless: true, offline,
       viewport: { width: 390, height: 844 }, args: ['--no-proxy-server'] });
@@ -197,6 +201,7 @@ try {
   assert.equal(revoked.headers().location, '/login');
   await login(undefined, adminName, password);
   assert.equal(await page.locator('code.text-break').count(), 8);
+  const staffAdminCookies = await context.cookies();
 
   const newAdminAccount = await db('users').where({ username: newAdmin.username }).first();
   await visit('/staff');
@@ -442,6 +447,7 @@ try {
   await page.waitForURL('**/mfa');
   await page.fill('[name=mfa_code]', await generate({ secret: await page.locator('#setup-key').textContent() }));
   await page.locator('form button').click();
+  const secondRecovery = await page.locator('code.text-break').allTextContents();
   await visit('/field/');
   await page.fill('#offline-passphrase', 'second fictional passphrase');
   await page.fill('#confirm-passphrase', 'second fictional passphrase');
@@ -453,6 +459,109 @@ try {
   await page.getByRole('link', { name: 'Sign in again' }).waitFor();
   assert.equal((await db('field_entries')).length, 5);
   console.log('PASS second account saw an empty vault and could not sync the first account’s drafts');
+
+  const { user_id: secondID } = await db('users').where({ username: second }).first('user_id');
+  const beforeMfa = await db('user_mfa').where({ user_id: secondID }).first();
+  await visit('/field/');
+  assert.equal((await context.request.post(origin + '/change-password', { form: { email: 'wrong@example.invalid' } })).status(), 403);
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await page.getByRole('status').filter({ hasText: 'Check your account email' }).waitFor();
+  const resetEmail = emails.at(-1);
+  assert.deepEqual(resetEmail.to, ['fern@example.invalid']);
+  assert.equal(resetEmail.from, 'INTEX <admin@solomonrc.org>');
+  const resetUrl = new URL(resetEmail.text.match(/https?:\/\/[^\s]+/)[0]);
+  assert.equal(resetUrl.origin, origin);
+  assert.equal(resetUrl.pathname, '/reset-password');
+  assert.equal(resetUrl.search, '');
+  const resetToken = new URLSearchParams(resetUrl.hash.slice(1)).get('token');
+  const signedInCookies = await context.cookies();
+  await context.clearCookies();
+  const resetPage = await page.goto(resetUrl.href, { waitUntil: 'domcontentloaded' });
+  assert.equal(resetPage.headers()['referrer-policy'], 'no-referrer');
+  await page.getByLabel('New password', { exact: true }).waitFor();
+  assert.equal(page.url(), origin + '/reset-password');
+  const newPassword = 'fictional-replacement-password';
+  const resetCsrf = await page.locator('[name="_csrf"]').getAttribute('value');
+  const changePassword = (form) => context.request.post(origin + '/reset-password', { form, maxRedirects: 0 });
+  const details = { _csrf: resetCsrf, token: resetToken, password: newPassword, password_confirmation: newPassword };
+  assert.equal((await changePassword({ ...details, token: resetToken.slice(0, -1) + (resetToken.endsWith('x') ? 'y' : 'x') })).status(), 400);
+  assert.equal((await changePassword({ ...details, token: resetToken.replace(/\.\d{13}\./, '.1000000000000.') })).status(), 400);
+  assert.equal((await changePassword({ ...details, password_confirmation: 'does not match' })).status(), 400);
+  await page.fill('#new-password', newPassword);
+  await page.fill('#confirm-password', newPassword);
+  await page.getByRole('button', { name: 'Save password' }).click();
+  await page.getByRole('status').filter({ hasText: 'Password changed' }).waitFor();
+  assert.equal(page.url(), origin + '/login?result=password-changed');
+  const updated = await db('users').where({ user_id: secondID }).first('password_hash');
+  assert.equal(await bcrypt.compare(newPassword, updated.password_hash), true);
+  assert.equal(await bcrypt.compare(password, updated.password_hash), false);
+  assert.deepEqual(await db('user_mfa').where({ user_id: secondID }).first(), beforeMfa);
+  assert.equal((await changePassword({ ...details, _csrf: await page.locator('[name="_csrf"]').getAttribute('value') })).status(), 400);
+  await context.clearCookies();
+  await context.addCookies(signedInCookies);
+  const oldSession = await context.request.get(origin + '/dashboard', { maxRedirects: 0 });
+  assert.equal(oldSession.headers().location, '/login');
+  await login(secondRecovery[0], second, newPassword);
+  assert.equal((await visit('/field/')).status(), 200);
+  console.log('PASS password email, reset form, expired and invalid links, single use, session revocation, and sign-in with preserved MFA');
+
+  const mailCount = emails.length;
+  const currentUserCookies = await context.cookies();
+  await context.clearCookies();
+  await visit('/login');
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  const forgotUrl = origin + '/forgot-password';
+  const forgotPost = (form) => context.request.post(forgotUrl, { form, maxRedirects: 0 });
+  const forgotCsrf = await page.locator('[name="_csrf"]').getAttribute('value');
+  assert.equal((await forgotPost({ username: second })).status(), 403);
+  const unknown = await forgotPost({ username: 'unknown-user', _csrf: forgotCsrf });
+  assert.equal(unknown.status(), 303);
+  await page.getByLabel('Username').fill(second);
+  await page.getByRole('button', { name: 'Request password reset' }).click();
+  await page.getByRole('status').filter({ hasText: 'If the username matches an active account' }).waitFor();
+  assert.equal(page.url(), origin + unknown.headers().location);
+  const pendingReset = () => db('users').where({ user_id: secondID }).first('password_reset_requested_at');
+  const requestedAt = (await pendingReset()).password_reset_requested_at;
+  assert.ok(requestedAt);
+  assert.equal((await forgotPost({ username: second, _csrf: forgotCsrf })).status(), 303);
+  assert.deepEqual((await pendingReset()).password_reset_requested_at, requestedAt);
+  assert.equal(emails.length, mailCount);
+
+  await context.clearCookies();
+  await context.addCookies(currentUserCookies);
+  assert.equal((await accountPost(secondID, 'send-password-reset', {})).status(), 403);
+  await context.clearCookies();
+  await context.addCookies(staffAdminCookies);
+  await visit(`/staff?role=${role.role_id}`);
+  const pendingRow = page.getByRole('row').filter({ hasText: 'fern@example.invalid' });
+  await pendingRow.getByText('Password reset requested').waitFor();
+  const adminResetCsrf = await pendingRow.locator('[name="_csrf"]').getAttribute('value');
+  assert.equal((await accountPost(secondID, 'send-password-reset', {})).status(), 403);
+  rejectEmail = true;
+  const failedSend = await accountPost(secondID, 'send-password-reset', { _csrf: adminResetCsrf, role: String(role.role_id) });
+  assert.equal(failedSend.status(), 502);
+  assert.match(await failedSend.text(), /The request is still pending/);
+  assert.deepEqual((await pendingReset()).password_reset_requested_at, requestedAt);
+  rejectEmail = false;
+  await pendingRow.getByRole('button', { name: 'Send reset link' }).click();
+  await page.getByRole('status').filter({ hasText: 'Password reset email queued' }).waitFor();
+  assert.equal(await page.locator('#staff-filter').inputValue(), String(role.role_id));
+  assert.equal(await pendingRow.getByRole('button', { name: 'Send reset link' }).count(), 0);
+  assert.equal((await pendingReset()).password_reset_requested_at, null);
+  assert.equal((await accountPost(secondID, 'send-password-reset', { _csrf: adminResetCsrf })).status(), 409);
+  assert.equal(emails.length, mailCount + 2);
+  assert.deepEqual(emails.at(-1).to, ['fern@example.invalid']);
+  const adminResetUrl = emails.at(-1).text.match(/https?:\/\/[^\s]+/)[0];
+
+  await context.clearCookies();
+  await page.goto(adminResetUrl, { waitUntil: 'domcontentloaded' });
+  const adminReplacement = 'fictional-admin-assisted-password';
+  await page.fill('#new-password', adminReplacement);
+  await page.fill('#confirm-password', adminReplacement);
+  await page.getByRole('button', { name: 'Save password' }).click();
+  await page.getByRole('status').filter({ hasText: 'Password changed' }).waitFor();
+  assert.equal(await bcrypt.compare(adminReplacement, (await db('users').where({ user_id: secondID }).first()).password_hash), true);
+  console.log('PASS forgot-password queues privately, admin approval retries safely, and the emailed link resets the password');
 } finally {
   await context?.close();
   if (server) await new Promise(resolve => server.close(resolve));
