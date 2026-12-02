@@ -20,7 +20,9 @@ The inspected schema has role-wide field access and no project assignment table.
 
 ## Persistence and limits
 
-Each draft gets a UUID when first saved. An authenticated PUT submits its validated fields and up to three JPEGs in one PostgreSQL transaction. Each JPEG is at most 192 KiB and 1,600 pixels on its longest side. The client re-encodes images through a canvas and sends one entry at a time. If any photo fails, all writes for that entry roll back. If the response is lost, replaying identical content returns the original receipt. Different content under the same UUID produces a conflict.
+Each draft gets a UUID when first saved. Add up to three photos through consecutive captures or a single selection. The browser opens JPEG, PNG, WebP, and HEIC/HEIF when its decoder supports them. It applies image orientation, re-encodes the pixels as JPEG without copying source metadata, and checks the actual encoded size before saving the draft. Separate field-entry coordinates are preserved. Images larger than 32 MiB or 64 megapixels are rejected.
+
+An authenticated PUT submits its validated fields and up to three JPEGs in one PostgreSQL transaction. Each JPEG is at most 192 KiB and 1,600 pixels on its longest side. The client sends one entry at a time. If any photo fails, all writes for that entry roll back. If the response is lost, replaying identical content returns the original receipt. Different content under the same UUID produces a conflict.
 
 The device caches public application shells. Account-bound AES-GCM encryption covers reference lists, drafts, photo bytes, errors and receipts in IndexedDB. CSRF tokens are fetched into memory. The browser manages the existing HTTP-only session cookie. Hiding the app or leaving a field page locks the vault and aborts client requests. A request already accepted by the server can finish, and the next retry reconciles it.
 
