@@ -1,0 +1,92 @@
+<form class="contact-form" method="post" action="/contact" data-demo-form>
+  <p class="notice field-wide">Preview only. Use sample information to try the form.</p>
+
+  <div class="field field-wide">
+    <label for="inquiry-type">I’m interested in <span class="field-status">(required)</span></label>
+    <select id="inquiry-type" name="inquiryType" required>
+      <option value="">Choose a topic</option>
+      <option value="donor">Individual donor</option>
+      <option value="funder">Institutional funder</option>
+      <option value="university">University team</option>
+      <option value="business">Business or organization</option>
+      <option value="volunteer/mentor">Volunteer or mentor</option>
+      <option value="other">Other</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="full-name">Your name <span class="field-status">(required)</span></label>
+    <input id="full-name" name="name" autocomplete="name" required>
+  </div>
+
+  <div class="field">
+    <label for="email">Email address <span class="field-status">(required)</span></label>
+    <input id="email" type="email" name="email" autocomplete="email" required>
+  </div>
+
+  <div class="field">
+    <label for="organization">Organization and role <span class="field-status">(optional)</span></label>
+    <input id="organization" name="organization" autocomplete="organization-title">
+  </div>
+
+  <div class="field">
+    <label for="country">Country / state <span class="field-status">(required)</span></label>
+    <input id="country" name="country" autocomplete="country-name" required>
+  </div>
+
+  <div class="field field-wide">
+    <label for="support">How would you like to help? <span class="field-status">(required)</span></label>
+    <select id="support" name="support" required>
+      <option value="">Choose a type of support</option>
+      <option>Funding</option>
+      <option>Student projects</option>
+      <option>Mentoring</option>
+      <option>Expertise</option>
+      <option>In-kind support</option>
+      <option>Partnership idea</option>
+    </select>
+  </div>
+
+  <fieldset class="field field-wide" data-required-checkbox-group aria-describedby="pillars-hint">
+    <legend>Pillars of interest <span class="field-status">(required)</span></legend>
+    <span class="field-hint" id="pillars-hint">Select at least one.</span>
+
+    <label class="consent">
+      <input type="checkbox" name="pillars" value="Education">
+      <span>Education</span>
+    </label>
+    <label class="consent">
+      <input type="checkbox" name="pillars" value="Basic human needs">
+      <span>Basic human needs</span>
+    </label>
+    <label class="consent">
+      <input type="checkbox" name="pillars" value="Job creation">
+      <span>Job creation</span>
+    </label>
+  </fieldset>
+
+  <div class="field field-wide">
+    <label for="message">Your message <span class="field-status">(required)</span></label>
+    <textarea id="message" name="message" required></textarea>
+  </div>
+
+  <div class="field field-wide">
+    <label class="consent">
+      <input type="checkbox" name="contactConsent" required>
+      <span>I agree to be contacted about this inquiry. <span class="field-status">(required)</span></span>
+    </label>
+  </div>
+
+  <div class="field field-wide">
+    <label class="consent">
+      <input type="checkbox" name="newsletter">
+      <span>Send me occasional updates about SR&amp;C’s work. <span class="field-status">(optional)</span></span>
+    </label>
+  </div>
+
+  <p class="field-hint field-wide">
+    Read our <a href="/privacy">Privacy Policy</a> for details on how we handle personal information.
+  </p>
+  <p class="form-message field-wide" data-form-message tabindex="-1" aria-live="polite" hidden></p>
+  <button class="button field-wide" type="submit">Preview inquiry</button>
+</form>

@@ -77,8 +77,10 @@ test('impact map keeps all approved pins while showing three unique projects per
   const first = await client.get('/impact-map').expect(200);
   assert.equal((first.text.match(/class="map-list-card"/g) || []).length, 3);
   assert.match(first.text, /data-points="[^"]*project-10/);
-  assert.match(first.text, /<span class="map-page-gap"[^>]*>…<\/span>/);
-  assert.match(first.text, /page=4#impact-projects/);
+  assert.doesNotMatch(first.text, /class="map-page-gap"/);
+  for (const page of [2, 3, 4]) {
+    assert.match(first.text, new RegExp(`page=${page}#impact-projects`));
+  }
   assert.doesNotMatch(first.text, /Older duplicate location|-9\.4456/);
 
   const second = await client.get('/impact-map?page=2').expect(200);

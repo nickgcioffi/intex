@@ -527,7 +527,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
-    app.get(['/impactmap', '/impact-map'], async (req, res) => {
+    app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         const points = [];
         let mapUnavailable = false;
         if (database) {
@@ -557,6 +557,10 @@ function createApp({ database, env = process.env, version = release.version, ses
                         key,
                         name: (isProject ? entry.project_name : entry.business_name) || (isProject ? 'Project' : 'Local business'),
                         category: entry.pillar_name || (isProject ? 'Project' : 'Local business'),
+                        pillar: entry.pillar_name,
+                        detailUrl: isProject
+                            ? `/project/${encodeURIComponent(entry.project_id)}`
+                            : `/impact-map/business/${encodeURIComponent(entry.business_id)}`,
                         community: (isProject ? entry.project_community : entry.business_community) || 'Solomon Islands',
                         latitude: Number(Number(entry.latitude).toFixed(2)),
                         longitude: Number(Number(entry.longitude).toFixed(2)),
@@ -568,15 +572,36 @@ function createApp({ database, env = process.env, version = release.version, ses
             }
         }
 
+        if (req.params.id !== undefined) {
+            const kind = /^\/project\//i.test(req.path) ? 'project' : 'business';
+            const point = points.find(item => item.key === `${kind}-${req.params.id}`);
+            return res.status(mapUnavailable ? 503 : point ? 200 : 404)
+                .render('public/impact-detail', { point, mapUnavailable });
+        }
+
+        const pillars = [...new Set(points.map(point => point.pillar).filter(Boolean))].sort();
+        const requestedPillar = req.query.pillar;
+        const selectedPillar = pillars.includes(requestedPillar) ? requestedPillar : '';
+        const filteredPoints = selectedPillar
+            ? points.filter(point => point.pillar === selectedPillar)
+            : points;
+
         const pageSize = 3;
-        const lastPage = Math.max(1, Math.ceil(points.length / pageSize));
+        const lastPage = Math.max(1, Math.ceil(filteredPoints.length / pageSize));
         const requestedPage = typeof req.query.page === 'string' ? Number(req.query.page) : 1;
-        const page = Number.isSafeInteger(requestedPage) ? Math.min(lastPage, Math.max(1, requestedPage)) : 1;
-        const pageNumbers = [...new Set([1, page - 1, page, page + 1, lastPage])]
-            .filter(number => number >= 1 && number <= lastPage).sort((a, b) => a - b);
+        const page = Number.isSafeInteger(requestedPage)
+            ? Math.min(lastPage, Math.max(1, requestedPage))
+            : 1;
+        const pageNumbers = lastPage <= 5
+            ? Array.from({ length: lastPage }, (_, index) => index + 1)
+            : [...new Set([1, page - 1, page, page + 1, lastPage])]
+                .filter(number => number >= 1 && number <= lastPage)
+                .sort((a, b) => a - b);
+
         res.status(mapUnavailable ? 503 : 200).render('public/impact-map', {
-            points, cards: points.slice((page - 1) * pageSize, page * pageSize),
-            page, lastPage, pageNumbers, mapUnavailable,
+            points: filteredPoints,
+            cards: filteredPoints.slice((page - 1) * pageSize, page * pageSize),
+            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar,
         });
     });
 
