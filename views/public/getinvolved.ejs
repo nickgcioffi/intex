@@ -1,7 +1,7 @@
 <%- include('../partials/public-head', { title: 'Get involved' }) %>
 <%- include('../partials/site-header') %>
 
-<main id="main">
+<main id="main" class="get-involved-page">
   <section class="page-hero" aria-labelledby="get-involved-title">
     <div class="shell page-hero-inner">
       <p class="eyebrow">Get involved</p>
@@ -15,20 +15,22 @@
       <article class="path-card" aria-labelledby="donors-title">
         <h2 id="donors-title">Donors</h2>
         <p>Ask how to support projects and local livelihoods.</p>
-        <a class="button button-small" href="/getinvolved?type=donor#inquiry">Ask about giving</a>
+        <a class="button button-small" href="/getinvolved?type=donor#inquiry">Ask about giving <span aria-hidden="true">→</span></a>
       </article>
 
       <article class="path-card" aria-labelledby="universities-title">
         <h2 id="universities-title">Universities</h2>
         <p>Explore how student teams can work on community projects.</p>
-        <a class="text-link" href="/university-projects">View project board</a>
-        <a class="text-link" href="/getinvolved?type=university#inquiry">Discuss a university project</a>
+        <div class="path-actions">
+          <a class="button button-small" href="/university-projects">View project board <span aria-hidden="true">→</span></a>
+          <a class="button button-small button-outline" href="/getinvolved?type=university#inquiry">Discuss a university project <span aria-hidden="true">→</span></a>
+        </div>
       </article>
 
       <article class="path-card" aria-labelledby="business-partners-title">
         <h2 id="business-partners-title">Businesses</h2>
         <p>Talk with us about skills, resources, or a potential partnership.</p>
-        <a class="text-link" href="/getinvolved?type=business#inquiry">Ask about partnering</a>
+        <a class="button button-small" href="/getinvolved?type=business#inquiry">Ask about partnering <span aria-hidden="true">→</span></a>
       </article>
     </div>
   </section>
