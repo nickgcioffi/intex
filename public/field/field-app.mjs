@@ -75,6 +75,7 @@ async function init() {
   let editorHasChanges = false;
   let reconcileEditor;
   let syncController;
+  let photoController;
   let reconnectPending = false;
   let vault;
   let generation = 0;
@@ -85,6 +86,8 @@ async function init() {
     reconnectPending = false;
     syncController?.abort();
     syncController = undefined;
+    photoController?.abort();
+    photoController = undefined;
     catalog = undefined;
     refreshPicker = undefined;
     editingForm = undefined;
@@ -351,7 +354,8 @@ async function init() {
         `}
         <label class="draft-checkbox"><input type="checkbox" name="consent_recorded"> Consent was recorded</label>
         <label for="draft-photo">Add photographs (up to three)</label>
-        <input id="draft-photo" type="file" accept="image/*" multiple>
+        <input id="draft-photo" type="file" accept="image/*" aria-describedby="draft-photo-status" multiple>
+        <p id="draft-photo-status" role="status"></p>
         <div data-photos></div>
         <label for="draft-note">Notes (optional)</label>
         <textarea id="draft-note" name="note" rows="3" maxlength="1500" aria-describedby="draft-note-help"></textarea>
@@ -379,7 +383,15 @@ async function init() {
     if (generation !== attempt) return;
     const photoInput = form.querySelector('#draft-photo');
     const photoList = form.querySelector('[data-photos]');
-    function showPhotos() {
+    const photoStatus = form.querySelector('#draft-photo-status');
+    let saving = false;
+    function updatePhotoControls() {
+      const busy = saving || !!photoController;
+      button.disabled = busy;
+      photoInput.disabled = busy || photos.length >= 3;
+      for (const remove of photoList.querySelectorAll('button')) remove.disabled = busy;
+    }
+    function showPhotos(notice = '') {
       photoList.replaceChildren();
       photos.forEach((photo, index) => {
         const image = document.createElement('img');
@@ -394,8 +406,42 @@ async function init() {
         row.append(image, remove);
         photoList.append(row);
       });
+      photoStatus.textContent = `${photos.length} of 3 photographs attached.${notice ? ' ' + notice : ''}`;
+      updatePhotoControls();
     }
     showPhotos();
+
+    photoInput.addEventListener('change', async () => {
+      if (saving || photoController || !photoInput.files.length) return;
+      const available = 3 - photos.length;
+      const selected = Array.from(photoInput.files).slice(0, available);
+      const notices = new Set();
+      if (photoInput.files.length > available) notices.add('Only three photographs can be attached. Extra selections were skipped.');
+      // Clear the picker immediately so another camera capture appends rather than replaces.
+      photoInput.value = '';
+      editorHasChanges = true;
+      const controller = new AbortController();
+      photoController = controller;
+      updatePhotoControls();
+      try {
+        for (const [index, file] of selected.entries()) {
+          photoStatus.textContent = `Preparing photograph ${index + 1} of ${selected.length}…`;
+          try {
+            const photo = await compressPhoto(file, controller.signal);
+            if (attempt !== generation) return;
+            photos.push(photo);
+          } catch (error) {
+            if (attempt !== generation) return;
+            notices.add(error instanceof Error ? error.message : 'Could not prepare this photograph.');
+          }
+        }
+      } finally {
+        if (attempt === generation) {
+          photoController = undefined;
+          showPhotos([...notices].join(' '));
+        }
+      }
+    });
 
     function resetForm() {
       form.reset();
@@ -450,21 +496,14 @@ async function init() {
         });
       }
 
-      button.disabled = true;
+      saving = true;
+      updatePhotoControls();
       try {
-        const attached = [...photos];
-        if (attached.length + photoInput.files.length > 3) throw new Error('Choose up to three photographs per entry.');
-        for (const file of photoInput.files) {
-          attached.push(await compressPhoto(file));
-          if (attempt !== generation) return;
-        }
-        const saved = await vault.save(fields, editing, attached);
+        const saved = await vault.save(fields, editing, photos);
         if (attempt !== generation) return;
         if (editing) {
           editing = saved;
           editorHasChanges = false;
-          photos = attached;
-          photoInput.value = '';
         } else {
           photos = [];
           resetForm();
@@ -476,7 +515,10 @@ async function init() {
           message.textContent = error instanceof Error ? error.message : 'Could not save the draft.';
         }
       } finally {
-        if (attempt === generation) button.disabled = false;
+        if (attempt === generation) {
+          saving = false;
+          updatePhotoControls();
+        }
       }
     });
   }

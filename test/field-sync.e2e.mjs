@@ -248,13 +248,61 @@ try {
   await page.fill('#latitude', '-9.5');
   await page.fill('#longitude', '160.1');
   await page.locator('[name=consent_recorded]').check();
-  const png = await page.evaluate(() => {
+  const [jpeg, png, webp] = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 40;
-    canvas.getContext('2d').fillRect(5, 5, 20, 20);
-    return canvas.toDataURL().split(',')[1];
+    canvas.width = 4032;
+    canvas.height = 3024;
+    const texture = document.createElement('canvas');
+    texture.width = 1344;
+    texture.height = 1008;
+    const pixels = texture.getContext('2d').createImageData(texture.width, texture.height);
+    let seed = 123456;
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      pixels.data.set([seed >>> 24, (seed >>> 16) & 255, (seed >>> 8) & 255, 255], i);
+    }
+    texture.getContext('2d').putImageData(pixels, 0, 0);
+    canvas.getContext('2d').imageSmoothingEnabled = false;
+    canvas.getContext('2d').drawImage(texture, 0, 0, canvas.width, canvas.height);
+    const large = canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+    canvas.width = 600;
+    canvas.height = 400;
+    canvas.getContext('2d').fillRect(40, 40, 200, 200);
+    const landscape = canvas.toDataURL('image/png').split(',')[1];
+    canvas.width = 400;
+    canvas.height = 600;
+    canvas.getContext('2d').fillRect(40, 40, 200, 300);
+    return [large, landscape, canvas.toDataURL('image/webp').split(',')[1]];
   });
-  await page.locator('#draft-photo').setInputFiles({ name: 'fictional.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  const original = Buffer.from(jpeg, 'base64');
+  assert.ok(original.length > 196608);
+  const orientation = Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000600000000000000', 'hex');
+  const picker = page.locator('#draft-photo');
+  const photoNotice = page.locator('#draft-photo-status');
+  const pngFile = { name: 'fictional.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') };
+  const webpFile = { name: 'fictional.webp', mimeType: 'application/octet-stream', buffer: Buffer.from(webp, 'base64') };
+  await picker.setInputFiles({ name: 'fictional.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
+  await photoNotice.getByText('Choose a JPEG', { exact: false }).waitFor();
+  await picker.setInputFiles({ ...pngFile, buffer: pngFile.buffer.subarray(0, 16) });
+  await photoNotice.getByText('could not be opened', { exact: false }).waitFor();
+  await picker.setInputFiles({ name: 'fictional-rotated.jpg', mimeType: 'image/jpeg',
+    buffer: Buffer.concat([original.subarray(0, 2), orientation, original.subarray(2)]) });
+  await photoNotice.getByText('1 of 3', { exact: false }).waitFor();
+  await picker.setInputFiles(pngFile);
+  await photoNotice.getByText('2 of 3', { exact: false }).waitFor();
+  await picker.setInputFiles([webpFile, pngFile]);
+  await photoNotice.getByText('Extra selections were skipped', { exact: false }).waitFor();
+  assert.equal(await picker.isDisabled(), true);
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-photos] img')].every(image => image.naturalWidth > 0));
+  const sizes = await page.locator('[data-photos] img').evaluateAll(images => images.map(i => [i.naturalWidth, i.naturalHeight]));
+  assert.equal(sizes.length, 3);
+  assert.ok(sizes[0][1] < 1600, 'The textured photo should require resolution reduction');
+  assert.ok(Math.abs(sizes[0][0] / sizes[0][1] - 3024 / 4032) < 0.005);
+  assert.deepEqual(sizes.slice(1), [[600, 400], [400, 600]]);
+  await page.getByRole('button', { name: 'Remove photo 3' }).click();
+  assert.equal(await picker.isEnabled(), true);
+  await picker.setInputFiles(webpFile);
+  await photoNotice.getByText('3 of 3', { exact: false }).waitFor();
   await page.getByRole('button', { name: 'Save locally' }).click();
   await message('Saved locally');
   await context.close();
@@ -304,21 +352,30 @@ try {
   await page.getByRole('button', { name: 'Sync now' }).click();
   await item('Fictional River Orchard').filter({ hasText: 'Synchronized' }).waitFor();
   const [saved] = await db('field_entries');
-  const [photo] = await db('media');
+  const savedPhotos = await db('media').orderBy('media_id');
+  const [photo] = savedPhotos;
   assert.equal(saved.review_status, 'pending');
   assert.equal(saved.note, 'Fictional offline observation');
   assert.equal(photo.publication_status, 'unpublished');
   assert.equal(photo.consent_status, 'pending');
-  assert.equal(photo.photo_bytes.readUInt16BE(0), 0xffd8);
-  assert.equal((await db('field_entry_photos')).length, 1);
+  assert.deepEqual([Number(saved.latitude), Number(saved.longitude)], [-9.5, 160.1]);
+  assert.equal(savedPhotos.length, 3);
+  for (const savedPhoto of savedPhotos) {
+    assert.equal(savedPhoto.photo_bytes.readUInt16BE(0), 0xffd8);
+    assert.ok(savedPhoto.photo_bytes.length <= 196608);
+    assert.equal(savedPhoto.photo_bytes.includes(Buffer.from('Exif\0\0')), false);
+  }
+  assert.equal((await db('field_entry_photos')).length, 3);
   assert.equal((await context.request.get(origin + photo.file_location)).status(), 403);
-  console.log('PASS lost acknowledgement, manual retry, one linked private JPEG and one pending entry');
+  console.log('PASS large EXIF-rotated JPEG, PNG, and WebP saved offline, synced within 192 KiB each, with GPS and retry guarantees');
 
   const session = (await api('/field/api/references', 'GET')).json;
   const headers = { 'X-CSRF-Token': session.csrfToken };
   const url = '/field/api/entries/' + randomUUID();
   assert.equal((await api(url, 'PUT', captured.body)).status, 403);
   assert.equal((await api(url, 'PUT', captured.body, { ...headers, 'X-Field-Account': '999' })).status, 403);
+  const oversized = [{ id: randomUUID(), data: Buffer.alloc(196609).toString('base64') }];
+  assert.equal((await api(url, 'PUT', { ...captured.body, photos: oversized }, headers)).status, 422);
   for (const changes of [{ project_id: '999' }, { project_id: null }, { date: '2026-02-31' },
     { latitude: '91' }, { review_status: 'approved' }, { consent_recorded: false }]) {
     assert.equal((await api(url, 'PUT', { ...captured.body, entry: { ...captured.body.entry, ...changes } }, headers)).status, 422);
@@ -326,7 +383,7 @@ try {
   const concurrent = await Promise.all([api(url, 'PUT', captured.body, headers), api(url, 'PUT', captured.body, headers)]);
   assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 201]);
   assert.equal((await db('field_entries')).length, 2);
-  assert.equal((await db('media')).length, 2);
+  assert.equal((await db('media')).length, 6);
   console.log('PASS concurrent first submission, account binding, CSRF, invalid references, consent and input validation');
 
   await context.setOffline(true);

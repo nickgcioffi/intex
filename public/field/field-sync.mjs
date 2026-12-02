@@ -100,37 +100,110 @@ export async function synchronize(vault, signal, { changed, references, skipId }
   }
 }
 
-export async function compressPhoto(file) {
-  if (file.size > 24 * 1024 * 1024 || !file.type.startsWith('image/')) {
-    throw new Error('Choose an image smaller than 24 MiB.');
+const maxPhotoBytes = 196608;
+const heifBrands = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'heif', 'mif1', 'msf1']);
+
+async function photoType(file) {
+  const bytes = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+  const tag = (start, end) => String.fromCharCode(...bytes.subarray(start, end));
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (tag(0, 8) === '\x89PNG\r\n\x1a\n') return 'image/png';
+  if (tag(0, 4) === 'RIFF' && tag(8, 12) === 'WEBP') return 'image/webp';
+  if (tag(4, 8) === 'ftyp' && bytes.length >= 16) {
+    const boxEnd = Math.min(bytes.length, new DataView(bytes.buffer).getUint32(0));
+    if (heifBrands.has(tag(8, 12))) return 'image/heic';
+    for (let offset = 16; offset + 4 <= boxEnd; offset += 4) {
+      if (heifBrands.has(tag(offset, offset + 4))) return 'image/heic';
+    }
   }
-  const url = URL.createObjectURL(file);
+  throw new Error('Choose a JPEG, PNG, WebP, or HEIC photograph.');
+}
+
+function drawPhoto(source, canvas, width, height, scale) {
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) throw new Error('This device could not prepare the photograph.');
+  context.imageSmoothingQuality = 'high';
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+}
+
+async function decodePhoto(file, type, canvas, signal) {
+  const url = URL.createObjectURL(file.type === type ? file : file.slice(0, file.size, type));
+  // The image element honors smartphone orientation, including in Safari versions
+  // where createImageBitmap(blob) can lose the EXIF transform.
   const image = new Image();
-  const canvas = document.createElement('canvas');
+  let abort;
   try {
     await new Promise((resolve, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
       image.onload = resolve;
-      image.onerror = () => reject(new Error('This image could not be opened. Choose a JPEG or PNG.'));
+      image.onerror = () => reject(new Error(type === 'image/heic'
+        ? 'This HEIC/HEIF photograph could not be opened. Export it as JPEG and try again.'
+        : 'This photograph could not be opened. Choose another image.'));
       image.src = url;
     });
-    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const context = canvas.getContext('2d');
-    for (let pass = 0; pass < 5; pass++) {
-      context.fillStyle = '#fff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const jpeg = canvas.toDataURL('image/jpeg', 0.76);
-      if (jpeg.startsWith('data:image/jpeg;base64,') && jpeg.length - 23 <= 262144) {
-        return { id: crypto.randomUUID(), data: jpeg.slice(23) };
-      }
-      canvas.width = Math.max(1, Math.round(canvas.width * .72));
-      canvas.height = Math.max(1, Math.round(canvas.height * .72));
+    signal.throwIfAborted();
+    const { naturalWidth: width, naturalHeight: height } = image;
+    if (!width || !height || width * height > 64_000_000) {
+      throw new Error('This photograph has unsupported dimensions. Choose a smaller image.');
     }
-    throw new Error('This photograph could not be compressed. Choose a smaller image.');
+    drawPhoto(image, canvas, width, height, Math.min(1, 1600 / Math.max(width, height)));
   } finally {
+    signal.removeEventListener('abort', abort);
+    image.onload = image.onerror = null;
+    image.removeAttribute('src');
     URL.revokeObjectURL(url);
-    canvas.width = canvas.height = 1;
+  }
+}
+
+async function photoAttachment(jpeg) {
+  const bytes = new Uint8Array(await jpeg.arrayBuffer());
+  if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8 ||
+      bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) {
+    throw new Error('This device did not create a valid JPEG. Choose another image.');
+  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read the compressed photograph. Try again.'));
+    reader.readAsDataURL(jpeg);
+  });
+  return { id: crypto.randomUUID(), data: dataUrl.slice(dataUrl.indexOf(',') + 1) };
+}
+
+export async function compressPhoto(file, signal = new AbortController().signal) {
+  if (!file.size || file.size > 32 * 1024 * 1024) {
+    throw new Error('Choose a photograph between 1 byte and 32 MiB.');
+  }
+  const type = await photoType(file);
+  signal.throwIfAborted();
+  let canvas = document.createElement('canvas');
+  let smaller = document.createElement('canvas');
+  try {
+    await decodePhoto(file, type, canvas, signal);
+    const { width, height } = canvas;
+    // Try lower quality before reducing dimensions. At smaller sizes start
+    // again at high quality to retain detail. Only byte-check encoded Blobs.
+    for (let pass = 0; pass < 7; pass++) {
+      for (const quality of [0.86, 0.74, 0.62]) {
+        signal.throwIfAborted();
+        const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+        signal.throwIfAborted();
+        if (!jpeg || jpeg.type !== 'image/jpeg') throw new Error('This device could not convert the photograph to JPEG.');
+        if (jpeg.size <= maxPhotoBytes) return await photoAttachment(jpeg);
+      }
+      if (pass === 6 || Math.max(canvas.width, canvas.height) <= 320) break;
+      // Keep both canvas surfaces bounded, and release the larger one on each pass.
+      drawPhoto(canvas, smaller, width, height, 0.78 ** (pass + 1));
+      canvas.width = canvas.height = 1;
+      [canvas, smaller] = [smaller, canvas];
+    }
+    throw new Error('This photograph could not fit within 192 KiB. Choose a smaller image.');
+  } finally {
+    canvas.width = canvas.height = smaller.width = smaller.height = 1;
   }
 }
