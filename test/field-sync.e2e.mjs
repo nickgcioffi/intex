@@ -20,6 +20,7 @@ const pg = (program, args) => execFileSync(path.join(process.env.PG_BIN || '', p
   { stdio: 'pipe', encoding: 'utf8' });
 let started = false, db, server, context, page;
 const staffName = 'fictional-river';
+const adminName = 'fictional-admin';
 const password = 'fictional-login-password';
 const passphrase = 'fictional offline passphrase';
 try {
@@ -28,16 +29,28 @@ try {
     "-c listen_addresses='' -k " + socket, '-w', 'start']);
   started = true;
   db = knex({ client: 'pg', connection: { host: socket, database: 'postgres', user: 'field_test' } });
-  for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql', 'test/field-schema.sql',
-    'sql/intex_field_sync_migration.sql']) await db.raw(await readFile(file, 'utf8'));
-  const [role, admin] = await db('roles').insert([{ role_name: 'field_staff' }, { role_name: 'admin' }]).returning('role_id');
-  const [user] = await db('users').insert({ username: staffName, first_name: 'Test', last_name: 'River',
-    email: 'river@example.invalid', password_hash: await bcrypt.hash(password, 4), role_id: role.role_id }).returning('user_id');
-  await db('staff').insert({ username: staffName, is_active: true });
+  for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql', 'sql/intex_content_editor_access.sql',
+    'test/field-schema.sql', 'sql/intex_field_sync_migration.sql']) await db.raw(await readFile(file, 'utf8'));
+  const [role, admin, editor, viewer] = await db('roles').insert([
+    { role_name: 'field_staff' }, { role_name: 'admin' }, { role_name: 'editor' }, { role_name: 'Viewer' },
+  ]).returning('role_id');
+  const adminHash = await bcrypt.hash(password, 4);
+  const [adminUser] = await db('users').insert({ username: adminName, first_name: 'Test', last_name: 'Admin',
+    email: 'admin@example.invalid', password_hash: adminHash, role_id: admin.role_id }).returning('user_id');
+  await db('users').insert({ username: 'fictional-editor', first_name: 'Test', last_name: 'Editor',
+    email: 'editor@example.invalid', password_hash: adminHash, role_id: editor.role_id });
   await db('projects').insert({ project_name: 'Fictional River Orchard' });
   await db('business').insert({ name: 'Fictional Lagoon Mill' });
 
-  server = createApp({ database: db, env: { MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex') } }).listen(0, '127.0.0.1');
+  const env = { MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex'), RESEND_API_KEY: 'fake-resend-key' };
+  const emails = [];
+  async function emailFetch(url, options) {
+    const body = JSON.parse(options.body);
+    emails.push({ url, method: options.method, authorization: options.headers.Authorization, ...body });
+    if (body.to[0] === 'rejected@example.invalid') return new Response(null, { status: 403 });
+    return Response.json({ id: randomUUID() });
+  }
+  server = createApp({ database: db, env, emailFetch }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   async function launch(offline = false) {
@@ -54,16 +67,18 @@ try {
     await page.fill('#offline-passphrase', passphrase);
     await page.locator('button', { hasText: 'Unlock drafts' }).click();
   }
-  async function login(recovery) {
+  let staffPassword;
+  async function login(recovery, username = staffName, loginPassword = staffPassword) {
     await visit('/login');
-    await page.fill('#username', staffName);
-    await page.fill('#password', password);
+    await page.fill('#username', username);
+    await page.fill('#password', loginPassword);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL('**/mfa');
     const code = recovery || await generate({ secret: await page.locator('#setup-key').textContent() });
     await page.locator('[name=mfa_code]').fill(code);
     await page.locator('form button').click();
   }
+  let user;
   async function api(route, method, data, headers = {}) {
     return page.evaluate(async ({ route, method, data, headers, account }) => {
       const r = await fetch(route, { method, headers: { 'X-Field-Account': account, 'Content-Type': 'application/json', ...headers },
@@ -73,8 +88,91 @@ try {
   }
 
   await launch();
+  await login(undefined, adminName, password);
+  await visit('/dashboard');
+  await page.getByRole('link', { name: 'Staff accounts' }).click();
+  const staffAccountsUrl = origin + '/admin/staff-accounts';
+  assert.equal(page.url(), staffAccountsUrl);
+  assert.deepEqual(new Set(await page.locator('#staff-role option').allTextContents()),
+    new Set(['Choose a role', 'Administrator', 'Editor', 'Field staff', 'Viewer']));
+  await page.getByText('The Administrator role gives full access', { exact: false }).waitFor();
+  assert.equal(await page.locator('input[type="password"]').count(), 0);
+  const csrf = await page.locator('[name="_csrf"]').first().getAttribute('value');
+  const staffForm = { first_name: 'Test', last_name: 'River', username: 'Fictional-River', email: 'river@example.invalid',
+    role_id: String(role.role_id) };
+  const postStaff = (suffix, form) => context.request.post(staffAccountsUrl + suffix, { form, maxRedirects: 0 });
+  assert.equal((await postStaff('', staffForm)).status(), 403);
+  assert.equal((await postStaff('', { ...staffForm, _csrf: csrf, role_id: '999' })).status(), 400);
+  delete env.RESEND_API_KEY;
+  assert.equal((await postStaff('', { ...staffForm, _csrf: csrf })).status(), 503);
+  env.RESEND_API_KEY = 'fake-resend-key';
+  await db('staff').insert({ username: 'existing-profile', is_active: true });
+  assert.equal((await postStaff('', { ...staffForm, _csrf: csrf, username: 'existing-profile' })).status(), 409);
+  assert.equal(await db('users').where({ username: 'existing-profile' }).first(), undefined);
+  assert.equal(emails.length, 0);
+  const rejected = { ...staffForm, _csrf: csrf, username: 'rejected', email: 'rejected@example.invalid' };
+  assert.equal((await postStaff('', rejected)).status(), 502);
+  assert.equal(await db('users').where({ username: rejected.username }).first(), undefined);
+  assert.equal(await db('staff').where({ username: rejected.username }).first(), undefined);
+
+  await page.fill('#staff-first-name', staffForm.first_name);
+  await page.fill('#staff-last-name', staffForm.last_name);
+  await page.fill('#staff-username', staffForm.username);
+  await page.fill('#staff-email', staffForm.email);
+  await page.selectOption('#staff-role', staffForm.role_id);
+  await page.getByRole('button', { name: 'Create staff account' }).click();
+  await page.getByRole('status').filter({ hasText: 'The credentials email was queued' }).waitFor();
+  const staffEmail = emails.at(-1);
+  assert.equal(staffEmail.url, 'https://api.resend.com/emails');
+  assert.equal(staffEmail.method, 'POST');
+  assert.equal(staffEmail.authorization, 'Bearer fake-resend-key');
+  assert.deepEqual(staffEmail.to, [staffForm.email]);
+  assert.equal(staffEmail.from, 'INTEX <admin@solomonrc.org>');
+  assert.match(staffEmail.text, /Username: fictional-river\n/);
+  staffPassword = staffEmail.text.match(/Password: ([\w-]{32})\n/)[1];
+  assert.equal((await page.content()).includes(staffPassword), false);
+  const loginAccount = await db('users').where({ username: staffName }).first();
+  user = { user_id: loginAccount.user_id };
+  assert.equal(loginAccount.role_id, role.role_id);
+  assert.equal(loginAccount.can_edit_content, false);
+  assert.equal(await bcrypt.compare(staffPassword, loginAccount.password_hash), true);
+  const profile = await db('staff').where({ username: staffName }).first();
+  assert.equal(profile.is_active, true);
+  assert.equal(profile.password_hash, null);
+  assert.equal(profile.encrypted_mfa_secret, null);
+  assert.equal((await postStaff('', { ...staffForm, _csrf: csrf, username: 'different-user' })).status(), 409);
+  assert.equal(emails.length, 2);
+
+  const adminMfa = await db('user_mfa').where(adminUser).first();
+  await page.fill('#staff-existing-username', adminName);
+  await page.getByRole('button', { name: 'Add staff profile' }).click();
+  await page.getByRole('status').filter({ hasText: 'Staff profile added' }).waitFor();
+  assert.equal((await db('staff').where({ username: adminName }).first()).is_active, true);
+  assert.equal((await db('users').where(adminUser).first()).password_hash, adminHash);
+  assert.deepEqual(await db('user_mfa').where(adminUser).first(), adminMfa);
+  assert.equal((await postStaff('/profile', { _csrf: csrf, existing_username: adminName })).status(), 409);
+  assert.equal((await postStaff('/profile', { _csrf: csrf, existing_username: 'fictional-editor' })).status(), 303);
+  assert.equal((await db('staff').where({ username: 'fictional-editor' }).first()).is_active, true);
+  assert.equal(emails.length, 2);
+
+  const newAdmin = { ...staffForm, _csrf: csrf, username: 'new-admin', email: 'new-admin@example.invalid', role_id: String(admin.role_id) };
+  assert.equal((await postStaff('', newAdmin)).status(), 303);
+  assert.equal((await db('users').where({ username: newAdmin.username }).first()).role_id, admin.role_id);
+  assert.deepEqual(emails.at(-1).to, [newAdmin.email]);
+  const newAdminPassword = emails.at(-1).text.match(/Password: ([\w-]{32})\n/)[1];
+  assert.notEqual(newAdminPassword, staffPassword);
+  await context.clearCookies();
+  await login(undefined, newAdmin.username, newAdminPassword);
+  assert.equal((await visit('/admin/staff-accounts')).status(), 200);
+
+  await context.clearCookies();
   await login();
   const recovery = await page.locator('code.text-break').allTextContents();
+  assert.equal(recovery.length, 8);
+  assert.equal((await context.request.get(staffAccountsUrl)).status(), 403);
+  assert.equal((await postStaff('', staffForm)).status(), 403);
+  assert.equal((await postStaff('/profile', { existing_username: adminName })).status(), 403);
+  console.log('PASS admin created logins with emailed credentials, linked existing profiles, and verified rollback, MFA, and authorization');
   await visit('/field/');
   await page.fill('#offline-passphrase', passphrase);
   await page.fill('#confirm-passphrase', passphrase);
@@ -264,7 +362,7 @@ try {
   await db('staff').where({ username: staffName }).update({ is_active: false });
   assert.equal((await api('/field/api/references', 'GET')).status, 403);
   await db('staff').where({ username: staffName }).update({ is_active: true });
-  await db('users').where(user).update({ role_id: (await db('roles').insert({ role_name: 'Viewer' }).returning('role_id'))[0].role_id });
+  await db('users').where(user).update({ role_id: viewer.role_id });
   assert.equal((await api('/field/api/references', 'GET')).status, 403);
 
   assert.doesNotMatch(await (await context.request.get(origin + '/impact-map')).text(), /Fictional River Orchard/);

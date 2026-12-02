@@ -18,6 +18,7 @@ const attemptWindow = 15 * 60 * 1000;
 const attemptLimit = 5;
 const staffRoles = ['admin', 'staff'];
 const fieldRoles = ['field staff', 'field_staff', 'field_rep'];
+const allowedFieldRoles = [...staffRoles, ...fieldRoles];
 
 function databaseConfig(env = process.env) {
     if (!env.DATABASE_URL && !env.DB_NAME) return null;
@@ -76,8 +77,33 @@ function recoveryHash(code) {
     return createHash('sha256').update(code.toLowerCase()).digest('hex');
 }
 
-// Wrap setup so HTTP tests can supply a test database without starting a listener.
-function createApp({ database, env = process.env, version = release.version, sessionStore } = {}) {
+async function sendStaffCredentials(emailFetch, apiKey, { email, username, password }) {
+    try {
+        const response = await emailFetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                from: 'INTEX <admin@solomonrc.org>',
+                to: [email],
+                subject: 'Your INTEX account',
+                text: `Your INTEX account is ready.\n\nUsername: ${username}\nPassword: ${password}\n\nYou’ll set up MFA when you first sign in.`,
+            }),
+            redirect: 'error',
+            signal: AbortSignal.timeout(5000),
+        });
+        if (response.ok) {
+            const receipt = await response.json();
+            if (typeof receipt?.id === 'string' && receipt.id) return true;
+        }
+        console.error('Resend did not accept staff credentials:', response.status);
+    } catch {
+        console.error('Could not confirm acceptance of staff credentials with Resend');
+    }
+    return false;
+}
+
+// Wrap setup so HTTP tests can supply a test database and email transport.
+function createApp({ database, env = process.env, version = release.version, sessionStore, emailFetch = globalThis.fetch } = {}) {
     const app = express();
     const production = env.NODE_ENV === 'production';
     const keyHex = env.MFA_ENCRYPTION_KEY || '';
@@ -339,6 +365,12 @@ function createApp({ database, env = process.env, version = release.version, ses
         next();
     }
 
+    function lockActiveAdmin(trx, userID) {
+        return trx('users').join('roles', 'roles.role_id', 'users.role_id')
+            .where({ 'users.user_id': userID, 'users.is_active': true })
+            .whereRaw("lower(roles.role_name) = 'admin'").forShare().first('users.user_id');
+    }
+
     const businessContentKey = (id) => ({
         page_url: `/impact-map/business/${id}`,
         content_section: 'business_description',
@@ -426,10 +458,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         if (!/^[1-9][0-9]{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647
             || !['grant', 'revoke'].includes(req.body.action)) return res.sendStatus(400);
         const changed = await database.transaction(async trx => {
-            const admin = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
-                .where({ 'users.user_id': req.session.userID, 'users.is_active': true })
-                .whereRaw("lower(roles.role_name) = 'admin'").forShare().first('users.user_id');
-            if (!admin) return false;
+            if (!await lockActiveAdmin(trx, req.session.userID)) return false;
             const account = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
                 .where({ 'users.user_id': req.params.id, 'users.is_active': true })
                 .whereIn(trx.raw('lower(roles.role_name)'), fieldRoles).forUpdate().first('users.user_id');
@@ -440,6 +469,98 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
         if (!changed) return res.sendStatus(403);
         res.redirect(303, '/admin/editor-access');
+    });
+
+    async function renderStaffAccounts(req, res, status = 200, error = null, form = {}) {
+        const roles = await database('roles').orderBy('role_name').select('role_id', 'role_name');
+        res.status(status).render('admin/staff-accounts', {
+            roles, error, form, result: req.query.result, csrfToken: csrfToken(req),
+        });
+    }
+
+    function insertStaffProfile(trx, { username, first_name, last_name, email }) {
+        return trx('staff').insert({ username, first_name, last_name, email, is_active: true,
+            created_at: trx.fn.now(), updated_at: trx.fn.now() });
+    }
+
+    app.get('/admin/staff-accounts', requireLogin, requireAdmin, (req, res) => renderStaffAccounts(req, res));
+
+    app.post('/admin/staff-accounts', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const form = {};
+        for (const key of ['username', 'first_name', 'last_name', 'email', 'role_id']) {
+            form[key] = typeof req.body[key] === 'string' ? req.body[key].trim() : '';
+        }
+        form.username = form.username.toLowerCase();
+        form.email = form.email.toLowerCase();
+        const { username, first_name, last_name, email, role_id } = form;
+
+        if (!/^[a-z0-9][a-z0-9._-]{0,49}$/.test(username) || !first_name || !last_name ||
+            first_name.length > 50 || last_name.length > 50 || /\p{Cc}/u.test(first_name + last_name) ||
+            email.length > 255 || !/^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email) ||
+            !/^[1-9][0-9]{0,9}$/.test(role_id) || Number(role_id) > 2147483647) {
+            return renderStaffAccounts(req, res, 400, 'Enter a valid name, username, email, and role.', form);
+        }
+        if (!env.RESEND_API_KEY?.trim()) {
+            return renderStaffAccounts(req, res, 503, 'Account email is unavailable. Configure Resend before creating an account.', form);
+        }
+
+        try {
+            const status = await database.transaction(async (trx) => {
+                if (!await lockActiveAdmin(trx, req.session.userID)) return 403;
+                const role = await trx('roles').where({ role_id }).forShare().first('role_id');
+                if (!role) return 400;
+                const duplicate = await trx('users').whereRaw('lower(username) = ?', [username])
+                    .orWhereRaw('lower(email) = ?', [email]).first('user_id');
+                if (duplicate) return 409;
+
+                const profile = { username, first_name, last_name, email };
+                const password = randomBytes(24).toString('base64url');
+                const password_hash = await bcrypt.hash(password, 12);
+                await trx('users').insert({ ...profile, role_id: role.role_id, password_hash });
+                await insertStaffProfile(trx, profile);
+
+                // Roll back both inserts unless Resend confirms it accepted the email.
+                if (!await sendStaffCredentials(emailFetch, env.RESEND_API_KEY.trim(), { email, username, password })) {
+                    throw Object.assign(new Error('Account email was not confirmed'), { code: 'STAFF_EMAIL_FAILED' });
+                }
+                return 303;
+            });
+            if (status === 403) return res.sendStatus(403);
+            if (status === 400) return renderStaffAccounts(req, res, 400, 'Choose an available role.', form);
+            if (status === 409) return renderStaffAccounts(req, res, 409, 'That username or email is already in use.', form);
+        } catch (error) {
+            if (error.code === 'STAFF_EMAIL_FAILED') {
+                return renderStaffAccounts(req, res, 502, 'Could not confirm that Resend accepted the email. The account was not created. Check Resend and retry.', form);
+            }
+            if (error.code !== '23505') throw error;
+            return renderStaffAccounts(req, res, 409, 'That username or email is already in use.', form);
+        }
+        res.redirect(303, '/admin/staff-accounts?result=created');
+    });
+
+    app.post('/admin/staff-accounts/profile', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const existing_username = typeof req.body.existing_username === 'string' ? req.body.existing_username.trim() : '';
+        const form = { existing_username };
+        if (!existing_username || existing_username.length > 50 || /\p{Cc}/u.test(existing_username)) {
+            return renderStaffAccounts(req, res, 400, 'Enter the existing login’s username.', form);
+        }
+
+        try {
+            const status = await database.transaction(async trx => {
+                if (!await lockActiveAdmin(trx, req.session.userID)) return 403;
+                const account = await trx('users').where({ username: existing_username, is_active: true })
+                    .forShare().first('username', 'first_name', 'last_name', 'email');
+                if (!account) return 404;
+                await insertStaffProfile(trx, account);
+                return 303;
+            });
+            if (status === 403) return res.sendStatus(403);
+            if (status === 404) return renderStaffAccounts(req, res, 404, 'No active login matched that username.', form);
+        } catch (error) {
+            if (error.code !== '23505') throw error;
+            return renderStaffAccounts(req, res, 409, 'This login already has a staff profile.', form);
+        }
+        res.redirect(303, '/admin/staff-accounts?result=profile-added');
     });
 
     app.get('/field', requireLogin, requireFieldAccess, (req, res) => {
@@ -483,7 +604,6 @@ function createApp({ database, env = process.env, version = release.version, ses
         next();
     }
 
-    const allowedFieldRoles = [...staffRoles, ...fieldRoles];
     app.get('/field/api/references', requireLogin, requireFieldAccess, requireVaultOwner, async (req, res) => {
         const references = await database.transaction(async trx => {
             await fieldAuthor(trx, req.session.userID, allowedFieldRoles);
