@@ -1,1 +1,55 @@
-<%# Staff edit drafts and view version history for public pages, results, business profiles, and stories. Authorized staff publish updates to the public site. %>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Business content editor | SRCA</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <main class="shell section-tight">
+    <h1>Business content editor</h1>
+    <p><a href="/dashboard">Back to your dashboard</a></p>
+    <nav aria-label="Businesses">
+      <ul>
+        <% businesses.forEach(item => { %>
+          <li><a href="?business=<%= item.business_id %>"><%= item.name %></a></li>
+        <% }); %>
+      </ul>
+    </nav>
+    <% if (business) { %>
+      <% const draft = history.find(item => item.publication_status === 'draft'); %>
+      <h2><%= business.name %></h2>
+      <h3>Current public description</h3>
+      <p><%= profile?.description || 'No description.' %></p>
+      <% if (canEdit) { %>
+        <form method="post" action="/admin/content-editor/<%= business.business_id %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label for="description">Business description</label>
+          <textarea id="description" name="description" rows="5" maxlength="2000" required><%= draft?.content_body ?? profile?.description ?? '' %></textarea>
+          <button class="button" type="submit" name="action" value="save">Save draft</button>
+        </form>
+        <% if (draft) { %>
+          <h3>Saved draft</h3>
+          <p><%= draft.content_body %></p>
+          <form method="post" action="/admin/content-editor/<%= business.business_id %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
+            <button class="button" type="submit" name="action" value="publish">Publish saved draft</button>
+          </form>
+        <% } %>
+      <% } %>
+      <h3>Version history</h3>
+      <% if (!history.length) { %><p>No saved versions yet.</p><% } %>
+      <ol>
+        <% history.forEach(item => { %>
+          <li><strong>Version <%= item.content_version %> · <%= item.publication_status %></strong>
+            <p><%= item.content_body %></p>
+          </li>
+        <% }); %>
+      </ol>
+    <% } %>
+    <%- include('../partials/logout', { csrfToken }) %>
+  </main>
+</body>
+</html>

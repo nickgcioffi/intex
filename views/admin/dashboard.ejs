@@ -15,9 +15,12 @@
 
       <nav aria-label="Staff tools">
         <ul class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 list-unstyled mb-0">
+          <% if (user.role_name.toLowerCase() === 'admin') { %>
           <li class="col">
             <a class="btn btn-outline-primary w-100 p-3 text-start" href="/admin/content-editor">Content editor</a>
           </li>
+          <li class="col"><a class="btn btn-outline-primary w-100 p-3 text-start" href="/admin/editor-access">Manage editor access</a></li>
+          <% } %>
           <li class="col">
             <a class="btn btn-outline-primary w-100 p-3 text-start" href="/admin/field-review">Field review</a>
           </li>
