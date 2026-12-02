@@ -1,4 +1,8 @@
 <footer class="site-footer">
+  <div class="shell footer-mobile-contact">
+    <a href="/contact">Contact Us</a>
+  </div>
+
   <nav class="shell footer-top" aria-label="Footer navigation">
     <div class="footer-links">
       <h2>Explore</h2>
@@ -7,6 +11,7 @@
       <a href="/impact-map">Impact map</a>
       <a href="/accountability">Accountability</a>
     </div>
+
     <div class="footer-links">
       <h2>Take part</h2>
       <a href="/getinvolved?type=donor">Support our work</a>
@@ -16,16 +21,20 @@
       <a href="/contact">Send an inquiry <span aria-hidden="true">↗</span></a>
     </div>
   </nav>
+
   <div class="shell footer-bottom">
-    <span>© <%= new Date().getFullYear() %> <a href="/">Solomon Rise &amp; Care Association</a></span>
+    <span class="footer-copyright">
+      © <%= new Date().getFullYear() %>
+      <a href="/">Solomon Rise &amp; Care Association</a>
+    </span>
+
     <div class="footer-actions">
       <div class="footer-policy-links">
         <a href="/privacy">Privacy policy</a>
         <span aria-hidden="true">·</span>
         <a href="/usage">Terms of use</a>
-        <span aria-hidden="true">·</span>
       </div>
-      <a href="/login">Staff sign in</a>
+      <a class="footer-sign-in" href="/login">Staff sign in</a>
     </div>
   </div>
 </footer>

@@ -1,81 +1,51 @@
 <%- include('../partials/public-head', { title: 'Get involved' }) %>
-    <%- include('../partials/site-header') %>
+<%- include('../partials/site-header') %>
 
-    <main id="main">
-      <section class="page-hero">
-        <div class="shell page-hero-inner">
-          <p class="eyebrow">Get involved</p>
-          <h1>Bring what you can. Build what matters.</h1>
-          <p class="lead">The best partnerships begin with shared purpose and a willingness to listen. Choose the path that fits your interests and we’ll start there.</p>
-        </div>
-      </section>
+<main id="main">
+  <section class="page-hero" aria-labelledby="get-involved-title">
+    <div class="shell page-hero-inner">
+      <p class="eyebrow">Get involved</p>
+      <h1 id="get-involved-title">Start a conversation</h1>
+      <p class="lead">Tell us how you’d like to support the work or partner with the association.</p>
+    </div>
+  </section>
 
-      <section class="section shell">
-        <div class="path-grid">
-          <article class="path-card">
-            <p class="eyebrow">For individuals &amp; funders</p>
-            <h2>Support the work.</h2>
-            <p>Help strengthen access to learning, essential needs, and local employment.</p>
-            <ul>
-              <li>Discuss giving and funding interests</li>
-              <li>Review goals and progress</li>
-              <li>Explore sustained support</li>
-            </ul>
-            <a class="button button-small" href="/contact?type=donor">Talk about giving <span>↗</span></a>
-          </article>
-          <article class="path-card">
-            <p class="eyebrow">For universities</p>
-            <h2>Bring a student team.</h2>
-            <p>Work on a real challenge with a clear local purpose and a partner ready to learn together.</p>
-            <ul>
-              <li>Browse open project questions</li>
-              <li>Apply as a university team</li>
-              <li>Report progress at milestones</li>
-            </ul>
-            <a class="button button-small" href="/contact?type=university">Discuss a project <span>↗</span></a>
-            <a class="text-link" style="margin-top:12px" href="/university-projects">Browse open projects <span>→</span></a>
-          </article>
-          <article class="path-card">
-            <p class="eyebrow">For businesses &amp; partners</p>
-            <h2>Share practical expertise.</h2>
-            <p>Connect skills, services, ideas, or resources with community priorities.</p>
-            <ul>
-              <li>Propose a partnership idea</li>
-              <li>Offer expertise or in-kind support</li>
-              <li>Meet the local businesses</li>
-            </ul>
-            <a class="button button-small" href="/contact?type=business">Start a conversation <span>↗</span></a>
-          </article>
-        </div>
-      </section>
+  <section class="section shell" aria-label="Ways to get involved">
+    <div class="path-grid" style="grid-template-columns: minmax(0, 1fr);">
+      <article class="path-card" aria-labelledby="donors-title">
+        <h2 id="donors-title">Donors</h2>
+        <p>Ask how to support projects and local livelihoods.</p>
+        <a class="button button-small" href="/getinvolved?type=donor#inquiry">Ask about giving</a>
+      </article>
 
-      <section class="section-tight shell">
-        <div class="process-grid">
-          <article class="process-step">
-            <h3>Tell us what interests you</h3>
-            <p>Share the kind of support or collaboration you have in mind.</p>
-          </article>
-          <article class="process-step">
-            <h3>We listen and respond</h3>
-            <p>A staff member can follow up to understand goals and fit.</p>
-          </article>
-          <article class="process-step">
-            <h3>Plan a useful next step</h3>
-            <p>Agree on a practical way to explore the opportunity together.</p>
-          </article>
-        </div>
-      </section>
+      <article class="path-card" aria-labelledby="universities-title">
+        <h2 id="universities-title">Universities</h2>
+        <p>Explore how student teams can work on community projects.</p>
+        <a class="text-link" href="/university-projects">View project board</a>
+        <a class="text-link" href="/getinvolved?type=university#inquiry">Discuss a university project</a>
+      </article>
 
-      <section class="section shell">
-        <div class="opportunity-card">
-          <p class="eyebrow">Not sure where to begin?</p>
-          <h2>Tell us what you’re thinking about.</h2>
-          <p>We’ll help find the right conversation.</p>
-          <a class="button" href="/contact?type=other">Contact SR&amp;C</a>
-        </div>
-      </section>
-    </main>
+      <article class="path-card" aria-labelledby="business-partners-title">
+        <h2 id="business-partners-title">Businesses</h2>
+        <p>Talk with us about skills, resources, or a potential partnership.</p>
+        <a class="text-link" href="/getinvolved?type=business#inquiry">Ask about partnering</a>
+      </article>
+    </div>
+  </section>
 
-    <%- include('../partials/site-footer') %>
-  </body>
+  <section
+    class="section-tight"
+    id="inquiry"
+    aria-labelledby="inquiry-title"
+    style="background: var(--green-pale); scroll-margin-top: 90px;">
+    <div class="shell" style="max-width: 720px;">
+      <h2 id="inquiry-title">Send an inquiry</h2>
+      <p>Use this form to tell the association what you have in mind.</p>
+      <%- include('../partials/inquiry-form') %>
+    </div>
+  </section>
+</main>
+
+<%- include('../partials/site-footer') %>
+</body>
 </html>

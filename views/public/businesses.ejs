@@ -1,74 +1,64 @@
 <%- include('../partials/public-head', { title: 'Our businesses' }) %>
-    <%- include('../partials/site-header') %>
+<%- include('../partials/site-header') %>
 
-    <main id="main">
-      <section class="page-hero">
-        <div class="shell page-hero-inner">
-          <p class="eyebrow">Our businesses</p>
-          <h1>Work that builds skills, income, and possibility.</h1>
-          <p class="lead">SR&amp;C starts small businesses that create jobs for community members. People gain experience at work, then build toward running a business of their own.</p>
-          <span class="demo-label">Business profiles are fictional examples</span>
+<%
+  const businesses = [
+    {
+      name: 'Solomon Stitchworks',
+      category: 'Craft & textiles',
+      description: 'A sample sewing and repair workshop offering clothing alterations, school uniforms, and practical training.',
+      href: '/business/solomon-stitchworks',
+    },
+    {
+      name: 'Island Harvest',
+      category: 'Food & agriculture',
+      description: 'A fictional community enterprise connecting local growers with reliable buyers and basic processing support.',
+      href: '/business/island-harvest',
+    },
+    {
+      name: 'Coastline Works',
+      category: 'Services',
+      description: 'A fictional small services team providing maintenance, repairs, and hands-on job experience.',
+      href: '/business/coastline-works',
+    },
+  ];
+%>
+
+<main id="main">
+  <section class="page-hero" aria-labelledby="businesses-title">
+    <div class="shell page-hero-inner">
+      <p class="eyebrow">Our businesses</p>
+      <h1 id="businesses-title">Local businesses and jobs</h1>
+      <p class="lead">See how local businesses can offer work experience and help people build livelihoods.</p>
+    </div>
+  </section>
+
+  <section class="section shell" aria-labelledby="directory-title">
+    <h2 id="directory-title">Business directory</h2>
+    <p style="color: var(--muted);">These profiles are illustrative examples.</p>
+
+    <% businesses.forEach(business => { %>
+      <article style="padding-block: 20px; border-top: 1px solid var(--line);">
+        <p class="eyebrow"><%= business.category %></p>
+        <h3 style="margin-bottom: 8px;">
+          <a href="<%= business.href %>"><%= business.name %></a>
+        </h3>
+        <p style="color: var(--muted);"><%= business.description %></p>
+        <div class="card-footer">
+          <span>Started: example only</span>
+          <span>Progress: sample</span>
         </div>
-      </section>
+      </article>
+    <% }); %>
+  </section>
 
-      <section class="section shell">
-        <div class="business-grid">
-          <article class="business-card">
-            <span class="business-symbol" aria-hidden="true">✳</span>
-            <div class="card-meta">
-              <span class="tag">Illustrative profile</span>
-              <span class="tag">Craft &amp; textiles</span>
-            </div>
-            <h3>Solomon Stitchworks</h3>
-            <p>A sample sewing and repair workshop offering clothing alterations, school uniforms, and practical training.</p>
-            <div class="card-footer">
-              <span>Started: example only</span>
-              <span>Progress: sample</span>
-            </div>
-            <a class="text-link" href="/business/solomon-stitchworks">Explore profile <span aria-hidden="true">→</span></a>
-          </article>
-          <article class="business-card">
-            <span class="business-symbol" aria-hidden="true">≈</span>
-            <div class="card-meta">
-              <span class="tag">Illustrative profile</span>
-              <span class="tag">Food &amp; agriculture</span>
-            </div>
-            <h3>Island Harvest</h3>
-            <p>A fictional community enterprise connecting local growers with reliable buyers and basic processing support.</p>
-            <div class="card-footer">
-              <span>Started: example only</span>
-              <span>Progress: sample</span>
-            </div>
-            <a class="text-link" href="/business/island-harvest">Explore profile <span aria-hidden="true">→</span></a>
-          </article>
-          <article class="business-card">
-            <span class="business-symbol" aria-hidden="true">↗</span>
-            <div class="card-meta">
-              <span class="tag">Illustrative profile</span>
-              <span class="tag">Services</span>
-            </div>
-            <h3>Coastline Works</h3>
-            <p>A fictional small services team providing maintenance, repairs, and hands-on job experience.</p>
-            <div class="card-footer">
-              <span>Started: example only</span>
-              <span>Progress: sample</span>
-            </div>
-            <a class="text-link" href="/business/coastline-works">Explore profile <span aria-hidden="true">→</span></a>
-          </article>
-        </div>
-        <p class="notice" style="margin-top:20px">These names, business activities, and employment figures are placeholders only. Replace them with accurate information approved by SR&amp;C and each business.</p>
-      </section>
+  <section class="section-tight shell" aria-labelledby="business-partnership-title">
+    <h2 id="business-partnership-title">Work with a local business</h2>
+    <p>Explore a partnership, offer practical expertise, or ask how your organization can contribute.</p>
+    <a class="text-link" href="/getinvolved?type=business">Ask about partnering</a>
+  </section>
+</main>
 
-      <section class="section-tight shell">
-        <div class="opportunity-card">
-          <p class="eyebrow">Work with an enterprise</p>
-          <h2>Help a local business take its next step.</h2>
-          <p>Explore a partnership, offer practical expertise, or ask how your organization can contribute.</p>
-          <a class="button" href="/getinvolved?type=business">Talk with us</a>
-        </div>
-      </section>
-    </main>
-
-    <%- include('../partials/site-footer') %>
-  </body>
+<%- include('../partials/site-footer') %>
+</body>
 </html>

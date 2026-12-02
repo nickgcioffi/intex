@@ -11,6 +11,7 @@
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
   container.querySelector('.map-fallback').hidden = true;
+  container.tabIndex = -1;
 
   const markers = new Map();
   for (const point of points) {
@@ -19,7 +20,11 @@
     const community = document.createElement('div');
     title.textContent = point.name;
     community.textContent = point.community;
-    popup.append(title, community);
+    const link = document.createElement('a');
+    link.href = point.detailUrl;
+    link.textContent = 'Learn more';
+    link.setAttribute('aria-label', `Learn more about ${point.name}`);
+    popup.append(title, community, link);
 
     const marker = leaflet.marker([point.latitude, point.longitude], { alt: point.name })
       .addTo(map).bindPopup(popup);
@@ -35,10 +40,10 @@
     if (!marker) continue;
     button.hidden = false;
     button.addEventListener('click', () => {
+      map.closePopup();
       container.scrollIntoView({ block: 'nearest' });
       container.focus({ preventScroll: true });
       map.setView(marker.getLatLng(), Math.max(map.getZoom(), 9));
-      marker.openPopup();
     });
   }
 })();
