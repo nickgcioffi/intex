@@ -376,14 +376,27 @@ try {
   assert.equal((await api(url, 'PUT', captured.body, { ...headers, 'X-Field-Account': '999' })).status, 403);
   const oversized = [{ id: randomUUID(), data: Buffer.alloc(196609).toString('base64') }];
   assert.equal((await api(url, 'PUT', { ...captured.body, photos: oversized }, headers)).status, 422);
+  const [firstAttachment, ...otherAttachments] = captured.body.photos;
+  const cleanJpeg = Buffer.from(firstAttachment.data, 'base64');
+  const browserHeaders = Buffer.concat([
+    orientation, Buffer.from('ffed000650534952fffe000674657374', 'hex'),
+  ]);
+  const withMetadata = { ...captured.body, photos: [
+    { ...firstAttachment, data: Buffer.concat([cleanJpeg.subarray(0, 2), browserHeaders, cleanJpeg.subarray(2)]).toString('base64') },
+    ...otherAttachments,
+  ] };
+  // A queued JPEG with browser-added headers must replay identically against an existing receipt.
+  assert.equal((await api(captured.url, 'PUT', withMetadata, headers)).status, 200);
   for (const changes of [{ project_id: '999' }, { project_id: null }, { date: '2026-02-31' },
     { latitude: '91' }, { review_status: 'approved' }, { consent_recorded: false }]) {
     assert.equal((await api(url, 'PUT', { ...captured.body, entry: { ...captured.body.entry, ...changes } }, headers)).status, 422);
   }
-  const concurrent = await Promise.all([api(url, 'PUT', captured.body, headers), api(url, 'PUT', captured.body, headers)]);
+  const concurrent = await Promise.all([api(url, 'PUT', withMetadata, headers), api(url, 'PUT', captured.body, headers)]);
   assert.deepEqual(concurrent.map(r => r.status).sort(), [200, 201]);
   assert.equal((await db('field_entries')).length, 2);
-  assert.equal((await db('media')).length, 6);
+  const allPhotos = await db('media').orderBy('media_id');
+  assert.equal(allPhotos.length, 6);
+  assert.deepEqual(allPhotos[3].photo_bytes, cleanJpeg);
   console.log('PASS concurrent first submission, account binding, CSRF, invalid references, consent and input validation');
 
   await context.setOffline(true);
