@@ -185,13 +185,33 @@ test('password-only sessions, missing CSRF tokens, and wrong credentials cannot 
   await agent.get('/dashboard').expect(302);
 });
 
-test('MFA does not authorize a non-staff role, and disabling staff revokes access', async t => {
-  const { app, user } = fixture(t, { role_name: 'field_rep' });
+test('field staff can open the field menu after MFA without access to the staff dashboard', async t => {
+  const { app, user } = fixture(t, { role_name: 'field_staff' });
   const agent = request.agent(app);
+  await agent.get('/field').expect(302).expect('Location', '/login');
+  await agent.get('/field/new-visit').expect(302).expect('Location', '/login');
   await enroll(agent);
+  await agent.get('/dashboard').expect(302).expect('Location', '/field/');
+  await agent.get('/field').expect(302).expect('Location', '/field/');
+  const menu = await agent.get('/field/').expect(200);
+  assert.match(menu.text, /data-field-mode="setup" data-account-id="1" data-username="test-user"/);
+  assert.equal(menu.headers['cache-control'], 'no-store');
+  assert.match(menu.text, /<script src="\/field\/register-sw\.js" defer><\/script>/);
+  await request(app).get('/field/register-sw.js').expect(200).expect('Content-Type', /javascript/);
+  await request(app).get('/field/sw.js').expect(200).expect('Content-Type', /javascript/);
+  for (const [route, label] of [['/field/new-visit', 'New Field Visit'],
+    ['/field/business-report', 'Business Report'], ['/field/sync-status', 'Sync Status']]) {
+    assert.ok(menu.text.includes(`href="${route}">${label}</a>`));
+    const destination = await agent.get(route).expect(200);
+    assert.match(destination.text, /href="\/field\/">Back to field menu/);
+  }
+  user.role_name = 'Viewer';
   await agent.get('/dashboard').expect(403);
+  await agent.get('/field').expect(403);
   user.role_name = 'staff';
   await agent.get('/dashboard').expect(200);
+  await agent.get('/field/').expect(200);
   user.is_active = false;
   await agent.get('/dashboard').expect(302).expect('Location', '/login');
+  await agent.get('/field').expect(302).expect('Location', '/login');
 });

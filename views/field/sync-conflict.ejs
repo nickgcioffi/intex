@@ -1,1 +1,14 @@
-<%# Staff open a conflicting record flagged during sync, compare both versions, and choose which version to keep. %>
+<%- include('../partials/field-head', { title: 'Sync Conflict' }) %>
+    <%# Field reps check which entries and photos are saved on the device, waiting to upload, synced, or need attention. %>
+    <main class="container py-4 py-sm-5">
+      <div class="col-12 col-sm-8 col-lg-5 mx-auto">
+        <h1 class="h2 mb-3">Sync Conflict</h1>
+        <p class="text-body-secondary">Unlock your drafts to compare the local and saved versions.</p>
+        <div class="mb-4" data-field-mode="conflict" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
+          <p>Preparing local storage…</p>
+        </div>
+        <a class="btn btn-outline-primary py-2 px-3" href="/field/sync-status">Back to Sync Status</a>
+      </div>
+    </main>
+  </body>
+</html>

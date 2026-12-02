@@ -1,7 +1,7 @@
-<%- include('../partials/public-head', { title: 'Staff sign in' }) %>
+<%- include('../partials/public-head', { title: 'Staff sign in', lockFieldDrafts: true }) %>
     <%- include('../partials/site-header') %>
 
-    <main id="main" class="section-tight shell sign-in">
+    <main id="main" class="section-tight shell sign-in" data-field-lock-on-open>
       <h1>Staff sign in</h1>
       <form class="contact-form sign-in-form" method="post" action="/login">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">

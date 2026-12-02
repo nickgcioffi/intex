@@ -1,0 +1,202 @@
+body.field-offline {
+  margin: 0;
+  background: #fff;
+  color: #212529;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+.field-offline main {
+  box-sizing: border-box;
+  width: min(100%, 28rem);
+  margin-inline: auto;
+  padding: 2rem 1.25rem;
+}
+
+.field-offline h1 {
+  margin: 0 0 1rem;
+  font-size: 1.75rem;
+}
+
+.field-offline p {
+  margin: 0 0 1.25rem;
+}
+
+.field-offline .offline-status {
+  color: #495057;
+  font-size: .875rem;
+  font-weight: 600;
+  margin-bottom: .5rem;
+}
+
+.field-offline nav {
+  display: grid;
+  gap: .875rem;
+  margin-bottom: 1.25rem;
+}
+
+.button {
+  display: block;
+  padding: .875rem 1rem;
+  border: 1px solid #0b5ed7;
+  border-radius: .5rem;
+  color: #0b5ed7;
+  font-size: 1.125rem;
+  text-decoration: none;
+}
+
+.button:hover,
+.button:focus-visible {
+  background: #eef5ff;
+}
+
+a:focus-visible {
+  outline: 2px solid #0b5ed7;
+  outline-offset: 3px;
+}
+
+.secondary-link {
+  color: #0b5ed7;
+  text-underline-offset: .2em;
+}
+
+.draft-tool {
+  margin-bottom: 1.5rem;
+}
+
+.draft-form {
+  display: grid;
+  gap: .6rem;
+}
+
+.draft-form[hidden],
+[data-field-content][hidden] {
+  display: none;
+}
+
+.draft-form label {
+  font-weight: 600;
+}
+
+.draft-form input:not([type="checkbox"]),
+.draft-form select,
+.draft-form textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: .65rem .75rem;
+  border: 1px solid #adb5bd;
+  border-radius: .375rem;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+}
+
+.draft-form textarea {
+  resize: vertical;
+}
+
+.draft-form button {
+  background: #fff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.draft-form button:hover,
+.draft-form button:focus-visible {
+  background: #eef5ff;
+}
+
+.draft-form button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.draft-form p,
+[data-field-message] {
+  margin: 0;
+  color: #495057;
+}
+
+[data-field-message]:not(:empty) {
+  margin-block: 1rem;
+  padding: .75rem;
+  border: 1px solid #ced4da;
+  border-radius: .375rem;
+  background: #f8f9fa;
+}
+
+.draft-coordinates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.draft-checkbox {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.draft-checkbox input {
+  width: 1rem;
+  height: 1rem;
+}
+
+.draft-lock,
+.draft-delete {
+  padding: .35rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.draft-lock {
+  margin-bottom: 1rem;
+}
+
+[data-field-content] h2 {
+  font-size: 1.25rem;
+}
+
+.draft-list {
+  display: grid;
+  gap: .75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.draft-list li {
+  overflow-wrap: anywhere;
+  padding: .75rem;
+  border: 1px solid #ced4da;
+  border-radius: .375rem;
+}
+
+.draft-list p {
+  margin-bottom: .25rem;
+}
+
+.draft-delete {
+  margin-inline-start: 1rem;
+}
+
+.draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-block: 1rem;
+}
+
+[data-tools] dd {
+  overflow-wrap: anywhere;
+}
+
+fieldset.draft-form {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
