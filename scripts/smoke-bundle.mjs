@@ -28,16 +28,19 @@ try {
   server.stderr.on('data', chunk => { output += chunk; });
 
   let response;
+  let lastConnectionError;
   for (let attempt = 0; attempt < 50; attempt++) {
     if (startError) throw startError;
-    if (server.exitCode !== null) break;
-    if (output.includes(`"event":"listening","port":${port}`)) {
-      response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) });
+    if (server.exitCode !== null || server.signalCode !== null) break;
+    try {
+      response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(500) });
       break;
+    } catch (error) {
+      lastConnectionError = error;
+      await sleep(100);
     }
-    await sleep(100);
   }
-  assert.ok(response, 'The unpacked bundle did not start');
+  if (!response) throw new Error('The unpacked bundle did not respond at /health', { cause: lastConnectionError });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: 'ok', version });
   console.log(`Verified /health from the unpacked bundle for ${version}`);

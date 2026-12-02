@@ -8,6 +8,7 @@ const { generateSecret, generateURI, verify } = require('otplib');
 const QRCode = require('qrcode');
 const { createCipheriv, createDecipheriv, createHash, randomBytes } = require('node:crypto');
 const { readFileSync } = require('node:fs');
+const { checkServerIdentity } = require('node:tls');
 const path = require('node:path');
 const release = require('./version.json');
 
@@ -29,16 +30,21 @@ function databaseConfig(env = process.env) {
             host: env.DB_HOST || 'localhost',
             port: Number(env.DB_PORT || 5432),
             user: env.DB_USER || 'postgres',
-            password: env.DB_PASSWORD,
-            database: env.DB_NAME,
+            password: env.DB_PASSWORD || 'admin',
+            database: env.DB_NAME || 'INTEX',
         };
     }
     const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(connection.host);
-    if (!local && !env.DB_SSL_CA_FILE) throw new Error('Remote PostgreSQL requires DB_SSL_CA_FILE');
-    connection.ssl = local ? false : {
-        ca: readFileSync(env.DB_SSL_CA_FILE, 'utf8'),
-        rejectUnauthorized: true,
-    };
+    const useTLS = !local || env.DB_SSL === 'true';
+    const caFile = env.DB_SSL_CA_FILE || env.DB_SSL_CA;
+    if (useTLS && !caFile) throw new Error('PostgreSQL TLS requires DB_SSL_CA_FILE or DB_SSL_CA');
+    connection.ssl = useTLS ? { ca: readFileSync(caFile, 'utf8'), rejectUnauthorized: true } : false;
+    if (useTLS && local && env.DB_SSL_SERVERNAME) {
+        // A tunnel's local address differs from the hostname on the database certificate.
+        const servername = env.DB_SSL_SERVERNAME;
+        connection.ssl.servername = servername;
+        connection.ssl.checkServerIdentity = (_host, cert) => checkServerIdentity(servername, cert);
+    }
     return connection;
 }
 
@@ -215,6 +221,7 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     const mfaLimiter = rateLimit({ windowMs: attemptWindow, limit: 30,
         standardHeaders: 'draft-8', legacyHeaders: false });
+    
     app.post('/mfa', requirePending, mfaLimiter, requireCsrf, async (req, res) => {
         const pending = req.session.pendingMfa;
         const code = typeof req.body.mfa_code === 'string' ? req.body.mfa_code.trim() : '';
@@ -314,6 +321,14 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
+    app.get('/annual-report', (_req, res) => {
+        res.render('public/annual-report');
+    });
+
+    app.get('/governance-overview', (_req, res) => {
+        res.render('public/governance-overview');
+    });
+
     app.get(['/business', '/business/:id'], (req, res) => {
         res.render('public/business', {
             businessId: req.params.id || 'solomon-stitchworks',
@@ -325,13 +340,71 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
+    app.get('/privacy', (req, res) => {
+        res.render('public/privacy', {
+        });
+    });
+
+    app.get('/usage', (req, res) => {
+        res.render('public/usage', {
+        });
+    });
+
     app.get('/getinvolved', (req, res) => {
         res.render('public/getinvolved', {
         });
     });
 
-    app.get(['/impactmap', '/impact-map'], (req, res) => {
-        res.render('public/impact-map', {
+    app.get(['/impactmap', '/impact-map'], async (req, res) => {
+        const points = [];
+        let mapUnavailable = false;
+        if (database) {
+            try {
+                const entries = await database('field_entries as entry')
+                    .leftJoin('projects as project', 'project.project_id', 'entry.project_id')
+                    .leftJoin('business', 'business.business_id', 'entry.business_id')
+                    .leftJoin('pillars as pillar', 'pillar.pillar_id', 'entry.pillar_id')
+                    .where({ 'entry.review_status': 'approved', 'entry.consent_recorded': true })
+                    .whereBetween('entry.latitude', [-90, 90])
+                    .whereBetween('entry.longitude', [-180, 180])
+                    .orderByRaw('entry.date DESC NULLS LAST')
+                    .orderBy('entry.field_entry_id', 'desc')
+                    .select('entry.project_id', 'entry.business_id', 'entry.latitude', 'entry.longitude',
+                        'project.project_name', 'project.community as project_community',
+                        'business.name as business_name', 'business.community as business_community',
+                        'pillar.name as pillar_name');
+
+                // The first qualifying entry for each project or business is its latest map location.
+                const seen = new Set();
+                for (const entry of entries) {
+                    const isProject = entry.project_id != null;
+                    const key = isProject ? `project-${entry.project_id}` : `business-${entry.business_id}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    points.push({
+                        key,
+                        name: (isProject ? entry.project_name : entry.business_name) || (isProject ? 'Project' : 'Local business'),
+                        category: entry.pillar_name || (isProject ? 'Project' : 'Local business'),
+                        community: (isProject ? entry.project_community : entry.business_community) || 'Solomon Islands',
+                        latitude: Number(Number(entry.latitude).toFixed(2)),
+                        longitude: Number(Number(entry.longitude).toFixed(2)),
+                    });
+                }
+            } catch (error) {
+                console.error('Impact map unavailable:', error.name, error.code);
+                mapUnavailable = true;
+            }
+        }
+
+        const pageSize = 3;
+        const lastPage = Math.max(1, Math.ceil(points.length / pageSize));
+        const requestedPage = typeof req.query.page === 'string' ? Number(req.query.page) : 1;
+        const page = Number.isSafeInteger(requestedPage) ? Math.min(lastPage, Math.max(1, requestedPage)) : 1;
+        const pageNumbers = [...new Set([1, page - 1, page, page + 1, lastPage])]
+            .filter(number => number >= 1 && number <= lastPage).sort((a, b) => a - b);
+        res.status(mapUnavailable ? 503 : 200).render('public/impact-map', {
+            points, cards: points.slice((page - 1) * pageSize, page * pageSize),
+            page, lastPage, pageNumbers, mapUnavailable,
         });
     });
 

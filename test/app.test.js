@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
+import knex from 'knex';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -36,4 +37,54 @@ test('remote database config verifies certificates and forbids host/TLS URL over
       assert.throws(() => databaseConfig({ DATABASE_URL: `postgres://u:p@localhost/db?${query}` }), /overrides/);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a loopback tunnel can use TLS and verify the remote certificate name', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'intex-tunnel-'));
+  try {
+    const ca = path.join(dir, 'ca.pem');
+    writeFileSync(ca, 'test-ca');
+    const hostname = 'database.example';
+    const config = databaseConfig({ DB_HOST: '127.0.0.1', DB_NAME: 'intex', DB_SSL: 'true',
+      DB_SSL_CA: ca, DB_SSL_SERVERNAME: hostname });
+    assert.equal(config.ssl.rejectUnauthorized, true);
+    assert.equal(config.ssl.ca, 'test-ca');
+    assert.equal(config.ssl.servername, hostname);
+    assert.equal(config.ssl.checkServerIdentity('localhost', { subjectaltname: 'DNS:' + hostname }), undefined);
+    assert.equal(config.ssl.checkServerIdentity('localhost', { subjectaltname: 'DNS:localhost' }).code,
+      'ERR_TLS_CERT_ALTNAME_INVALID');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('impact map keeps all approved pins while showing three unique projects per page', async (t) => {
+  const database = knex({ client: 'pg' });
+  t.after(() => database.destroy());
+  const rows = Array.from({ length: 10 }, (_, index) => ({
+    project_id: index + 1, project_name: `Project ${index + 1}`, project_community: 'Sample community',
+    latitude: '-9.4456', longitude: '159.9729',
+  }));
+  rows.splice(1, 0, { ...rows[0], project_name: 'Older duplicate location' });
+  t.mock.method(database.client, 'acquireConnection', async () => ({}));
+  t.mock.method(database.client, 'releaseConnection', async () => {});
+  t.mock.method(database.client, '_query', async (_connection, query) => {
+    assert.match(query.sql, /"entry"\."review_status" = \$1 and "entry"\."consent_recorded" = \$2/);
+    assert.deepEqual(query.bindings, ['approved', true, -90, 90, -180, 180]);
+    query.response = { command: 'SELECT', rows };
+    return query;
+  });
+
+  const client = request(createApp({ database, env: {} }));
+  const first = await client.get('/impact-map').expect(200);
+  assert.equal((first.text.match(/class="map-list-card"/g) || []).length, 3);
+  assert.match(first.text, /data-points="[^"]*project-10/);
+  assert.match(first.text, /<span class="map-page-gap"[^>]*>…<\/span>/);
+  assert.match(first.text, /page=4#impact-projects/);
+  assert.doesNotMatch(first.text, /Older duplicate location|-9\.4456/);
+
+  const second = await client.get('/impact-map?page=2').expect(200);
+  assert.deepEqual([...second.text.matchAll(/<h3>(Project \d+)<\/h3>/g)].map(match => match[1]),
+    ['Project 4', 'Project 5', 'Project 6']);
+  const last = await client.get('/impact-map?page=99').expect(200);
+  assert.match(last.text, /<h3>Project 10<\/h3>/);
+  assert.doesNotMatch(last.text, /aria-label="Next page"/);
 });

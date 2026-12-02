@@ -1,14 +1,110 @@
 <%- include('../partials/public-head', { title: 'University project board' }) %>
-<%- include('../partials/site-header') %>
-<main id="main">
-  <section class="page-hero"><div class="shell page-hero-inner"><p class="eyebrow">University project board</p><h1>Good questions make room for useful work.</h1><p class="lead">SR&amp;C invites student teams to explore open challenges and propose practical ways to help. Project topics and deadlines below are sample placeholders.</p><span class="demo-label">Example projects · details to confirm</span></div></section>
-  <section class="section shell"><div class="section-head"><div><p class="eyebrow">Open challenges</p><h2>Projects seeking a fresh perspective.</h2></div><p>Each project should have a clear scope, a staff contact, a review rubric, and milestone expectations before applications open.</p></div><div class="project-board">
-    <article class="open-project"><div><div class="card-meta"><span class="tag">Education</span><span class="tag">Illustrative</span></div><h3>Low-bandwidth learning resource discovery</h3><p>Explore how a simple, offline-friendly resource could help staff and educators find and share useful learning materials.</p><div class="milestone-row"><span class="milestone">Research &amp; listening</span><span class="milestone">Prototype review</span><span class="milestone">Final handoff</span></div></div><div class="project-aside"><span>Example duration · one term</span><a class="button button-small" href="/university-application?project=learning-resource">View sample application</a></div></article>
-    <article class="open-project"><div><div class="card-meta"><span class="tag">Basic needs</span><span class="tag">Illustrative</span></div><h3>Community water update dashboard</h3><p>Consider a clear way to summarize approved project updates so partners can see what has changed and where follow-up is needed.</p><div class="milestone-row"><span class="milestone">Needs assessment</span><span class="milestone">Design proposal</span><span class="milestone">Pilot and report</span></div></div><div class="project-aside"><span>Example duration · one term</span><a class="button button-small" href="/university-application?project=water-dashboard">View sample application</a></div></article>
-    <article class="open-project"><div><div class="card-meta"><span class="tag">Job creation</span><span class="tag">Illustrative</span></div><h3>Small-business readiness toolkit</h3><p>Develop a practical toolkit that helps an early-stage local enterprise review basic operations, customers, and next steps.</p><div class="milestone-row"><span class="milestone">Business interviews</span><span class="milestone">Draft toolkit</span><span class="milestone">Staff handoff</span></div></div><div class="project-aside"><span>Example duration · one term</span><a class="button button-small" href="/university-application?project=business-toolkit">View sample application</a></div></article>
-  </div><p class="notice" style="margin-top:18px">Sample challenge descriptions only. Applications, scoring, milestone decisions, and funding releases are not connected in this public-site prototype.</p></section>
-  <section class="section-tight shell"><div class="section-head"><div><p class="eyebrow">What to expect</p><h2>A clear process from application to handoff.</h2></div></div><div class="process-grid"><article class="process-step"><h3>Apply as a team</h3><p>Share your question, relevant experience, and a realistic plan.</p></article><article class="process-step"><h3>Review and agree</h3><p>SR&amp;C reviewers use a shared rubric to select teams and align on milestones.</p></article><article class="process-step"><h3>Report and learn</h3><p>Teams share progress at each milestone and leave behind useful documentation.</p></article></div></section>
-</main>
-<%- include('../partials/site-footer') %>
-</body>
+    <%- include('../partials/site-header') %>
+
+    <main id="main">
+      <section class="page-hero">
+        <div class="shell page-hero-inner">
+          <p class="eyebrow">University project board</p>
+          <h1>Good questions make room for useful work.</h1>
+          <p class="lead">SR&amp;C invites student teams to explore open challenges and propose practical ways to help. Project topics and deadlines below are sample placeholders.</p>
+          <span class="demo-label">Example projects · details to confirm</span>
+        </div>
+      </section>
+
+      <section class="section shell">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Open challenges</p>
+            <h2>Projects seeking a fresh perspective.</h2>
+          </div>
+          <p>Each project should have a clear scope, a staff contact, a review rubric, and milestone expectations before applications open.</p>
+        </div>
+        <div class="project-board">
+          <article class="open-project">
+            <div>
+              <div class="card-meta">
+                <span class="tag">Education</span>
+                <span class="tag">Illustrative</span>
+              </div>
+              <h3>Low-bandwidth learning resource discovery</h3>
+              <p>Explore how a simple, offline-friendly resource could help staff and educators find and share useful learning materials.</p>
+              <div class="milestone-row">
+                <span class="milestone">Research &amp; listening</span>
+                <span class="milestone">Prototype review</span>
+                <span class="milestone">Final handoff</span>
+              </div>
+            </div>
+            <div class="project-aside">
+              <span>Example duration · one term</span>
+              <a class="button button-small" href="/university-application?project=learning-resource">View sample application</a>
+            </div>
+          </article>
+          <article class="open-project">
+            <div>
+              <div class="card-meta">
+                <span class="tag">Basic needs</span>
+                <span class="tag">Illustrative</span>
+              </div>
+              <h3>Community water update dashboard</h3>
+              <p>Consider a clear way to summarize approved project updates so partners can see what has changed and where follow-up is needed.</p>
+              <div class="milestone-row">
+                <span class="milestone">Needs assessment</span>
+                <span class="milestone">Design proposal</span>
+                <span class="milestone">Pilot and report</span>
+              </div>
+            </div>
+            <div class="project-aside">
+              <span>Example duration · one term</span>
+              <a class="button button-small" href="/university-application?project=water-dashboard">View sample application</a>
+            </div>
+          </article>
+          <article class="open-project">
+            <div>
+              <div class="card-meta">
+                <span class="tag">Job creation</span>
+                <span class="tag">Illustrative</span>
+              </div>
+              <h3>Small-business readiness toolkit</h3>
+              <p>Develop a practical toolkit that helps an early-stage local enterprise review basic operations, customers, and next steps.</p>
+              <div class="milestone-row">
+                <span class="milestone">Business interviews</span>
+                <span class="milestone">Draft toolkit</span>
+                <span class="milestone">Staff handoff</span>
+              </div>
+            </div>
+            <div class="project-aside">
+              <span>Example duration · one term</span>
+              <a class="button button-small" href="/university-application?project=business-toolkit">View sample application</a>
+            </div>
+          </article>
+        </div>
+        <p class="notice" style="margin-top:18px">Sample challenge descriptions only. Applications, scoring, milestone decisions, and funding releases are not connected in this public-site prototype.</p>
+      </section>
+
+      <section class="section-tight shell">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">What to expect</p>
+            <h2>A clear process from application to handoff.</h2>
+          </div>
+        </div>
+        <div class="process-grid">
+          <article class="process-step">
+            <h3>Apply as a team</h3>
+            <p>Share your question, relevant experience, and a realistic plan.</p>
+          </article>
+          <article class="process-step">
+            <h3>Review and agree</h3>
+            <p>SR&amp;C reviewers use a shared rubric to select teams and align on milestones.</p>
+          </article>
+          <article class="process-step">
+            <h3>Report and learn</h3>
+            <p>Teams share progress at each milestone and leave behind useful documentation.</p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <%- include('../partials/site-footer') %>
+  </body>
 </html>

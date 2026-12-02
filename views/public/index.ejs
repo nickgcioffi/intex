@@ -1,44 +1,204 @@
 <%- include('../partials/public-head', { title: 'Home' }) %>
-<%- include('../partials/site-header') %>
-<main id="main">
-  <section class="hero">
-    <div class="shell hero-grid">
-      <div class="hero-copy">
-        <p class="eyebrow">A future built together</p>
-        <h1>Opportunity can <em>grow</em> close to home.</h1>
-        <p class="lead">Solomon Rise &amp; Care Association works alongside communities across the Solomon Islands so people can learn, meet essential needs, and build livelihoods that last.</p>
-        <div class="hero-actions"><a class="button" href="/getinvolved?type=donor">Explore ways to give <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="/ourwork">See our work</a></div>
-        <div class="hero-proof" aria-label="Organization overview">
-          <div class="proof-item"><strong>Since 2025</strong><span>Serving the Solomon Islands</span></div>
-          <div class="proof-item"><strong>~115</strong><span>Staff across our association</span></div>
-          <div class="proof-item"><strong>3 pillars</strong><span>One community-centered mission</span></div>
+    <%- include('../partials/site-header') %>
+
+    <main id="main">
+      <section class="hero">
+        <div class="shell hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">A future built together</p>
+            <h1>Opportunity can <em>grow</em> close to home.</h1>
+            <p class="lead">Solomon Rise &amp; Care Association works alongside communities across the Solomon Islands so people can learn, meet essential needs, and build livelihoods that last.</p>
+            <div class="hero-actions">
+              <a class="button" href="/getinvolved?type=donor">Explore ways to give <span aria-hidden="true">↗</span></a>
+              <a class="button button-quiet" href="/ourwork">See our work</a>
+            </div>
+            <div class="hero-proof" aria-label="Organization overview">
+              <div class="proof-item">
+                <strong>Since 2025</strong>
+                <span>Serving the Solomon Islands</span>
+              </div>
+              <div class="proof-item">
+                <strong>~115</strong>
+                <span>Staff across our association</span>
+              </div>
+              <div class="proof-item">
+                <strong>3 pillars</strong>
+                <span>One community-centered mission</span>
+              </div>
+            </div>
+          </div>
+          <div class="hero-art">
+            <div class="hero-photo">
+              <img
+                src="https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&amp;fit=crop&amp;w=1100&amp;q=75"
+                alt="Sample coastal landscape used for this site concept"
+                fetchpriority="high"
+                width="1100"
+                height="1350">
+              <div class="hero-image-caption">
+                <strong>Care today. Possibility for tomorrow.</strong>
+                <span>Photo is illustrative; replace with SR&amp;C-approved photography.</span>
+              </div>
+            </div>
+            <div class="floating-note">
+              <strong>Learn. Earn. Grow.</strong>
+              <span>Three ways to strengthen opportunity close to home.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="trust-strip">
+        <div class="shell trust-inner">
+          <span class="trust-intro">A practical, community-centered approach</span>
+          <div class="trust-values">
+            <span>Local opportunity</span>
+            <span>Long-term partnership</span>
+            <span>Open accountability</span>
+          </div>
         </div>
       </div>
-      <div class="hero-art">
-        <div class="hero-photo"><img src="https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&amp;fit=crop&amp;w=1100&amp;q=75" alt="Sample coastal landscape used for this site concept" fetchpriority="high" width="1100" height="1350"><div class="hero-image-caption"><strong>Care today. Possibility for tomorrow.</strong><span>Photo is illustrative; replace with SR&amp;C-approved photography.</span></div></div>
-        <div class="floating-note"><strong>Learn. Earn. Grow.</strong><span>Three ways to strengthen opportunity close to home.</span></div>
-      </div>
-    </div>
-  </section>
-  <div class="trust-strip"><div class="shell trust-inner"><span class="trust-intro">A practical, community-centered approach</span><div class="trust-values"><span>Local opportunity</span><span>Long-term partnership</span><span>Open accountability</span></div></div></div>
-  <section class="section shell">
-    <div class="section-head"><div><p class="eyebrow">Where we focus</p><h2>Three connected pillars. One shared future.</h2></div><a class="text-link" href="/ourwork">Explore our work <span aria-hidden="true">→</span></a></div>
-    <div class="pillar-grid">
-      <a class="pillar-card" href="/pillar/education"><span class="pillar-number">01</span><span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5c3.2-.8 6.2-.3 9 1.5v13c-2.8-1.8-5.8-2.3-9-1.5zM21 5.5c-3.2-.8-6.2-.3-9 1.5v13c2.8-1.8 5.8-2.3 9-1.5z"/><path d="M6 9c1.1-.1 2.2.1 3.2.6M15 9c1.1-.5 2.2-.7 3.2-.6"/></svg></span><h3>Education</h3><p>Learning opens doors. We work to make education and practical skills more accessible for people at every stage.</p><span class="text-link">Discover the pillar <span aria-hidden="true">→</span></span></a>
-      <a class="pillar-card" href="/pillar/basic-needs"><span class="pillar-number">02</span><span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M9 15c.3 1.3 1.2 2 2.5 2"/></svg></span><h3>Basic human needs</h3><p>Reliable access to essentials such as clean water and safe shelter helps families build stability and plan ahead.</p><span class="text-link">Discover the pillar <span aria-hidden="true">→</span></span></a>
-      <a class="pillar-card" href="/pillar/job-creation"><span class="pillar-number">03</span><span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M6 20V9l6-5 6 5v11M9 20v-6h6v6"/><path d="M9 10h.01M15 10h.01"/></svg></span><h3>Job creation</h3><p>Small businesses create a place to learn the rhythm of work, gain experience, and grow toward independence.</p><span class="text-link">Discover the pillar <span aria-hidden="true">→</span></span></a>
-    </div>
-  </section>
-  <section class="impact-band"><div class="shell">
-    <div class="section-head"><div><p class="eyebrow">Progress worth sharing</p><h2>Results should be clear, current, and grounded in the work.</h2></div><p>Approved updates from the field will power the results on this site. The sample figures below are placeholders for the design and are not verified SR&amp;C results.</p></div>
-    <div class="metric-grid" aria-label="Illustrative sample results"><div class="metric"><strong>420</strong><span>learners reached</span><small>Illustrative sample</small></div><div class="metric"><strong>8</strong><span>community projects</span><small>Illustrative sample</small></div><div class="metric"><strong>1,200</strong><span>people with improved access to water</span><small>Illustrative sample</small></div><div class="metric"><strong>34</strong><span>local jobs supported</span><small>Illustrative sample</small></div></div>
-    <p class="metric-note">Sample figures only · In the finished site, each result will show its source and an “as of” date after staff review.</p><p style="margin:23px 0 0"><a class="text-link" href="/impact-map">See the impact map <span aria-hidden="true">→</span></a></p>
-  </div></section>
-  <section class="section shell"><div class="section-head"><div><p class="eyebrow">A closer look</p><h2>Stories that begin with local possibility.</h2></div></div>
-    <article class="story-feature"><div class="story-image"><img src="https://images.unsplash.com/photo-1497486751825-1233686d5d80?auto=format&amp;fit=crop&amp;w=900&amp;q=72" alt="Sample classroom image for the site concept; replace with an approved SR&amp;C photo" loading="lazy" width="900" height="650"></div><div class="story-copy"><span class="demo-label">Sample story</span><p class="eyebrow" style="margin-top:15px">Education · Guadalcanal</p><h2>When learning is within reach, new paths open up.</h2><p>An illustrative story can show what changed, who helped make it possible, and what the community hopes to do next. Real stories and photos will be published only with documented consent.</p><div class="story-meta">Example editorial copy · details to confirm</div><a class="text-link" href="/pillar/education">Explore education work <span aria-hidden="true">→</span></a></div></article>
-  </section>
-  <section class="section-tight shell"><div class="opportunity-card"><p class="eyebrow">Build something meaningful</p><h2>Good partnerships start with listening.</h2><p>Bring a question, a skill, a student project, or a way to support locally led work. We’d be glad to start a conversation.</p><a class="button" href="/getinvolved">Find your path <span aria-hidden="true">↗</span></a></div></section>
-</main>
-<%- include('../partials/site-footer') %>
-</body>
+      <section class="section shell">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Where we focus</p>
+            <h2>Three connected pillars. One shared future.</h2>
+          </div>
+          <a class="text-link" href="/ourwork">Explore our work <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="pillar-grid">
+          <a class="pillar-card" href="/pillar/education">
+            <span class="pillar-number">01</span>
+            <span class="pillar-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round">
+                <path
+                  d="M3 5.5c3.2-.8 6.2-.3 9 1.5v13c-2.8-1.8-5.8-2.3-9-1.5zM21 5.5c-3.2-.8-6.2-.3-9 1.5v13c2.8-1.8 5.8-2.3 9-1.5z"/>
+                <path d="M6 9c1.1-.1 2.2.1 3.2.6M15 9c1.1-.5 2.2-.7 3.2-.6"/>
+              </svg>
+            </span>
+            <h3>Education</h3>
+            <p>Learning opens doors. We work to make education and practical skills more accessible for people at every stage.</p>
+            <span class="text-link">Discover the pillar <span aria-hidden="true">→</span></span>
+          </a>
+          <a class="pillar-card" href="/pillar/basic-needs">
+            <span class="pillar-number">02</span>
+            <span class="pillar-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round">
+                <path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>
+                <path d="M9 15c.3 1.3 1.2 2 2.5 2"/>
+              </svg>
+            </span>
+            <h3>Basic human needs</h3>
+            <p>Reliable access to essentials such as clean water and safe shelter helps families build stability and plan ahead.</p>
+            <span class="text-link">Discover the pillar <span aria-hidden="true">→</span></span>
+          </a>
+          <a class="pillar-card" href="/pillar/job-creation">
+            <span class="pillar-number">03</span>
+            <span class="pillar-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round">
+                <path d="M4 20h16M6 20V9l6-5 6 5v11M9 20v-6h6v6"/>
+                <path d="M9 10h.01M15 10h.01"/>
+              </svg>
+            </span>
+            <h3>Job creation</h3>
+            <p>Small businesses create a place to learn the rhythm of work, gain experience, and grow toward independence.</p>
+            <span class="text-link">Discover the pillar <span aria-hidden="true">→</span></span>
+          </a>
+        </div>
+      </section>
+
+      <section class="impact-band">
+        <div class="shell">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Progress worth sharing</p>
+              <h2>Results should be clear, current, and grounded in the work.</h2>
+            </div>
+            <p>Approved updates from the field will power the results on this site. The sample figures below are placeholders for the design and are not verified SR&amp;C results.</p>
+          </div>
+          <div class="metric-grid" aria-label="Illustrative sample results">
+            <div class="metric">
+              <strong>420</strong>
+              <span>learners reached</span>
+              <small>Illustrative sample</small>
+            </div>
+            <div class="metric">
+              <strong>8</strong>
+              <span>community projects</span>
+              <small>Illustrative sample</small>
+            </div>
+            <div class="metric">
+              <strong>1,200</strong>
+              <span>people with improved access to water</span>
+              <small>Illustrative sample</small>
+            </div>
+            <div class="metric">
+              <strong>34</strong>
+              <span>local jobs supported</span>
+              <small>Illustrative sample</small>
+            </div>
+          </div>
+          <p class="metric-note">Sample figures only · In the finished site, each result will show its source and an “as of” date after staff review.</p>
+          <p style="margin:23px 0 0">
+            <a class="text-link" href="/impact-map">See the impact map <span aria-hidden="true">→</span></a>
+          </p>
+        </div>
+      </section>
+
+      <section class="section shell">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">A closer look</p>
+            <h2>Stories that begin with local possibility.</h2>
+          </div>
+        </div>
+        <article class="story-feature">
+          <div class="story-image">
+            <img
+              src="https://images.unsplash.com/photo-1497486751825-1233686d5d80?auto=format&amp;fit=crop&amp;w=900&amp;q=72"
+              alt="Sample classroom image for the site concept; replace with an approved SR&amp;C photo"
+              loading="lazy"
+              width="900"
+              height="650">
+          </div>
+          <div class="story-copy">
+            <span class="demo-label">Sample story</span>
+            <p class="eyebrow" style="margin-top:15px">Education · Guadalcanal</p>
+            <h2>When learning is within reach, new paths open up.</h2>
+            <p>An illustrative story can show what changed, who helped make it possible, and what the community hopes to do next. Real stories and photos will be published only with documented consent.</p>
+            <div class="story-meta">Example editorial copy · details to confirm</div>
+            <a class="text-link" href="/pillar/education">Explore education work <span aria-hidden="true">→</span></a>
+          </div>
+        </article>
+      </section>
+
+      <section class="section-tight shell">
+        <div class="opportunity-card">
+          <p class="eyebrow">Build something meaningful</p>
+          <h2>Good partnerships start with listening.</h2>
+          <p>Bring a question, a skill, a student project, or a way to support locally led work. We’d be glad to start a conversation.</p>
+          <a class="button" href="/getinvolved">Find your path <span aria-hidden="true">↗</span></a>
+        </div>
+      </section>
+    </main>
+
+    <%- include('../partials/site-footer') %>
+  </body>
 </html>
