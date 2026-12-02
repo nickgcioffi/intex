@@ -6,7 +6,7 @@ const knex = require('knex');
 const { rateLimit } = require('express-rate-limit');
 const { generateSecret, generateURI, verify } = require('otplib');
 const QRCode = require('qrcode');
-const { createCipheriv, createDecipheriv, createHash, randomBytes } = require('node:crypto');
+const { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { checkServerIdentity } = require('node:tls');
 const path = require('node:path');
@@ -16,9 +16,13 @@ const { submission, problem, uuid } = require('./lib/field-submission');
 const challengeLifetime = 5 * 60 * 1000;
 const attemptWindow = 15 * 60 * 1000;
 const attemptLimit = 5;
+const passwordResetLifetime = 15 * 60 * 1000;
 const staffRoles = ['admin', 'staff'];
 const fieldRoles = ['field staff', 'field_staff', 'field_rep'];
 const allowedFieldRoles = [...staffRoles, ...fieldRoles];
+const staffRoleLabels = new Map([
+    ['admin', 'Administrator'], ['editor', 'Editor'], ['field_staff', 'Field staff'], ['viewer', 'Viewer'], ['staff', 'Staff'],
+]);
 
 function databaseConfig(env = process.env) {
     if (!env.DATABASE_URL && !env.DB_NAME) return null;
@@ -77,7 +81,38 @@ function recoveryHash(code) {
     return createHash('sha256').update(code.toLowerCase()).digest('hex');
 }
 
-async function sendStaffCredentials(emailFetch, apiKey, { email, username, password }) {
+function mfaEnrollmentId(encryptedSecret) {
+    return encryptedSecret ? createHash('sha256').update(encryptedSecret).digest('hex') : null;
+}
+
+function passwordVersion(passwordHash) {
+    return createHash('sha256').update(passwordHash).digest('hex');
+}
+
+function passwordResetSignature(secret, payload, account) {
+    return createHmac('sha256', secret)
+        .update(JSON.stringify(['password-reset', payload, account.email, account.password_hash]))
+        .digest('base64url');
+}
+
+function validStaffId(value) {
+    return typeof value === 'string' && /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 2147483647;
+}
+
+function staffFormValues(body, fields) {
+    const form = {};
+    for (const key of fields) form[key] = typeof body[key] === 'string' ? body[key].trim() : '';
+    form.email = form.email.toLowerCase();
+    return form;
+}
+
+function validStaffDetails({ first_name, last_name, email, role_id }) {
+    return first_name && last_name && first_name.length <= 50 && last_name.length <= 50 &&
+        !/\p{Cc}/u.test(first_name + last_name) && email.length <= 255 &&
+        /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email) && validStaffId(role_id);
+}
+
+async function sendAccountEmail(emailFetch, apiKey, { email, subject, text }) {
     try {
         const response = await emailFetch('https://api.resend.com/emails', {
             method: 'POST',
@@ -85,8 +120,8 @@ async function sendStaffCredentials(emailFetch, apiKey, { email, username, passw
             body: JSON.stringify({
                 from: 'INTEX <admin@solomonrc.org>',
                 to: [email],
-                subject: 'Your INTEX account',
-                text: `Your INTEX account is ready.\n\nUsername: ${username}\nPassword: ${password}\n\nYou’ll set up MFA when you first sign in.`,
+                subject,
+                text,
             }),
             redirect: 'error',
             signal: AbortSignal.timeout(5000),
@@ -95,9 +130,9 @@ async function sendStaffCredentials(emailFetch, apiKey, { email, username, passw
             const receipt = await response.json();
             if (typeof receipt?.id === 'string' && receipt.id) return true;
         }
-        console.error('Resend did not accept staff credentials:', response.status);
+        console.error('Resend did not accept account email:', response.status);
     } catch {
-        console.error('Could not confirm acceptance of staff credentials with Resend');
+        console.error('Could not confirm acceptance of account email with Resend');
     }
     return false;
 }
@@ -112,10 +147,12 @@ function createApp({ database, env = process.env, version = release.version, ses
     }
     const encryptionKey = keyHex ? Buffer.from(keyHex, 'hex') : null;
     const authReady = database && encryptionKey && (!production || env.SESSION_SECRET);
+    const sessionSecret = env.SESSION_SECRET || randomBytes(32).toString('hex');
     const cookieName = 'intex.sid';
     const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: production };
 
     app.disable('x-powered-by');
+    app.locals.staffRoleLabel = name => staffRoleLabels.get(name.toLowerCase()) || name;
     app.set('view engine', 'ejs');
     app.set('views', path.join(__dirname, 'views'));
     if (env.TRUST_PROXY_HOPS) {
@@ -139,7 +176,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         app.use(session({
             name: cookieName,
             store,
-            secret: env.SESSION_SECRET || randomBytes(32).toString('hex'),
+            secret: sessionSecret,
             resave: false,
             saveUninitialized: false,
             cookie: { ...cookieOptions, maxAge: 8 * 60 * 60 * 1000 },
@@ -171,14 +208,20 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     async function requireLogin(req, res, next) {
         res.set('Cache-Control', 'no-store');
-        if (!req.session?.userID || req.session.mfaVerified !== true) return loginRequired(req, res);
+        if (!req.session?.userID || req.session.mfaVerified !== true || !req.session.mfaEnrollment ||
+            !req.session.passwordVersion) return loginRequired(req, res);
         const user = await database('users')
             .join('roles', 'roles.role_id', 'users.role_id')
+            .leftJoin('user_mfa', 'user_mfa.user_id', 'users.user_id')
             .where({ 'users.user_id': req.session.userID, 'users.is_active': true })
             .first('users.user_id', 'users.username', 'roles.role_name',
-                'users.can_edit_content');
-        if (!user) return req.session.destroy(error => error ? next(error) : loginRequired(req, res));
-        res.locals.user = user;
+                'users.can_edit_content', 'users.password_hash', 'user_mfa.encrypted_secret');
+        if (!user || mfaEnrollmentId(user.encrypted_secret) !== req.session.mfaEnrollment ||
+            passwordVersion(user.password_hash) !== req.session.passwordVersion) {
+            return req.session.destroy(error => error ? next(error) : loginRequired(req, res));
+        }
+        const { encrypted_secret, password_hash, ...account } = user;
+        res.locals.user = account;
         next();
     }
 
@@ -222,14 +265,14 @@ function createApp({ database, env = process.env, version = release.version, ses
         res.status(status).render('login/mfa', { manualKey, qrCode, error, csrfToken: csrfToken(req) });
     }
 
-    app.use(['/login', '/mfa'], (_req, res, next) => {
+    app.use(['/login', '/mfa', '/forgot-password', '/change-password', '/reset-password'], (_req, res, next) => {
         res.set('Cache-Control', 'no-store');
         if (!authReady) return res.status(503).send('Authentication is not configured.');
         next();
     });
 
     app.get('/login', (req, res) => {
-        res.render('login/login', { error: null, csrfToken: csrfToken(req) });
+        res.render('login/login', { error: null, passwordChanged: req.query.result === 'password-changed', csrfToken: csrfToken(req) });
     });
 
     const passwordLimiter = rateLimit({ windowMs: attemptWindow, limit: 10,
@@ -252,6 +295,8 @@ function createApp({ database, env = process.env, version = release.version, ses
 
         const mfa = await database('user_mfa').where({ user_id: user.user_id }).first();
         const pendingMfa = { userID: user.user_id, username: user.username,
+            mfaEnrollment: mfaEnrollmentId(mfa?.encrypted_secret),
+            passwordVersion: passwordVersion(user.password_hash),
             expiresAt: Date.now() + challengeLifetime };
         if (!mfa?.encrypted_secret) {
             pendingMfa.enrollmentSecret = encryptSecret(generateSecret(), encryptionKey, user.user_id);
@@ -274,12 +319,13 @@ function createApp({ database, env = process.env, version = release.version, ses
         const result = await database.transaction(async trx => {
             const now = Date.now();
             const user = await trx('users').where({ user_id: pending.userID, is_active: true })
-                .forUpdate().first('user_id');
-            if (!user || pending.expiresAt <= Date.now()) return { restart: true };
+                .forUpdate().first('user_id', 'password_hash');
+            if (!user || pending.expiresAt <= Date.now() ||
+                passwordVersion(user.password_hash) !== pending.passwordVersion) return { restart: true };
 
             const mfa = await trx('user_mfa').where({ user_id: pending.userID }).first();
             const enrolling = !!pending.enrollmentSecret;
-            if (enrolling === !!mfa?.encrypted_secret) return { restart: true };
+            if (pending.mfaEnrollment !== mfaEnrollmentId(mfa?.encrypted_secret)) return { restart: true };
             const windowOpen = mfa?.attempt_window_started_at &&
                 now - new Date(mfa.attempt_window_started_at).getTime() < attemptWindow;
             const failures = windowOpen ? mfa.failed_attempts : 0;
@@ -323,19 +369,129 @@ function createApp({ database, env = process.env, version = release.version, ses
             } else {
                 await trx('user_mfa').insert({ user_id: pending.userID, ...update });
             }
-            return { invalid: update.failed_attempts > 0, recoveryCodes };
+            return { invalid: update.failed_attempts > 0, recoveryCodes,
+                mfaEnrollment: mfaEnrollmentId(update.encrypted_secret || mfa?.encrypted_secret) };
         });
 
         if (result.restart) return res.redirect('/login');
         if (result.limited) return renderMfa(req, res, 429, 'Too many attempts. Wait 15 minutes before trying again.');
         if (result.invalid) return renderMfa(req, res, 401, 'Invalid, expired, or already used code.');
 
-        await startSession(req, { userID: pending.userID, mfaVerified: true });
+        await startSession(req, { userID: pending.userID, mfaVerified: true, mfaEnrollment: result.mfaEnrollment,
+            passwordVersion: pending.passwordVersion });
         if (result.recoveryCodes) {
             // Plaintext codes are shown once in this response. Only their hashes go into PostgreSQL.
             return res.render('login/recovery', { codes: result.recoveryCodes });
         }
         res.redirect('/dashboard');
+    });
+
+    app.get('/forgot-password', (req, res) => {
+        res.render('login/forgot-password', { requested: req.query.result === 'requested', csrfToken: csrfToken(req) });
+    });
+
+    const forgotPasswordLimiter = rateLimit({ windowMs: attemptWindow, limit: 8,
+        standardHeaders: 'draft-8', legacyHeaders: false });
+    app.post('/forgot-password', requireCsrf, forgotPasswordLimiter, async (req, res) => {
+        const username = typeof req.body.username === 'string' ? req.body.username.trim() : '';
+        if (username && username.length <= 50 && !/\p{Cc}/u.test(username)) {
+            await database('users').where({ username, is_active: true }).whereNull('password_reset_requested_at')
+                .update({ password_reset_requested_at: database.fn.now() });
+        }
+        // Return the same confirmation for unknown, inactive, and valid accounts.
+        res.redirect(303, '/forgot-password?result=requested');
+    });
+
+    async function queuePasswordResetEmail(account) {
+        const apiKey = env.RESEND_API_KEY?.trim();
+        const baseUrl = env.APP_URL || (production ? 'https://solomonrc.org' : `http://localhost:${env.PORT || 3000}`);
+        const link = URL.parse('/reset-password', baseUrl);
+        if (!apiKey || !link || link.username || link.password ||
+            !(link.protocol === 'https:' || (!production && link.protocol === 'http:'))) {
+            return 503;
+        }
+
+        const payload = `${account.user_id}.${Date.now() + passwordResetLifetime}.${randomBytes(16).toString('base64url')}`;
+        const token = `${payload}.${passwordResetSignature(sessionSecret, payload, account)}`;
+        // Fragments stay out of request URLs and reverse-proxy access logs.
+        link.hash = new URLSearchParams({ token }).toString();
+        const accepted = await sendAccountEmail(emailFetch, apiKey, {
+            email: account.email,
+            subject: 'Reset your INTEX password',
+            text: `Use this link to set a new INTEX password:\n\n${link.href}\n\nThe link expires in 15 minutes. If you did not request it, you can ignore this email.`,
+        });
+        return accepted ? 200 : 502;
+    }
+
+    app.get('/change-password', requireLogin, (req, res) => {
+        if (req.query.result !== 'sent') return res.redirect('/dashboard');
+        res.render('login/password-email', { error: null });
+    });
+
+    const passwordEmailLimiter = rateLimit({ windowMs: attemptWindow, limit: 3,
+        keyGenerator: req => String(req.session.userID), standardHeaders: 'draft-8', legacyHeaders: false,
+        message: 'Too many password reset emails requested. Wait 15 minutes before trying again.' });
+    app.post('/change-password', requireLogin, requireCsrf, passwordEmailLimiter, async (req, res) => {
+        const account = await database('users').where({ user_id: req.session.userID, is_active: true })
+            .first('user_id', 'email', 'password_hash');
+        if (!account || passwordVersion(account.password_hash) !== req.session.passwordVersion) return loginRequired(req, res);
+
+        const status = await queuePasswordResetEmail(account);
+        if (status !== 200) {
+            const error = status === 503 ? 'Password reset email is unavailable.' : 'Could not queue the password reset email. Please try again.';
+            return res.status(status).render('login/password-email', { error });
+        }
+        res.redirect(303, '/change-password?result=sent');
+    });
+
+    app.use('/reset-password', (_req, res, next) => {
+        res.set('Referrer-Policy', 'no-referrer');
+        next();
+    });
+
+    function renderPasswordReset(req, res, { status = 200, token = '', error = null, showForm = true } = {}) {
+        res.status(status).render('login/reset-password', { token, error, showForm, csrfToken: csrfToken(req) });
+    }
+
+    app.get('/reset-password', (req, res) => renderPasswordReset(req, res));
+
+    const passwordResetLimiter = rateLimit({ windowMs: attemptWindow, limit: 30,
+        standardHeaders: 'draft-8', legacyHeaders: false });
+    app.post('/reset-password', requireCsrf, passwordResetLimiter, async (req, res, next) => {
+        const { token, password, password_confirmation } = req.body;
+        const match = typeof token === 'string' && /^([1-9]\d{0,9})\.(\d{13})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/.exec(token);
+        const invalidLink = () => renderPasswordReset(req, res, { status: 400, showForm: false,
+            error: 'This password reset link is invalid, expired, or already used.' });
+        if (!match || !validStaffId(match[1]) || Number(match[2]) <= Date.now()) return invalidLink();
+        const [, userID, expires, nonce, signature] = match;
+        if (typeof password !== 'string' || [...password].length < 15 || Buffer.byteLength(password) > 72 ||
+            password !== password_confirmation) {
+            return renderPasswordReset(req, res, { status: 400, token,
+                error: 'Use matching passwords with at least 15 characters and at most 72 bytes.' });
+        }
+
+        const result = await database.transaction(async trx => {
+            const account = await trx('users').where({ user_id: userID, is_active: true })
+                .forUpdate().first('email', 'password_hash');
+            if (!account || Number(expires) <= Date.now()) return 'invalid';
+            const expected = passwordResetSignature(sessionSecret, `${userID}.${expires}.${nonce}`, account);
+            if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return 'invalid';
+            if (await bcrypt.compare(password, account.password_hash)) return 'same';
+
+            // Changing the hash invalidates this link and all other links issued for the old password.
+            await trx('users').where({ user_id: userID }).update({ password_hash: await bcrypt.hash(password, 12),
+                password_reset_requested_at: null, updated_at: trx.fn.now() });
+            return 'changed';
+        });
+        if (result === 'invalid') return invalidLink();
+        if (result === 'same') {
+            return renderPasswordReset(req, res, { status: 400, token, error: 'Choose a password different from your current one.' });
+        }
+        req.session.destroy(error => {
+            if (error) return next(error);
+            res.clearCookie(cookieName, cookieOptions);
+            res.redirect(303, '/login?result=password-changed');
+        });
     });
 
     app.get('/dashboard', requireLogin, (_req, res, next) => {
@@ -471,8 +627,70 @@ function createApp({ database, env = process.env, version = release.version, ses
         res.redirect(303, '/admin/editor-access');
     });
 
+    function staffAccountRoles() {
+        return database('roles').orderBy('role_name').select('role_id', 'role_name');
+    }
+
+    function staffAccount(id) {
+        return database('users').where({ user_id: id })
+            .first('user_id', 'username', 'first_name', 'last_name', 'email', 'role_id', 'is_active');
+    }
+
+    async function lockStaffAccount(trx, adminID, targetID) {
+        // Lock both accounts in ID order so two administrators cannot remove each other's access at once.
+        const accounts = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
+            .whereIn('users.user_id', [adminID, targetID]).orderBy('users.user_id').forUpdate('users')
+            .select('users.user_id', 'users.username', 'users.role_id', 'users.is_active', 'roles.role_name');
+        const admin = accounts.find(account => account.user_id === adminID);
+        if (!admin?.is_active || admin.role_name.toLowerCase() !== 'admin') return { status: 403 };
+        const target = accounts.find(account => account.user_id === targetID);
+        return target ? { target } : { status: 404 };
+    }
+
+    async function renderStaffList(req, res, role, result, status = 200) {
+        const accounts = database('users').join('roles', 'roles.role_id', 'users.role_id')
+            .leftJoin('user_mfa', 'user_mfa.user_id', 'users.user_id')
+            .orderBy(['users.last_name', 'users.first_name', 'users.user_id'])
+            .select('users.user_id', 'users.first_name', 'users.last_name', 'users.email', 'users.is_active', 'roles.role_name',
+                'users.password_reset_requested_at', database.raw('user_mfa.encrypted_secret IS NOT NULL AS mfa_enabled'));
+        if (role) accounts.where('users.role_id', role);
+        res.status(status).render('admin/staff-list', { accounts: await accounts, roles: await staffAccountRoles(),
+            role, result, csrfToken: csrfToken(req) });
+    }
+
+    app.get('/staff', requireLogin, requireAdmin, (req, res) => {
+        const role = req.query.role ?? '';
+        if (role !== '' && !validStaffId(role)) return res.sendStatus(400);
+        return renderStaffList(req, res, role, req.query.result);
+    });
+
+    app.post('/staff/:id/send-password-reset', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        if (!validStaffId(req.params.id)) return res.sendStatus(404);
+        const role = validStaffId(req.body.role) ? req.body.role : '';
+        const status = await database.transaction(async trx => {
+            const { target, status } = await lockStaffAccount(trx, req.session.userID, Number(req.params.id));
+            if (status) return status;
+            const account = await trx('users').where({ user_id: target.user_id, is_active: true })
+                .whereNotNull('password_reset_requested_at').first('user_id', 'email', 'password_hash');
+            if (!account) return 409;
+            const emailStatus = await queuePasswordResetEmail(account);
+            if (emailStatus !== 200) return emailStatus;
+
+            // The locked row prevents a second admin from sending the same pending request.
+            await trx('users').where({ user_id: account.user_id }).update({ password_reset_requested_at: null });
+            return 200;
+        });
+        if (status === 403 || status === 404) return res.sendStatus(status);
+        if (status === 409) return renderStaffList(req, res, role, 'reset-request-unavailable', status);
+        if (status !== 200) return renderStaffList(req, res, role, 'reset-email-failed', status);
+
+        const query = new URLSearchParams({ result: 'reset-email-sent' });
+        if (role) query.set('role', role);
+        res.redirect(303, `/staff?${query}`);
+    });
+
     async function renderStaffAccounts(req, res, status = 200, error = null, form = {}) {
-        const roles = await database('roles').orderBy('role_name').select('role_id', 'role_name');
+        const roles = await staffAccountRoles();
         res.status(status).render('admin/staff-accounts', {
             roles, error, form, result: req.query.result, csrfToken: csrfToken(req),
         });
@@ -483,21 +701,15 @@ function createApp({ database, env = process.env, version = release.version, ses
             created_at: trx.fn.now(), updated_at: trx.fn.now() });
     }
 
-    app.get('/admin/staff-accounts', requireLogin, requireAdmin, (req, res) => renderStaffAccounts(req, res));
+    app.get('/staff/create', requireLogin, requireAdmin, (req, res) => renderStaffAccounts(req, res));
+    app.get('/admin/staff-accounts', requireLogin, requireAdmin, (_req, res) => res.redirect('/staff'));
 
-    app.post('/admin/staff-accounts', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
-        const form = {};
-        for (const key of ['username', 'first_name', 'last_name', 'email', 'role_id']) {
-            form[key] = typeof req.body[key] === 'string' ? req.body[key].trim() : '';
-        }
+    app.post('/staff/create', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const form = staffFormValues(req.body, ['username', 'first_name', 'last_name', 'email', 'role_id']);
         form.username = form.username.toLowerCase();
-        form.email = form.email.toLowerCase();
         const { username, first_name, last_name, email, role_id } = form;
 
-        if (!/^[a-z0-9][a-z0-9._-]{0,49}$/.test(username) || !first_name || !last_name ||
-            first_name.length > 50 || last_name.length > 50 || /\p{Cc}/u.test(first_name + last_name) ||
-            email.length > 255 || !/^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email) ||
-            !/^[1-9][0-9]{0,9}$/.test(role_id) || Number(role_id) > 2147483647) {
+        if (!/^[a-z0-9][a-z0-9._-]{0,49}$/.test(username) || !validStaffDetails(form)) {
             return renderStaffAccounts(req, res, 400, 'Enter a valid name, username, email, and role.', form);
         }
         if (!env.RESEND_API_KEY?.trim()) {
@@ -520,7 +732,11 @@ function createApp({ database, env = process.env, version = release.version, ses
                 await insertStaffProfile(trx, profile);
 
                 // Roll back both inserts unless Resend confirms it accepted the email.
-                if (!await sendStaffCredentials(emailFetch, env.RESEND_API_KEY.trim(), { email, username, password })) {
+                if (!await sendAccountEmail(emailFetch, env.RESEND_API_KEY.trim(), {
+                    email,
+                    subject: 'Your INTEX account',
+                    text: `Your INTEX account is ready.\n\nUsername: ${username}\nPassword: ${password}\n\nYou’ll set up MFA when you first sign in.`,
+                })) {
                     throw Object.assign(new Error('Account email was not confirmed'), { code: 'STAFF_EMAIL_FAILED' });
                 }
                 return 303;
@@ -535,10 +751,10 @@ function createApp({ database, env = process.env, version = release.version, ses
             if (error.code !== '23505') throw error;
             return renderStaffAccounts(req, res, 409, 'That username or email is already in use.', form);
         }
-        res.redirect(303, '/admin/staff-accounts?result=created');
+        res.redirect(303, '/staff/create?result=created');
     });
 
-    app.post('/admin/staff-accounts/profile', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+    app.post('/staff/create/profile', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
         const existing_username = typeof req.body.existing_username === 'string' ? req.body.existing_username.trim() : '';
         const form = { existing_username };
         if (!existing_username || existing_username.length > 50 || /\p{Cc}/u.test(existing_username)) {
@@ -560,7 +776,94 @@ function createApp({ database, env = process.env, version = release.version, ses
             if (error.code !== '23505') throw error;
             return renderStaffAccounts(req, res, 409, 'This login already has a staff profile.', form);
         }
-        res.redirect(303, '/admin/staff-accounts?result=profile-added');
+        res.redirect(303, '/staff/create?result=profile-added');
+    });
+
+    async function renderStaffEdit(req, res, account, form, status = 200, error = null) {
+        res.status(status).render('admin/staff-edit', { account, form, error, roles: await staffAccountRoles(),
+            csrfToken: csrfToken(req) });
+    }
+
+    app.get('/staff/:id/edit', requireLogin, requireAdmin, async (req, res) => {
+        const account = validStaffId(req.params.id) && await staffAccount(req.params.id);
+        if (!account) return res.sendStatus(404);
+        return renderStaffEdit(req, res, account, { ...account, is_active: String(account.is_active) });
+    });
+
+    app.post('/staff/:id/edit', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const account = validStaffId(req.params.id) && await staffAccount(req.params.id);
+        if (!account) return res.sendStatus(404);
+        const form = staffFormValues(req.body, ['first_name', 'last_name', 'email', 'role_id', 'is_active']);
+        if (!validStaffDetails(form) || !['true', 'false'].includes(form.is_active)) {
+            return renderStaffEdit(req, res, account, form, 400, 'Enter a valid name, email, role, and account status.');
+        }
+        const { first_name, last_name, email } = form;
+        const role_id = Number(form.role_id);
+        const is_active = form.is_active === 'true';
+        try {
+            const status = await database.transaction(async trx => {
+                const { target, status } = await lockStaffAccount(trx, req.session.userID, account.user_id);
+                if (status) return status;
+                if (target.user_id === req.session.userID && (target.role_id !== role_id || !is_active)) return 403;
+                if (!await trx('roles').where({ role_id }).forShare().first('role_id')) return 400;
+                const duplicate = await trx('users').whereNot('user_id', target.user_id)
+                    .whereRaw('lower(email) = ?', [email]).first('user_id');
+                if (duplicate) return 409;
+
+                const details = { first_name, last_name, email, updated_at: trx.fn.now() };
+                const permissions = target.role_id !== role_id ? { can_edit_content: false } : {};
+                await trx('users').where({ user_id: target.user_id }).update({ ...details, role_id, is_active, ...permissions });
+                if (target.username) await trx('staff').where({ username: target.username }).update(details);
+                return 303;
+            });
+            if (status === 400) return renderStaffEdit(req, res, account, form, 400, 'Choose an available role.');
+            if (status === 409) return renderStaffEdit(req, res, account, form, 409, 'That email is already in use.');
+            if (status !== 303) return res.sendStatus(status);
+        } catch (error) {
+            if (error.code !== '23505') throw error;
+            return renderStaffEdit(req, res, account, form, 409, 'That email is already in use.');
+        }
+        res.redirect(303, '/staff?result=updated');
+    });
+
+    app.get('/staff/:id/:action', requireLogin, requireAdmin, async (req, res) => {
+        const { id, action } = req.params;
+        if (!['reset-mfa', 'delete'].includes(action) || !validStaffId(id)) return res.sendStatus(404);
+        const account = await staffAccount(id);
+        if (!account) return res.sendStatus(404);
+        if (action === 'delete' && account.user_id === req.session.userID) return res.sendStatus(403);
+        res.render('admin/staff-confirm', { account, action, error: null, csrfToken: csrfToken(req) });
+    });
+
+    app.post('/staff/:id/:action', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const { id, action } = req.params;
+        if (!['reset-mfa', 'delete'].includes(action) || !validStaffId(id)) return res.sendStatus(404);
+        try {
+            const status = await database.transaction(async trx => {
+                const { target, status } = await lockStaffAccount(trx, req.session.userID, Number(id));
+                if (status) return status;
+                if (action === 'reset-mfa') {
+                    await trx('user_mfa').where({ user_id: target.user_id }).del();
+                } else {
+                    if (target.user_id === req.session.userID) return 403;
+                    await trx('users').where({ user_id: target.user_id }).del();
+                    if (target.username) await trx('staff').where({ username: target.username })
+                        .update({ is_active: false, updated_at: trx.fn.now() });
+                }
+                return 303;
+            });
+            if (status !== 303) return res.sendStatus(status);
+        } catch (error) {
+            if (action !== 'delete' || error.code !== '23503') throw error;
+            const account = await staffAccount(id);
+            if (!account) return res.sendStatus(404);
+            return res.status(409).render('admin/staff-confirm', { account, action, csrfToken: csrfToken(req),
+                error: 'This account has linked records. Deactivate it from Edit to keep its history.' });
+        }
+        if (action === 'reset-mfa' && Number(id) === req.session.userID) {
+            return req.session.destroy(error => error ? next(error) : res.redirect(303, '/login'));
+        }
+        res.redirect(303, action === 'reset-mfa' ? '/staff?result=mfa-reset' : '/staff?result=deleted');
     });
 
     app.get('/field', requireLogin, requireFieldAccess, (req, res) => {
