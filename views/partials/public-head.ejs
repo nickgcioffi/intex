@@ -7,8 +7,18 @@
   <meta name="description" content="Solomon Rise & Care Association works alongside Solomon Islands communities to grow opportunity through education, essential needs, and local enterprise.">
   <title><%= typeof title !== 'undefined' && title ? `${title} · ` : '' %>Solomon Rise & Care Association</title>
   <link rel="icon" type="image/png" sizes="180x180" href="/brand/island-sunrise-icon.png">
+  <% if (typeof impactMap !== 'undefined' && impactMap) { %>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+    <script src="/impact-map.js" defer></script>
+  <% } %>
   <link rel="stylesheet" href="/css/styles.css">
   <script src="/site.js" defer></script>
+  <% if (typeof lockFieldDrafts !== 'undefined' && lockFieldDrafts) { %>
+    <script type="module" src="/field/field-app.mjs"></script>
+  <% } %>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>

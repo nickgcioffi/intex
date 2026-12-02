@@ -1,0 +1,23 @@
+{
+    "id": "/field/",
+    "name": "Solomon Rise & Care Field App",
+    "short_name": "SR&C Field",
+    "start_url": "/field/",
+    "scope": "/field/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#f5f3eb",
+    "theme_color": "#193b34",
+    "icons": [
+        {
+            "src": "/field/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "/field/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}
