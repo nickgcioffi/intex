@@ -82,3 +82,22 @@ The comparison covers source, local runtime behavior and the package artifact. I
 3. **Track the inherited self-reset error separately.** Give the POST handler its Express `next` argument and cover a failed store callback. The targeted test can be independent of deployment and the refactor.
 
 **Final verdict — FAIL.** The university board is the merge blocker. The remaining evidence supports the extraction against its own branch baseline.
+
+## Second pass
+
+**Verdict — PASS for the audited merge blocker and local regressions.** On December 3, 2026, the integrated application passed the full browser regression, the application and infrastructure tests, and the deployment bundle smoke test.
+
+- **University project board.** Merge commit `b170a4a` brought in audited main (`8eba175`) and moved its board handler into the public route module. The EJS template and migration match main byte for byte. The browser regression applies the migration in PostgreSQL and checks that the two listed projects appear in project ID order with joined pillar data, a pre-existing private project is omitted, an empty board returns HTTP 200, and a missing listing column returns HTTP 503. [Handler](src/routes/public.js#L353) · [Template](views/public/university-projects.ejs) · [Migration](sql/intex_university_board.sql) · [Regression](test/field-sync.e2e.mjs#L142)
+- **Photo publication assertions.** Initial publication and republication each check that the map listing omits the photo URL and the corresponding project detail includes it. The direct JPEG GET and HEAD checks, old ID invalidation, withdrawal, and consent schema rollback all passed. [Browser assertions](test/field-sync.e2e.mjs#L1060)
+- **Administrator MFA self-reset.** Commit `5bece9d` adds the Express `next` argument to the staff POST handler. The focused regression reproduced the uncaught `ReferenceError` before the fix. With the fix, an asynchronous store callback failure reaches the app’s error handler, returns HTTP 500, and leaves the committed MFA deletion intact. [Staff handler](src/routes/staff.js#L216) · [Regression](test/auth.test.js#L138)
+- **Modular architecture.** The root entry point still forwards to `src`, and `src/routes.js` registers the board with the public routes. The route wiring now explains how staff uses the authentication module’s reset mail function and how public intake uses the per-app inquiry workflow. The README documents the board migration and the actual `/login` and `/dashboard` entry points. The merge tracks all 17 runtime modules. [Route wiring](src/routes.js#L27) · [Architecture guide](refactor.md) · [README](README.md#application-routes-and-authentication)
+
+| Check | Result |
+| --- | --- |
+| `npm run check` | Passed. The browser harness and bundle script also passed syntax checks. |
+| `npm test` | **29/29 passed**, including the asynchronous MFA store failure. |
+| `node test/field-sync.e2e.mjs` | Passed using Chromium via Playwright Core 1.65.0 and a disposable PostgreSQL 18.6 cluster. The run reached the final consent schema rollback check. |
+| `npm --prefix infra run check` and `npm --prefix infra test` | Type check passed and **9/9 tests passed**. |
+| `npm run bundle -- refactor-pass2` and `node scripts/smoke-bundle.mjs refactor-pass2` | Passed. The unpacked app served the release marker at `/health`. All 17 runtime modules, the root entry point, and the board EJS template in the zip matched the working tree. |
+
+The board migration ran only in the disposable test database. The browser suite used simulated OpenAI and Resend responses. Deployment and live service behavior remain outside this pass.
