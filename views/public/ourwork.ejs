@@ -47,7 +47,7 @@
         <% } %>
 
         <% if (pillar.photo) { %>
-        <figure style="margin: 0 0 16px;">
+        <figure style="margin: 0 0 16px;<%= pillar.id === 'job-creation' ? ' max-width: 560px;' : '' %>">
           <img
             src="/images/<%= pillar.photo %>.webp"
             alt="<%= pillar.alt %>"

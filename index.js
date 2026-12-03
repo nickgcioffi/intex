@@ -1328,8 +1328,8 @@ function createApp({ database, env = process.env, version = release.version, ses
         }],
         ['business-1', {
             name: 'Demo Sewing Workshop',
-            photoUrl: '/images/srca-detail-waterfront.webp',
-            photoCaption: 'A waterfront community in the Solomon Islands.'
+            photoUrl: '/images/srca-business-training.webp',
+            photoCaption: 'Participants gather for an SR&C small-business class.'
         }]
     ]);
 
