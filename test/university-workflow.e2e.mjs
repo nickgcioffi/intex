@@ -272,6 +272,19 @@ try {
   assert.equal(await db('university_project_milestones').where({ university_project_id: projectId, milestone_number: 1 })
     .first().then(row => row.funding_released), '100.00');
 
+  const paidTeamPage = await signedOutStatus.request(statusPath);
+  assert.equal(paidTeamPage.status, 200);
+  const paidTeamHtml = await paidTeamPage.text();
+  assert.ok(paidTeamHtml.includes('Progress report received'));
+  assert.ok(!paidTeamHtml.includes('100.00'));
+  assert.ok(!paidTeamHtml.includes('Funding release recorded'));
+  const paidStaffPage = await firstClient.request(detailPath);
+  assert.equal(paidStaffPage.status, 200);
+  const paidStaffHtml = await paidStaffPage.text();
+  assert.ok(paidStaffHtml.includes('Paid outside the site · SBD 100.00'));
+  assert.ok(paidStaffHtml.includes('<time datetime='));
+
+
   console.log('PASS university receipt delivery, failure, replay deduplication, archive, approval, report, and release guards');
 } finally {
   if (server) await new Promise(resolve => server.close(resolve));
