@@ -1,5 +1,6 @@
-const { createHash, randomBytes } = require('node:crypto');
+const { createHash, createHmac, randomUUID } = require('node:crypto');
 const { rateLimit } = require('express-rate-limit');
+const { isEmail } = require('../../lib/inquiry-workflow');
 const { validBigintId } = require('../../lib/inquiries');
 const { canPublishContent, csrfToken, requireCsrf } = require('../middleware/auth');
 
@@ -11,7 +12,10 @@ const amountInCents = value => typeof value === 'string' && /^\d{1,9}(\.\d{1,2})
     ? Math.round(Number(value) * 100) : null;
 const hash = value => createHash('sha256').update(value).digest('hex');
 
-function registerUniversityRoutes(app, database, requireLogin) {
+const submissionIdPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const statusPrefix = '/university-progress/';
+
+function registerUniversityRoutes(app, database, requireLogin, sessionSecret, inquiryWorkflow) {
     const apply = '/university-application';
     const review = '/admin/university-review';
     const applications = (db, id) => db('university_project_applications')
@@ -35,13 +39,17 @@ function registerUniversityRoutes(app, database, requireLogin) {
 
     const publicProject = id => projects(database, id).where('public_listing', true).first('project_title');
 
+    // Derive a consistent credential for this form and session without storing it in plaintext.
+    const statusToken = (sessionId, projectId, submissionId) => createHmac('sha256', sessionSecret)
+        .update(JSON.stringify(['university application', sessionId, projectId, submissionId])).digest('hex');
+
     app.get(apply, privatePage, async (req, res) => {
         const id = req.query.project;
         if (!validBigintId(id)) return res.redirect('/university-projects');
         const project = await publicProject(id);
         if (!project) return res.sendStatus(404);
         const awarded = await applications(database, id).where('application_status', 'approved').first('application_number');
-        res.render('public/university-application', { id, project, awarded, values: {}, error: null, csrfToken: csrfToken(req) });
+        res.render('public/university-application', { id, project, awarded, submissionId: randomUUID(), values: {}, error: null, csrfToken: csrfToken(req) });
     });
 
     app.post(apply, privatePage, requireCsrf, limit, async (req, res) => {
@@ -51,36 +59,53 @@ function registerUniversityRoutes(app, database, requireLogin) {
         if (!project) return res.sendStatus(404);
         const values = Object.fromEntries(Object.keys(applicationFields).map(key =>
             [key, typeof req.body[key] === 'string' ? req.body[key].trim() : '']));
+        const submissionId = req.body.submission_id;
+        if (typeof submissionId !== 'string' || !submissionIdPattern.test(submissionId)) {
+            return res.status(400).render('public/university-application', {
+                id, project, awarded: false, submissionId: randomUUID(), values,
+                error: 'Please review your application and submit it again.', csrfToken: csrfToken(req),
+            });
+        }
         const valid = Object.entries(applicationFields).every(([key, max]) => values[key].length && values[key].length <= max)
-            && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.contact_email);
+            && isEmail(values.contact_email);
         if (!valid) return res.status(400).render('public/university-application', {
-            id, project, awarded: false, values, error: 'Enter all fields and a valid email address.', csrfToken: csrfToken(req),
+            id, project, awarded: false, submissionId, values, error: 'Enter all fields and a valid email address.', csrfToken: csrfToken(req),
         });
 
-        const token = randomBytes(32).toString('hex');
+        const token = statusToken(req.sessionID, id, submissionId);
+        const trackingHash = hash(token);
         const saved = await database.transaction(async trx => {
-            const listing = await projects(trx, id).where('public_listing', true).forUpdate().first('university_project_id');
-            if (!listing || await applications(trx, id).where('application_status', 'approved').first('application_number')) return false;
+            const listing = await projects(trx, id).where('public_listing', true).forUpdate().first('project_title');
+            if (!listing) return false;
+            const existing = await trx('university_project_applications').where('tracking_hash', trackingHash).first('archived_at');
+            if (existing) return existing.archived_at ? false : listing.project_title;
+            if (await applications(trx, id).where('application_status', 'approved').first('application_number')) return false;
             const { last } = await trx('university_project_applications').where('university_project_id', id)
                 .max('application_number as last').first();
             await applications(trx, id).insert({
                 ...values, university_project_id: id, application_number: Number(last || 0) + 1,
-                application_status: 'submitted', application_date: trx.raw('CURRENT_DATE'), tracking_hash: hash(token),
+                application_status: 'submitted', application_date: trx.raw('CURRENT_DATE'), tracking_hash: trackingHash,
             });
-            return true;
+            await inquiryWorkflow.enqueueUniversityReceipt(trx, {
+                email: values.contact_email, title: listing.project_title, statusPath: statusPrefix + token, trackingHash,
+            });
+            return listing.project_title;
         });
-        if (!saved) return res.status(409).send('Applications for this project have closed.');
-        req.session.universityReceipt = { title: project.project_title, token };
+        if (!saved) return res.status(409).send('This application is closed.');
+        req.session.universityReceipt = { title: saved, projectId: id, submissionId };
         res.redirect(303, apply + '/received');
     });
 
     app.get(apply + '/received', privatePage, (req, res) => {
         const receipt = req.session.universityReceipt;
         if (!receipt) return res.redirect('/university-projects');
-        res.render('public/university-progress', { receipt, application: null });
+        const token = receipt.token || statusToken(req.sessionID, receipt.projectId, receipt.submissionId);
+        res.render('public/university-progress', {
+            receipt: { title: receipt.title, statusPath: statusPrefix + token }, application: null,
+        });
     });
 
-    const statusPath = '/university-progress/:token';
+    const statusPath = statusPrefix + ':token';
     async function findTeam(req, res, next) {
         if (!/^[a-f0-9]{64}$/.test(req.params.token)) return res.sendStatus(404);
         const application = await database('university_project_applications')

@@ -37,7 +37,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
     });
     registerDashboardRoute(app, database, requireLogin);
     // Public intake uses the same per-app workflow as the staff inquiry tools.
-    const inquiryWorkflow = registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, requireLogin });
+    const inquiryWorkflow = registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, sessionSecret, requireLogin });
     registerContentRoutes(app, database, requireLogin);
     registerStaffRoutes(app, { database, env, emailFetch, requireLogin, queuePasswordResetEmail });
     registerFieldRoutes(app, database, requireLogin);
@@ -52,7 +52,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
         });
     });
 
-    registerUniversityRoutes(app, database, requireLogin);
+    registerUniversityRoutes(app, database, requireLogin, sessionSecret, inquiryWorkflow);
     registerPublicRoutes(app, database, inquiryWorkflow, env.PUBLIC_FIELD_RESULTS === 'true');
 
     // Express reaches this fallback when no route has sent a response.

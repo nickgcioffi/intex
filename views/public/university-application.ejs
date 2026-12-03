@@ -12,6 +12,7 @@
     <% if (error) { %><p class="notice" role="alert"><%= error %></p><% } %>
     <form method="post" action="/university-application" class="contact-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="submission_id" value="<%= submissionId %>">
       <input type="hidden" name="project" value="<%= id %>">
       <div class="field">
         <label for="university-team-lead">Team lead name</label>
