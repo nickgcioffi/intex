@@ -9,3 +9,7 @@ The deployment bundle includes the Elastic Beanstalk nginx location for private 
 The existing outbox worker sends only committed receipts. It uses the same provider idempotency key for each attempt and stops after three attempts or when the safe retry window expires. The encrypted body is cleared after provider acceptance or terminal failure. Provider acceptance and inbox arrival are separate events.
 
 After deployment and migration, submit a clearly labeled practice application using a controlled inbox. Confirm inbox arrival, then open the emailed link in a signed-out browser and compare it with the on-screen link privately. Archive the practice application through the staff review queue after the check.
+
+## Run the integration test locally
+
+Run `node test/university-workflow.e2e.mjs` with PostgreSQL tools available through `pg_config` or `PG_BIN`. This starts a disposable database and uses a mock email transport. Set `CHROME_BIN` to a Chrome executable to include the signed-out browser check.
