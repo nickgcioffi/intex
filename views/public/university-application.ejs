@@ -1,20 +1,38 @@
 <%- include('../partials/public-head', { title: 'University project application' }) %>
 <%- include('../partials/site-header') %>
-<main id="main" class="section shell">
-  <a href="/university-projects">Back to the project board</a>
-  <h1>Apply for <%= project.project_title %></h1>
+<main id="main" class="shell university-application">
+  <header class="university-application-header">
+    <a class="text-link" href="/university-projects"><span aria-hidden="true">←</span> Project board</a>
+    <h1>Apply for <%= project.project_title %></h1>
+  </header>
+
   <% if (awarded) { %>
-    <p>Applications for this project have closed.</p>
+    <p class="notice">Applications for this project have closed.</p>
   <% } else { %>
-    <% if (error) { %><p role="alert"><%= error %></p><% } %>
-    <form method="post" action="/university-application" class="staff-panel">
+    <% if (error) { %><p class="notice" role="alert"><%= error %></p><% } %>
+    <form method="post" action="/university-application" class="contact-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="project" value="<%= id %>">
-      <p><label>Team lead name <input name="student_applicant" required maxlength="120" value="<%= values.student_applicant %>"></label></p>
-      <p><label>University or program <input name="university_name" required maxlength="160" value="<%= values.university_name %>"></label></p>
-      <p><label>Contact email <input name="contact_email" type="email" required maxlength="254" value="<%= values.contact_email %>"></label></p>
-      <p><label>Project proposal<br><textarea name="proposal" rows="7" required maxlength="2000" placeholder="Describe your approach, team experience, and expected deliverables."><%= values.proposal %></textarea></label></p>
-      <button class="button" type="submit">Submit application</button>
+      <div class="field">
+        <label for="university-team-lead">Team lead name</label>
+        <input id="university-team-lead" name="student_applicant" autocomplete="name" required maxlength="120" value="<%= values.student_applicant %>">
+      </div>
+      <div class="field">
+        <label for="university-program">University or program</label>
+        <input id="university-program" name="university_name" autocomplete="organization" required maxlength="160" value="<%= values.university_name %>">
+      </div>
+      <div class="field field-wide">
+        <label for="university-email">Contact email</label>
+        <input id="university-email" name="contact_email" type="email" autocomplete="email" required maxlength="254" value="<%= values.contact_email %>">
+      </div>
+      <div class="field field-wide">
+        <label for="university-proposal">Project proposal</label>
+        <div class="field-hint" id="university-proposal-hint">Describe your approach, team experience, and expected deliverables in up to 2,000 characters.</div>
+        <textarea id="university-proposal" name="proposal" rows="6" aria-describedby="university-proposal-hint" required maxlength="2000"><%= values.proposal %></textarea>
+      </div>
+      <div class="field-wide university-application-actions">
+        <button class="button" type="submit">Submit application</button>
+      </div>
     </form>
   <% } %>
 </main>
