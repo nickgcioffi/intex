@@ -114,7 +114,7 @@
   }
 
   // Prefill the project selector from the URL if the page contains that option.
-  const projectSelect = document.querySelector('[name="project"]');
+  const projectSelect = document.querySelector('select[name="project"]');
   if (projectSelect) {
     const selectedProject = new URLSearchParams(window.location.search).get('project');
     if (selectedProject && [...projectSelect.options].some((option) => option.value === selectedProject)) projectSelect.value = selectedProject;

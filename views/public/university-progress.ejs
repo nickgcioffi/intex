@@ -4,8 +4,16 @@
   <% if (receipt) { %>
     <h1>Application received</h1>
     <p>Thank you for applying for <strong><%= receipt.title %></strong>. A staff member will review your application and reach out using the email address you provided.</p>
-    <p>Bookmark your private link to check your application and submit progress reports if approved.</p>
-    <a class="button" href="<%= receipt.statusPath %>">View your application status</a>
+    <section aria-labelledby="save-status-link">
+      <h2 id="save-status-link">Save your private status link</h2>
+      <p>Copy the link now, or open it and bookmark the page. You can check your status and, if approved, submit progress reports without signing in or waiting for the email.</p>
+      <div class="university-status-actions" data-status-link-actions>
+        <a class="button" href="<%= receipt.statusPath %>" data-status-link>View application status</a>
+        <button class="button button-outline" type="button" data-copy-status-link hidden>Copy private link</button>
+      </div>
+      <p role="status" data-copy-status-message></p>
+      <p>Keep this link private. If you lose it, <a href="/getinvolved#contact-us">contact staff</a> for a status update. Include the project name and the email address you applied with.</p>
+    </section>
   <% } else { %>
     <h1><%= application.project_title %></h1>
     <p>Status: <strong><%= application.application_status %></strong></p>
@@ -30,5 +38,6 @@
   <% } %>
 </main>
 <%- include('../partials/site-footer') %>
+<% if (receipt) { %><script src="/university-receipt.js" defer></script><% } %>
 </body>
 </html>

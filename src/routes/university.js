@@ -148,7 +148,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
             .join('university_projects as project', 'project.university_project_id', 'application.university_project_id')
             .whereNull('application.archived_at')
             .select('application.university_project_id', 'application.application_number', 'application.student_applicant',
-                'application.application_status', 'application.application_date', 'project.project_title')
+                'application.application_status', 'application.application_date', 'application.university_name', 'project.project_title')
             .orderBy('application.application_date', 'desc').orderBy('application.application_number', 'desc');
         res.render('admin/university-review', { rows, application: null, csrfToken: csrfToken(req) });
     });
@@ -165,12 +165,16 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
 
     app.get(detail, requireLogin, requireReviewer, loadApplication, async (req, res) => {
         const { id, number } = req.params;
-        const [project, criteria, scores, steps, progress] = await Promise.all([
+        const [project, criteria, scores, steps, progress, emailStatus] = await Promise.all([
             projects(database, id).first('project_title'), rubric(database, id),
             database('university_application_scores').where({ university_project_id: id, application_number: number }),
             milestones(database, id), reports(database, id).select('report_number', 'report_text'),
+            inquiryWorkflow.universityReceiptStatus(res.locals.application.tracking_hash).catch(error => {
+                console.error('University confirmation email status:', error.name, error.code);
+                return 'Receipt status unavailable';
+            }),
         ]);
-        res.render('admin/university-review', { project, criteria, scores, steps, progress, csrfToken: csrfToken(req) });
+        res.render('admin/university-review', { project, criteria, scores, steps, progress, emailStatus, csrfToken: csrfToken(req) });
     });
 
     app.post(detail, requireLogin, requireReviewer, requireCsrf, loadApplication, async (req, res) => {
