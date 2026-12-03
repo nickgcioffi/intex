@@ -1,0 +1,32 @@
+<%# The route renders document Markdown with raw HTML disabled. -%>
+<%- include('../partials/public-head', { title: document.title }) %>
+<%- include('../partials/site-header') %>
+
+<main id="main">
+  <section class="page-hero">
+    <div class="shell page-hero-inner">
+      <h1><%= document.title %></h1>
+      <% if (document.policy) { %>
+        <p class="lead"><strong>Solomon Rise &amp; Care Association</strong></p>
+      <% } %>
+      <% if (publishedDate) { %>
+        <p>Last updated <time datetime="<%= publishedDate %>"><%= formatPublicationDate(publishedDate) %></time></p>
+      <% } %>
+      <div class="hero-actions">
+        <% if (document.back === 'history') { %>
+          <a class="button button-quiet" href="/" data-go-back><span aria-hidden="true">←</span> Go back</a>
+        <% } else { %>
+          <a class="button button-quiet" href="/accountability"><span aria-hidden="true">←</span> Back to Accountability</a>
+        <% } %>
+      </div>
+    </div>
+  </section>
+
+  <article class="section-tight shell policy-copy document-copy">
+    <%- bodyHtml %>
+  </article>
+</main>
+
+<%- include('../partials/site-footer') %>
+</body>
+</html>

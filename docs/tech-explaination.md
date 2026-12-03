@@ -1,0 +1,35 @@
+# How the INTEX system works
+
+INTEX is a web application for the Solomon Rise & Care Association. The public site showcases its work, the staff dashboard helps the team manage inquiries, and the field tools let officers record visits and business reports. Express handles requests and permissions across all three areas, PostgreSQL holds the official records, and the field tools can keep working on the device between connections.
+
+## Browser, server, and database
+
+**What happens when someone opens a page?** The browser sends an HTTP request. Node.js is the runtime that executes JavaScript on the server. Express matches the request to a route, such as `/impact-map`, and runs the code for that page. When the route needs data, it reads from PostgreSQL and passes the results to an EJS template. EJS combines the data with HTML, and the browser displays the finished page. CSS controls the appearance, Bootstrap supplies layout and form styles for field pages, and browser JavaScript adds interactions such as map controls. [App setup](../src/app.js) · [Route setup](../src/routes.js)
+
+**What do PostgreSQL and Knex each do?** PostgreSQL stores information in related tables, so a report can refer to an existing project by its ID. Knex is the JavaScript query builder that the server uses to construct SQL and send it to PostgreSQL. It also lets the app group writes into a *transaction*. When a report and its photos are uploaded, both parts are saved together. If a photo write fails, PostgreSQL rolls back the report and any photos already written for that upload. [Database connection](../src/database.js) · [Field synchronization](FIELD-SYNC.md#persistence-and-limits)
+
+## Staff sign-in and access
+
+**What is bcrypt?** bcrypt is a password-hashing algorithm. When INTEX sets a password, bcrypt combines it with a random value called a *salt* and does a deliberately expensive calculation. The database stores the resulting hash along with the salt and the cost setting. At sign-in, bcrypt checks the entered password by repeating that calculation with the saved settings. The salt gives different accounts different hashes even if people pick the same password. The cost makes every guess take more work if someone obtains the password hashes. A hash is designed to be one-way. [bcrypt documentation](https://github.com/kelektiv/node.bcrypt.js/#hash-info) · [INTEX login code](../src/routes/auth.js)
+
+**Will Google Authenticator work offline?** Yes. After setup, the phone can generate its six-digit code in airplane mode. During enrollment, scanning the QR code gives the app a secret that the INTEX server also holds, encrypted in PostgreSQL. Both sides use that secret and their own clocks to calculate a code for each 30-second window. This is called a *time-based one-time password*, or TOTP. The phone's clock needs to be reasonably accurate. The browser still needs a connection to INTEX to submit the code and finish signing in. [Google Authenticator help](https://support.google.com/accounts/answer/1066447) · [TOTP standard](https://www.rfc-editor.org/info/rfc6238/) · [INTEX MFA](MFA.md)
+
+**How does the site remember who signed in?** After the password and code checks, `express-session` creates an authenticated session. The browser carries a signed session ID in a cookie, and the production server looks up the session in PostgreSQL. On protected pages, the server checks that the account is active and loads its current role. That role determines which actions the person can take, such as reviewing entries or managing accounts. [Session setup](../src/app.js) · [Access checks](../src/middleware/auth.js)
+
+## Field reporting and the public map
+
+**What can a field officer do without a connection?** The officer signs in online first, sets a local passphrase, and downloads the current project and business choices. A *service worker* is browser code that can serve cached field pages when the network is unavailable. *IndexedDB* is a database inside the browser. It holds the choices, drafts, and photos, which the browser encrypts with a key derived from the officer's passphrase. The passphrase unlocks the device's saved work. Signing in to INTEX and uploading reports require a connection to the server. [Field setup and use](FIELD-SYNC.md#field-use) · [Local encryption code](../public/field/field-db.mjs)
+
+**What if the signal drops mid-upload?** Each draft has a unique ID. Once the browser reconnects and confirms the same account is signed in, it can retry using that ID. If the server saved the entry before the connection dropped, retrying the same content returns the original receipt. If the contents differ under that ID, the app flags a conflict for review. [Sync behavior](FIELD-SYNC.md#persistence-and-limits)
+
+**How does a report become a map marker?** Staff review synced entries. When public field publishing is enabled, the server uses the latest entry for each project or business that meets the approval, consent, and coordinate requirements. In the browser, Leaflet places the markers over map tiles from OpenStreetMap. Photos have a separate consent and publication review. [Public map route](../src/routes/public.js) · [Map code](../public/impact-map.js) · [Field review and publication](FIELD-SYNC.md#field-use)
+
+## Inquiries, AI, and email
+
+**What does AI actually handle?** The server saves the submitted inquiry in PostgreSQL. A background job can then send fixed topic cues and, when available, a vetted public organization name to the OpenAI Responses API. INTEX keeps the original submission in its database. Staff can edit or reject the suggested labels and draft replies, and they approve the final reply before Resend sends it. Staff can also triage inquiries manually. Resend handles delivery for approved replies, automatic acknowledgments, and account emails. [Inquiry workflow](inquiry-triage.md)
+
+## Where the system runs
+
+**What does AWS do?** The AWS configuration uses an Application Load Balancer to receive HTTPS traffic and forward requests to the Express app running on EC2 virtual servers. Elastic Beanstalk manages the app environment and its releases. CloudWatch collects logs and monitors environment health. The app connects separately to PostgreSQL, with Amazon RDS documented as the managed hosting option for that database. [Infrastructure code](../infra/stack.ts) · [Database setup](OPERATIONS.md#postgresqlrds-preparation--no-database-provisioned)
+
+**How does a code change reach the site?** AWS CDK turns the team's TypeScript infrastructure definitions into a CloudFormation template that describes the AWS resources. GitHub Actions runs automated checks and, when deployment is enabled, packages a versioned release, uploads the ZIP to S3, and tells Beanstalk to deploy it. The workflow calls `/health` to confirm that the server is responding with the expected release version. A database connectivity check is a separate step because `/health` only reads the app's release metadata. [CI workflow](../.github/workflows/ci.yml) · [Deployment script](../scripts/deploy.sh) · [Health route](../src/routes.js)

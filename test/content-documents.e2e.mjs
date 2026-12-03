@@ -1,0 +1,136 @@
+// Run with PG_BIN pointing to PostgreSQL tools. The suite creates a disposable database.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import bcrypt from 'bcrypt';
+import knex from 'knex';
+import { generate } from 'otplib';
+import request from 'supertest';
+import { createApp } from '../index.js';
+
+const directory = await mkdtemp('/tmp/content-documents-');
+const cluster = join(directory, 'pg');
+const pg = (command, args) => execFileSync(join(process.env.PG_BIN || '', command), args);
+const token = response => response.text.match(/name="_csrf" value="([^"]+)"/)[1];
+const editorPath = slug => `/admin/content-editor/pages/${slug}`;
+const slugs = ['annual-report', 'privacy', 'usage'];
+let database, started = false;
+try {
+  pg('initdb', ['-D', cluster, '-U', 'document_test', '-A', 'trust', '--no-locale', '--encoding=UTF8']);
+  pg('pg_ctl', ['-D', cluster, '-l', join(directory, 'pg.log'), '-o',
+    `-c listen_addresses='' -k ${directory}`, '-w', 'start']);
+  started = true;
+  database = knex({ client: 'pg', connection: { host: directory, database: 'postgres', user: 'document_test' } });
+  for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql',
+    'sql/intex_content_editor_access.sql', 'test/field-schema.sql']) {
+    await database.raw(await readFile(file, 'utf8'));
+  }
+  const [editor, field, viewer, admin] = await database('roles').insert(
+    ['editor', 'field_staff', 'viewer', 'admin'].map(role_name => ({ role_name }))).returning('role_id');
+  const username = 'fictional-document-editor';
+  const password = 'fictional-document-test-password';
+  const [user] = await database('users').insert({ username, first_name: 'Test', last_name: 'Editor',
+    email: 'editor@example.invalid', role_id: editor.role_id, password_hash: await bcrypt.hash(password, 4),
+  }).returning('user_id');
+  await database('staff').insert({ username, is_active: true });
+
+  const app = createApp({ database, env: { MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
+    SESSION_SECRET: 'fictional-document-session-secret' } });
+  const staff = request.agent(app);
+  const visitor = request(app);
+  const login = await staff.get('/login').expect(200);
+  await staff.post('/login').type('form').send({ _csrf: token(login), username, password })
+    .expect(302).expect('Location', '/mfa');
+  const mfa = await staff.get('/mfa').expect(200);
+  const secret = mfa.text.match(/id="setup-key"[^>]*>([^<]+)/)[1];
+  await staff.post('/mfa').type('form').send({ _csrf: token(mfa), mfa_code: await generate({ secret }) }).expect(200);
+
+  const landing = await staff.get('/admin/content-editor').expect(200);
+  const csrf = token(landing);
+  const aboutForm = values => staff.post('/admin/content-editor/about').type('form').send({ _csrf: csrf, ...values });
+  await aboutForm({ action: 'save', heading: 'Fictional updated About', intro: 'Introduction', story: 'Story' }).expect(303);
+  const aboutDraft = await database('public_content').where({ page_url: '/about', publication_status: 'draft' }).first();
+  await aboutForm({ action: 'publish', draftId: aboutDraft.public_content_id }).expect(303);
+  assert.match((await visitor.get('/about').expect(200)).text, /Fictional updated About/);
+
+  const post = (slug, values) => staff.post(editorPath(slug)).type('form').send({ _csrf: csrf, ...values });
+  const versions = slug => database('public_content').where({ page_url: `/${slug}`, content_section: 'document_page' });
+  const draftIds = new Map();
+  for (const slug of slugs) {
+    assert.ok(landing.text.includes(`href="${editorPath(slug)}"`));
+    const initial = await visitor.get(`/${slug}`).expect(200);
+    const editorPage = await staff.get(editorPath(slug)).expect(200);
+    assert.match(editorPage.text, /name="body"[^>]*>\S/);
+    const extra = slug === 'annual-report' ? '\n\n' + '測定と報告。'.repeat(550) : '';
+    const body = `## Fictional ${slug} copy\n\n- Sample detail\n\n[Contact](/contact)\n\n<script>sample raw HTML</script>${extra}`;
+    await post(slug, { action: 'save', body }).expect(303).expect('Location', editorPath(slug));
+    assert.equal((await visitor.get(`/${slug}`).expect(200)).text, initial.text);
+    const draft = await versions(slug).where({ publication_status: 'draft' }).first();
+    assert.equal(draft.content_body, body);
+    assert.equal(draft.published_date, null);
+    draftIds.set(slug, draft.public_content_id);
+    const preview = await staff.get(editorPath(slug)).expect(200);
+    assert.match(preview.text, /Saved draft preview/);
+    assert.ok(preview.text.includes(`name="draftId" value="${draft.public_content_id}"`));
+  }
+
+  await post('usage', { action: 'publish', draftId: draftIds.get('privacy') }).expect(409);
+  await post('privacy', { _csrf: '', action: 'publish', draftId: draftIds.get('privacy') }).expect(403);
+  await post('annual-report', { action: 'save', body: 'x'.repeat(25_001) }).expect(400);
+  for (const [slug, draftId] of draftIds) {
+    const responses = await Promise.all([
+      post(slug, { action: 'publish', draftId }), post(slug, { action: 'publish', draftId }),
+    ]);
+    assert.deepEqual(responses.map(response => response.status).sort(), [303, 409]);
+    assert.equal(responses.find(response => response.status === 303).headers.location, editorPath(slug));
+    const published = await versions(slug).where({ publication_status: 'published' })
+      .first(database.raw('published_date::text AS date'));
+    assert.match(published.date, /^\d{4}-\d{2}-\d{2}$/);
+    const { text } = await visitor.get(`/${slug}`).expect(200);
+    assert.ok(text.includes(`<h2>Fictional ${slug} copy</h2>`));
+    assert.match(text, /<li>Sample detail<\/li>/);
+    assert.match(text, /<a href="\/contact">Contact<\/a>/);
+    assert.ok(text.includes(`Last updated <time datetime="${published.date}">`));
+    assert.match(text, /&lt;script&gt;sample raw HTML&lt;\/script&gt;/);
+    assert.doesNotMatch(text, /<script>sample raw HTML<\/script>|fictional-document-editor|last_edited_by_username/);
+    assert.ok(await database('audit_history').where({ affected_table: 'public_content', action: 'publish',
+      affected_record_key: draftId, staff_username: username }).first());
+  }
+  console.log('PASS document drafts, editor publication, safe rendering, database dates, and private audit identities');
+
+  await database('users').where(user).update({ role_id: field.role_id });
+  for (const slug of slugs) await staff.get(editorPath(slug)).expect(403);
+  await database('users').where(user).update({ can_edit_content: true });
+  const body = '## Fictional revised Privacy Policy';
+  await post('privacy', { action: 'save', body }).expect(303);
+  const draft = await versions('privacy').where({ publication_status: 'draft' }).first();
+  assert.doesNotMatch((await staff.get(editorPath('privacy')).expect(200)).text, /Publish saved draft/);
+  await post('privacy', { action: 'publish', draftId: draft.public_content_id }).expect(403);
+  assert.doesNotMatch((await visitor.get('/privacy').expect(200)).text, /Fictional revised Privacy Policy/);
+
+  await database('users').where(user).update({ role_id: viewer.role_id });
+  assert.doesNotMatch((await staff.get(editorPath('privacy')).expect(200)).text, /Fictional revised Privacy Policy|<textarea/);
+  await post('privacy', { action: 'save', body }).expect(403);
+
+  const previousDate = '2020-02-29';
+  await versions('privacy').where({ publication_status: 'published' }).update({ published_date: previousDate });
+  assert.ok((await visitor.get('/privacy').expect(200)).text.includes(`<time datetime="${previousDate}">Feb 29, 2020</time>`));
+  await database('users').where(user).update({ role_id: admin.role_id });
+  await post('privacy', { action: 'publish', draftId: draft.public_content_id }).expect(303);
+  const revised = await visitor.get('/privacy').expect(200);
+  assert.match(revised.text, /Fictional revised Privacy Policy/);
+  assert.doesNotMatch(revised.text, /Fictional privacy copy|2020-02-29/);
+  assert.match((await staff.get(editorPath('privacy')).expect(200)).text, /Version 1 · <time datetime="2020-02-29">/);
+  const archived = await versions('privacy').where({ public_content_id: draftIds.get('privacy') }).first();
+  assert.equal(archived.publication_status, 'archived');
+
+  await database('users').where(user).update({ role_id: field.role_id, can_edit_content: false });
+  await post('privacy', { action: 'save', body }).expect(403);
+  console.log('PASS grant, viewer and publisher boundaries, version replacement, dated history, and permission revocation');
+} finally {
+  if (database) await database.destroy();
+  if (started) pg('pg_ctl', ['-D', cluster, '-m', 'immediate', '-w', 'stop']);
+  await rm(directory, { recursive: true, force: true });
+}

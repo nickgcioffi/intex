@@ -2,6 +2,7 @@
 const express = require('express');
 const path = require('node:path');
 const { projectRoot, cookieName, inquiryPages } = require('./const');
+const { documents } = require('./content-documents');
 const { createRequireLogin, requireCsrf } = require('./middleware/auth');
 const { registerAuthRoutes } = require('./routes/auth');
 const { registerDashboardRoute } = require('./routes/dashboard');
@@ -21,6 +22,8 @@ function registerBeforeSession(app, version) {
     // Percent-encoded inquiry messages can use several bytes per character.
     const inquiryUrlencoded = express.urlencoded({ extended: false, limit: '64kb' });
     app.post([...inquiryPages, '/admin/inquiries/:id', '/admin/inquiries/:id/review'], inquiryUrlencoded);
+    // Document forms can contain full reports and percent-encoded Unicode.
+    app.post(documents.map(document => document.editorPath), express.urlencoded({ extended: false, limit: '256kb' }));
     app.use(express.urlencoded({ extended: false, limit: '16kb' }));
     // Field sync has a larger body limit and handles its own parsing after authentication.
     const smallJson = express.json({ limit: '16kb' });
@@ -48,7 +51,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
         req.session.destroy(error => {
             if (error) return next(error);
             res.clearCookie(cookieName, cookieOptions);
-            res.redirect('/');
+            res.redirect('/login');
         });
     });
 

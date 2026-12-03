@@ -1,13 +1,66 @@
-<%# Provide the public landing page for governance information. -%>
+<%# Present the association’s governance practices and related resources. -%>
 <%- include('../partials/public-head', { title: 'Governance overview' }) %>
     <%- include('../partials/site-header') %>
 
-    <main id="main" class="section-tight shell policy-copy">
-      <h1>Governance overview</h1>
-      <p>SR&amp;C’s company profile lists registration reference CT 134 of 2026 under the Charitable Trust Act.</p>
-      <p>Local leaders help identify community needs. A committee guides decisions in consultation with donors and partners.</p>
-      <p>The association uses cash-based accounting, reviews and approves expenditures, and submits monthly reports to donors and authorities.</p>
-      <a href="/accountability">Back to accountability</a>
+    <main id="main">
+      <section class="page-hero" aria-labelledby="governance-title">
+        <div class="shell page-hero-inner">
+          <h1 id="governance-title">Governance overview</h1>
+          <p class="lead">How Solomon Rise &amp; Care Association makes decisions, oversees spending, and reports to donors and authorities.</p>
+          <div class="hero-actions">
+            <a class="button button-quiet" href="/accountability"><span aria-hidden="true">←</span> Back to Accountability</a>
+          </div>
+        </div>
+      </section>
+
+      <div class="section shell governance-grid">
+        <div class="governance-stack">
+          <section aria-labelledby="governance-decisions">
+            <h2 id="governance-decisions">How decisions are made</h2>
+            <p>Local leaders help the association identify community needs. A committee guides decisions in consultation with donors and partners.</p>
+          </section>
+
+          <section aria-labelledby="governance-oversight">
+            <h2 id="governance-oversight">Financial oversight</h2>
+            <dl class="governance-practices">
+              <div>
+                <dt>Accounting</dt>
+                <dd>The association uses cash-based accounting.</dd>
+              </div>
+              <div>
+                <dt>Spending</dt>
+                <dd>The association reviews and approves expenditures.</dd>
+              </div>
+              <div>
+                <dt>Reporting</dt>
+                <dd>Donors and authorities receive monthly reports.</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <div class="governance-stack">
+          <section class="governance-registration" aria-labelledby="governance-registration">
+            <h2 id="governance-registration">Legal registration</h2>
+            <strong>CT 134 of 2026</strong>
+            <p>The association’s company profile lists this registration reference under the Charitable Trust Act.</p>
+          </section>
+
+          <section aria-labelledby="governance-resources">
+            <h2 id="governance-resources">Reports and inquiries</h2>
+            <div class="document-list">
+              <a class="document-row" href="/annual-report">
+                <span><strong>Annual report</strong><small>Reports on the association’s work</small></span>
+                <span aria-hidden="true">→</span>
+              </a>
+              <a class="document-row" href="/contact?type=funder">
+                <span><strong>Contact SR&amp;C</strong><small>Ask about governance or financial oversight</small></span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </div>
+          </section>
+        </div>
+      </div>
     </main>
 
     <%- include('../partials/site-footer') %>

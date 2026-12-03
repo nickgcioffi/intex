@@ -30,6 +30,22 @@ test('Our Work and pillar pages show unavailable impact when there is no databas
     assert.doesNotMatch(page.text, /No visits recorded|<time datetime=/);
   }
 });
+test('public documents retain their existing copy and back links without database versions', async () => {
+  const client = request(createApp({ env: {} }));
+  const documents = [
+    ['/annual-report', /annual report will be posted/, /href="\/accountability"[^>]*>.*Back to Accountability/],
+    ['/privacy', /<h2>2\. Information we collect<\/h2>[\s\S]*<li>Your name and contact information\.<\/li>/,
+      /href="\/accountability"[^>]*>.*Back to Accountability/],
+    ['/usage', /<a href="\/privacy">Privacy Policy<\/a>/, /href="\/" data-go-back/],
+  ];
+  for (const [route, copy, backLink] of documents) {
+    const response = await client.get(route).expect(200);
+    assert.match(response.text, copy);
+    assert.match(response.text, backLink);
+    assert.doesNotMatch(response.text, /Last updated <time/);
+    await client.get(`/admin/content-editor/pages${route}`).expect(302).expect('Location', '/login');
+  }
+});
 test('database is opt-in and remote connections require verified TLS', () => {
   assert.equal(createDatabasePool({}), null);
   assert.equal(databaseConfig({ DATABASE_URL: 'postgres://u:p@localhost/db' }).ssl, false);

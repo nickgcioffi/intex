@@ -1,4 +1,5 @@
 const { fieldRoles, businessContentKey, aboutContentKey } = require('../const');
+const { documents, documentLengthLimit, formatPublicationDate, renderDocument } = require('../content-documents');
 const { lockActiveAdmin, lockContentActor } = require('../database');
 const { csrfToken, requireCsrf, requireAdmin, canPublishContent } = require('../middleware/auth');
 
@@ -65,18 +66,14 @@ function registerContentRoutes(app, database, requireLogin) {
         });
     });
 
-    // Validate the chosen action, then save or publish the About page.
-    app.post('/admin/content-editor/about', requireLogin, requireCsrf, async (req, res) => {
-        const { action, draftId } = req.body;
+    // Save or publish a page version using the same transaction and audit trail for every document.
+    async function writePageVersion(req, res, { key, title, editorPath }, readDraft, invalidDraftMessage) {
+        const { action, draftId } = req.body ?? {};
         const allowed = user => action === 'publish' ? canPublishContent(user) : contentPermissions(user).canEdit;
         if (!allowed(res.locals.user)) return res.sendStatus(403);
         if (action !== 'save' && action !== 'publish') return res.sendStatus(400);
-        const { heading, intro, story } = req.body;
-        const fields = [heading, intro, story];
-        if (action === 'save' && !fields.every(field =>
-            typeof field === 'string' && field.trim().length > 0 && field.trim().length <= 2000)) {
-            return res.status(400).send('Enter a heading, introduction, and story of up to 2000 characters each.');
-        }
+        const body = action === 'save' ? readDraft(req.body) : null;
+        if (action === 'save' && body === null) return res.status(400).send(invalidDraftMessage);
         if (action === 'publish' && !validDraftId(draftId)) return res.status(400).send('Invalid draft.');
 
         const status = await database.transaction(async trx => {
@@ -84,16 +81,15 @@ function registerContentRoutes(app, database, requireLogin) {
             if (!actor || !allowed(actor)) return 403;
             // Lock this content section for the transaction so two requests cannot publish over each other.
             await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))', [
-                aboutContentKey.page_url, aboutContentKey.content_section,
+                key.page_url, key.content_section,
             ]);
 
             if (action === 'save') {
-                const body = JSON.stringify({ heading: heading.trim(), intro: intro.trim(), story: story.trim() });
-                await saveContentDraft(trx, aboutContentKey, 'About', body, actor.username);
+                await saveContentDraft(trx, key, title, body, actor.username);
                 return 303;
             }
 
-            const result = await publishContentDraft(trx, aboutContentKey, draftId);
+            const result = await publishContentDraft(trx, key, draftId);
             if (!result) return 409;
             await trx('audit_history').insert({
                 staff_username: actor.username, action: 'publish', affected_table: 'public_content',
@@ -105,8 +101,48 @@ function registerContentRoutes(app, database, requireLogin) {
         });
 
         if (status !== 303) return res.sendStatus(status);
-        res.redirect(303, '/admin/content-editor/about');
+        res.redirect(303, editorPath);
+    }
+
+    app.post('/admin/content-editor/about', requireLogin, requireCsrf, (req, res) => {
+        return writePageVersion(req, res, {
+            key: aboutContentKey, title: 'About', editorPath: '/admin/content-editor/about',
+        }, ({ heading, intro, story }) => {
+            if (![heading, intro, story].every(field =>
+                typeof field === 'string' && field.trim().length > 0 && field.trim().length <= 2000)) return null;
+            return JSON.stringify({ heading: heading.trim(), intro: intro.trim(), story: story.trim() });
+        }, 'Enter a heading, introduction, and story of up to 2000 characters each.');
     });
+
+    for (const document of documents) {
+        app.get(document.editorPath, requireLogin, requireContentView, async (req, res) => {
+            const permissions = contentPermissions(res.locals.user);
+            const versions = await database('public_content').where(document.key)
+                .andWhere(query => {
+                    query.whereNotNull('published_date');
+                    if (permissions.canEdit) query.orWhere('publication_status', 'draft');
+                })
+                .orderBy('content_version', 'desc').limit(21)
+                .select('public_content_id', 'content_body', 'content_version', 'publication_status',
+                    database.raw("to_char(published_date, 'YYYY-MM-DD') AS published_date"));
+            const draft = versions.find(version => version.publication_status === 'draft');
+            const published = versions.find(version => version.publication_status === 'published');
+            const body = draft?.content_body ?? published?.content_body ?? document.defaultBody;
+            res.render('admin/document-editor', {
+                document, draft, body, previewHtml: renderDocument(body),
+                history: versions.filter(version => version.published_date).slice(0, 20),
+                documentLengthLimit, formatPublicationDate, csrfToken: csrfToken(req), ...permissions,
+            });
+        });
+
+        app.post(document.editorPath, requireLogin, requireCsrf, (req, res) => {
+            return writePageVersion(req, res, document, ({ body }) => {
+                if (typeof body !== 'string') return null;
+                const copy = body.replace(/\r\n?/g, '\n').trim();
+                return copy && copy.length <= documentLengthLimit && !copy.includes('\0') ? copy : null;
+            }, `Enter document text of up to ${documentLengthLimit.toLocaleString('en')} characters.`);
+        });
+    }
 
     // Load the selected business and its recent content versions for the editor.
     app.get('/admin/content-editor', requireLogin, requireContentView, async (req, res) => {
@@ -119,7 +155,7 @@ function registerContentRoutes(app, database, requireLogin) {
             .select('public_content_id', 'content_body', 'content_version', 'publication_status') : [];
         const profile = business ? await database('business').where({ business_id: business.business_id }).first('description') : null;
         res.render('admin/content-editor', {
-            businesses, business, history, profile, csrfToken: csrfToken(req),
+            businesses, business, history, profile, documents, csrfToken: csrfToken(req),
             ...contentPermissions(res.locals.user),
         });
     });
