@@ -37,7 +37,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
     registerContentRoutes(app, database, requireLogin);
     registerStaffRoutes(app, { database, env, emailFetch, requireLogin, queuePasswordResetEmail });
     registerFieldRoutes(app, database, requireLogin);
-    registerPhotoRoutes(app, database, requireLogin);
+    registerPhotoRoutes(app, database, requireLogin, env.PUBLIC_FIELD_RESULTS === 'true');
 
     app.post('/logout', requireCsrf, (req, res, next) => {
         req.session.destroy(error => {
@@ -47,7 +47,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
         });
     });
 
-    registerPublicRoutes(app, database, inquiryWorkflow);
+    registerPublicRoutes(app, database, inquiryWorkflow, env.PUBLIC_FIELD_RESULTS === 'true');
 
     app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
     app.use((error, _req, res, next) => {

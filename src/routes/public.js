@@ -14,6 +14,7 @@ function impactReport(results, scope) {
         ? impactMetricDefinitions : impactMetricDefinitions.slice(0, 1);
     return {
         available: results !== null,
+        empty: results !== null && (!row || (!Number(row.projects) && !Number(row.businesses))),
         isPillar,
         asOf: [row?.project_date, row?.business_date].filter(Boolean).sort().at(-1),
         metrics: definitions.map(({ key, dateKey, label, empty, emptyValue }) => ({
@@ -22,8 +23,11 @@ function impactReport(results, scope) {
     };
 }
 
-function registerPublicRoutes(app, database, inquiryWorkflow) {
+function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResults) {
+    app.locals.fieldResultsEmpty = 'No approved field results have been published yet.';
+
     async function loadImpactMetrics(byPillar = false) {
+        if (!publishFieldResults) return new Map();
         if (!database) return null;
 
         const reportedEntries = publicFieldEntries(database)
@@ -124,6 +128,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
         res.set('Cache-Control', 'no-store');
         const renderProfile = (status, business = null) => res.status(status)
             .render('public/business', { business, unavailable: status === 503 });
+        if (!publishFieldResults) return res.redirect('/businesses');
         const id = req.params.id;
         if (!validBigintId(id)) return renderProfile(404);
         if (!database) return renderProfile(503);
@@ -237,7 +242,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
         const points = [];
         const pointsByEntry = new Map();
         let mapUnavailable = false;
-        if (database) {
+        if (publishFieldResults && database) {
             try {
                 const entries = await publicFieldEntries(database)
                     .leftJoin('projects as project', 'project.project_id', 'entry.project_id')
@@ -367,6 +372,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
     });
 
     app.get('/businesses', async (_req, res) => {
+        if (!publishFieldResults) return res.render('public/businesses', { businesses: [] });
         let businesses = null;
         if (database) {
             try {

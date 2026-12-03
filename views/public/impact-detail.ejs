@@ -15,6 +15,10 @@
   </section>
 
   <section class="section-tight shell">
+    <% if (!point && !mapUnavailable) { %>
+      <p class="notice"><%= fieldResultsEmpty %></p>
+    <% } %>
+
     <% if (point?.photoUrl) { %>
       <figure style="margin: 0 0 1rem;">
         <img

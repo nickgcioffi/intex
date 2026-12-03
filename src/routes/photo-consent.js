@@ -6,7 +6,7 @@ const { problem, uuid } = require('../../lib/field-submission');
 const { validBigintId, formText } = require('../../lib/inquiries');
 const { localDate } = require('../../lib/inquiry-workflow');
 
-function registerPhotoRoutes(app, database, requireLogin) {
+function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
     function consentPhoto(db, id) {
         const query = db('media as media').where('media.file_type', 'image/jpeg').whereNotNull('media.photo_bytes')
             .whereIn('media.consent_status', ['pending', 'approved'])
@@ -21,7 +21,7 @@ function registerPhotoRoutes(app, database, requireLogin) {
 
     app.get('/impact-map/photos/:id', async (req, res) => {
         res.set('Cache-Control', 'no-store');
-        if (!database || !uuid.test(req.params.id)) return res.sendStatus(404);
+        if (!publishFieldResults || !database || !uuid.test(req.params.id)) return res.sendStatus(404);
         try {
             const photo = await publicFieldPhotos(database).where('publication.public_id', req.params.id)
                 .first('media.photo_bytes');

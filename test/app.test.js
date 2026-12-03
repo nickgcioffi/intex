@@ -13,7 +13,7 @@ test('health works without a database and identifies deployed version', async ()
   assert.equal(response.headers['x-powered-by'], undefined);
 });
 test('root and missing routes have predictable responses', async () => {
-  const app = createApp();
+  const app = createApp({ env: { PUBLIC_FIELD_RESULTS: 'true' } });
   const home = await request(app).get('/').expect(200).expect('Content-Type', /html/);
   assert.equal((home.text.match(/<strong>—<\/strong>/g) || []).length, 4);
   assert.equal((home.text.match(/Data unavailable/g) || []).length, 4);
@@ -21,7 +21,7 @@ test('root and missing routes have predictable responses', async () => {
   await request(app).get('/missing').expect(404, { error: 'Not found' });
 });
 test('Our Work and pillar pages show unavailable impact when there is no database', async () => {
-  const client = request(createApp());
+  const client = request(createApp({ env: { PUBLIC_FIELD_RESULTS: 'true' } }));
   for (const [route, metricCount] of [['/ourwork', 6], ['/pillar/education', 1], ['/pillar/basic-needs', 1], ['/pillar/job-creation', 4]]) {
     const page = await client.get(route).expect(200);
     assert.equal((page.text.match(/<strong>—<\/strong>/g) || []).length, metricCount);
@@ -85,7 +85,7 @@ test('impact map keeps all approved pins while showing three unique projects per
     return query;
   });
 
-  const client = request(createApp({ database, env: {} }));
+  const client = request(createApp({ database, env: { PUBLIC_FIELD_RESULTS: 'true' } }));
   const first = await client.get('/impact-map').expect(200);
   assert.equal((first.text.match(/class="map-list-card"/g) || []).length, 3);
   assert.match(first.text, /data-points="[^"]*project-10/);
