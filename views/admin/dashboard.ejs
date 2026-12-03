@@ -13,17 +13,20 @@
       <div class="staff-grid staff-grid-metrics">
         <article class="staff-panel staff-metric" aria-labelledby="pending-field-title">
           <h3 id="pending-field-title">Field entries awaiting review</h3>
-          <p class="staff-metric-value" id="pending-field-count"><%= pendingFieldEntries.toLocaleString('en-US') %></p>
+          <p class="staff-metric-value" id="pending-field-count"><%= pendingFieldEntries === null ? '—' : pendingFieldEntries.toLocaleString('en-US') %></p>
+          <% if (pendingFieldEntries === null) { %><p class="staff-metric-error" role="status">Count unavailable. Refresh the page to try again.</p><% } %>
           <a class="text-link" href="/admin/field-review">Open review queue <span aria-hidden="true">→</span></a>
         </article>
         <article class="staff-panel staff-metric" aria-labelledby="pending-inquiries-title">
           <h3 id="pending-inquiries-title">Pending inquiries</h3>
-          <p class="staff-metric-value" id="pending-inquiries-count"><%= pendingInquiries.toLocaleString('en-US') %></p>
+          <p class="staff-metric-value" id="pending-inquiries-count"><%= pendingInquiries === null ? '—' : pendingInquiries.toLocaleString('en-US') %></p>
+          <% if (pendingInquiries === null) { %><p class="staff-metric-error" role="status">Count unavailable. Refresh the page to try again.</p><% } %>
           <a class="text-link" href="/admin/inquiries">Open inquiry inbox <span aria-hidden="true">→</span></a>
         </article>
         <article class="staff-panel staff-metric" aria-labelledby="pending-resets-title">
           <h3 id="pending-resets-title">Pending password reset requests</h3>
-          <p class="staff-metric-value" id="pending-resets-count"><%= pendingPasswordResets.toLocaleString('en-US') %></p>
+          <p class="staff-metric-value" id="pending-resets-count"><%= pendingPasswordResets === null ? '—' : pendingPasswordResets.toLocaleString('en-US') %></p>
+          <% if (pendingPasswordResets === null) { %><p class="staff-metric-error" role="status">Count unavailable. Refresh the page to try again.</p><% } %>
           <% if (user.role_name.toLowerCase() === 'admin') { %>
             <a class="text-link" href="/staff">Manage reset requests <span aria-hidden="true">→</span></a>
           <% } %>
@@ -46,6 +49,7 @@
     <% if (user.role_name.toLowerCase() === 'admin') { %>
       <section aria-labelledby="admin-tools-title" class="staff-section">
         <h2 id="admin-tools-title">Administration</h2>
+        <p><a href="/admin/university-review">University applications</a></p>
         <div class="staff-grid staff-grid-tools">
           <article class="staff-panel staff-tool">
             <h3><a href="/admin/content-editor">Content editor <span aria-hidden="true">→</span></a></h3>

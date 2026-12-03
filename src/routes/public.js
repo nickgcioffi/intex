@@ -17,7 +17,7 @@ const demoLocations = [
     ...location,
     key: `project-demo-${location.id}`,
     category: location.pillar,
-    detailUrl: `/projtect/demo-${location.id}?demo=1`,
+    detailUrl: `/project/demo-${location.id}?demo=1`,
 }));
 
 // Turn a database result for one scope into the metrics and dates the page displays.
@@ -387,12 +387,6 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.render('public/pillar', { pillarId, report });
     });
 
-    // Show the university application page.
-    app.get('/university-application', (req, res) => {
-        res.render('public/university-application', {
-        });
-    });
-
     // List only university projects marked for public display.
     app.get('/university-projects', async (_req, res) => {
         let projects = null;
@@ -402,7 +396,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                     .leftJoin('pillars as pillar', 'pillar.pillar_id', 'project.pillar_id')
                     .where('project.public_listing', true)
                     .orderBy('project.university_project_id')
-                    .select('project.project_title', 'project.description', 'pillar.name as pillar_name');
+                    .select('project.university_project_id', 'project.project_title', 'project.description', 'pillar.name as pillar_name');
             } catch (error) {
                 console.error('University project board unavailable:', error.name, error.code);
             }

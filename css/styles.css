@@ -13,9 +13,7 @@
   --gold: #e6b26d;
   --sand: #f0e4d2;
   --shadow: 0 24px 70px rgba(27, 57, 46, .10);
-  --sans: "Segoe UI", Arial, sans-serif;
   color-scheme: light;
-  font-family: var(--sans);
   font-synthesis: none;
 }
 
@@ -233,7 +231,17 @@ h3 { margin-bottom: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.0
   isolation: isolate;
   scroll-margin-top: 95px;
 }
-.map-fallback { margin: 0; padding: 20px; }
+.map-fallback {
+  position: relative;
+  z-index: 1000;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+}
 .map-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 .map-results { scroll-margin-top: 95px; }
 .map-results h2 { font-size: clamp(24px, 3vw, 32px); }
@@ -673,7 +681,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
   #main > .page-hero ~ .section h2,
   #main > .page-hero ~ .section-tight h2 {
-    font-family: Georgia, "Times New Roman", serif;
     font-weight: 700;
     color: var(--ink);
   }
@@ -742,7 +749,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
 .home-pillars h2,
 .home-pillars h3 {
-  font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
 }
 
@@ -869,7 +875,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
 .impact-page .map-results h2 {
   margin-bottom: 8px;
-  font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
 }
 
@@ -905,7 +910,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
 .impact-page .impact-card-copy h3 {
   margin: 0 0 4px;
-  font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(19px, 4.8vw, 24px);
   font-weight: 700;
   line-height: 1.15;
@@ -1019,5 +1023,36 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   font-weight: 700;
   cursor: pointer;
 }
-/* Keep the Get Involved headings in the site's sans-serif stack on mobile. */
-#main.get-involved-page h2 { font-family: var(--sans); }
+
+.university-application {
+  max-width: 760px;
+  padding-block: clamp(28px, 5vw, 64px);
+}
+
+.university-application-header {
+  margin-bottom: 24px;
+}
+
+.university-application-header .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.university-application-header h1 {
+  margin: 8px 0 0;
+  font-size: clamp(30px, 5vw, 48px);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .university-application .contact-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .university-application-actions .button {
+    width: 100%;
+    min-height: 48px;
+  }
+}

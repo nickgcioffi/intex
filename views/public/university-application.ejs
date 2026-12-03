@@ -1,80 +1,42 @@
-<%# Show the preview application form. The shared browser script handles its demo submission. -%>
-<%- include('../partials/public-head', { title: 'University team application' }) %>
-    <%- include('../partials/site-header') %>
+<%- include('../partials/public-head', { title: 'University project application' }) %>
+<%- include('../partials/site-header') %>
+<main id="main" class="shell university-application">
+  <header class="university-application-header">
+    <a class="text-link" href="/university-projects"><span aria-hidden="true">←</span> Project board</a>
+    <h1>Apply for <%= project.project_title %></h1>
+  </header>
 
-    <main id="main">
-      <section class="page-hero">
-        <div class="shell page-hero-inner">
-          <p class="eyebrow">University project board</p>
-          <h1>Tell us how your team would approach the challenge.</h1>
-          <p class="lead">This sample application is for planning the public experience. The application workflow is not connected to staff review.</p>
-          <span class="demo-label">Prototype form · not submitted</span>
-        </div>
-      </section>
-
-      <section class="section shell form-layout">
-        <aside class="form-aside">
-          <p class="eyebrow">Before you apply</p>
-          <h2>Start with a good fit.</h2>
-          <p>Describe how your team would learn about the context, deliver practical work, and share progress along the way.</p>
-          <div class="contact-card">
-            <small>Sample milestones</small>
-            <strong>Listen · build · hand off</strong>
-            <p>Example project stages only. Agree on scope and funding milestones with SR&amp;C before launch.</p>
-          </div>
-          <a class="text-link" style="margin-top:18px" href="/university-projects">← Back to project board</a>
-        </aside>
-        <form class="contact-form" data-demo-form>
-          <div class="field field-wide">
-            <label for="project">Project of interest <span class="field-status">(required)</span></label>
-            <select id="project" name="project" required>
-              <option value="">Choose a sample project</option>
-              <option value="learning-resource">Low-bandwidth learning resource discovery</option>
-              <option value="water-dashboard">Community water update dashboard</option>
-              <option value="business-toolkit">Small-business readiness toolkit</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="team-name">Team name <span class="field-status">(required)</span></label>
-            <input id="team-name" name="teamName" required>
-          </div>
-          <div class="field">
-            <label for="school">University / program <span class="field-status">(required)</span></label>
-            <input id="school" name="school" required>
-          </div>
-          <div class="field">
-            <label for="team-contact">Primary contact <span class="field-status">(required)</span></label>
-            <input id="team-contact" name="contactName" required>
-          </div>
-          <div class="field">
-            <label for="team-email">Email address <span class="field-status">(required)</span></label>
-            <input id="team-email" type="email" name="email" required>
-          </div>
-          <div class="field field-wide">
-            <label for="approach">What would your team do? <span class="field-status">(required)</span></label>
-            <textarea id="approach" name="approach" required></textarea>
-          </div>
-          <div class="field">
-            <label for="experience">Relevant experience <span class="field-status">(optional)</span></label>
-            <textarea id="experience" name="experience"></textarea>
-          </div>
-          <div class="field">
-            <label for="timeline">Proposed timeline <span class="field-status">(optional)</span></label>
-            <textarea id="timeline" name="timeline"></textarea>
-          </div>
-          <div class="field field-wide">
-            <label class="consent">
-              <input type="checkbox" required>
-              <span>I understand this application form is a prototype and is not sent to SR&amp;C. <span class="field-status">(required)</span></span>
-            </label>
-          </div>
-          <p class="field-hint field-wide">Read our <a href="/privacy">Privacy Policy</a> for details on how we handle personal information.</p>
-          <p class="form-message" data-form-message tabindex="-1" aria-live="polite" hidden></p>
-          <button class="button field-wide" type="submit">Submit sample application</button>
-        </form>
-      </section>
-    </main>
-
-    <%- include('../partials/site-footer') %>
-  </body>
+  <% if (awarded) { %>
+    <p class="notice">Applications for this project have closed.</p>
+  <% } else { %>
+    <% if (error) { %><p class="notice" role="alert"><%= error %></p><% } %>
+    <form method="post" action="/university-application" class="contact-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="submission_id" value="<%= submissionId %>">
+      <input type="hidden" name="project" value="<%= id %>">
+      <div class="field">
+        <label for="university-team-lead">Team lead name</label>
+        <input id="university-team-lead" name="student_applicant" autocomplete="name" required maxlength="120" value="<%= values.student_applicant %>">
+      </div>
+      <div class="field">
+        <label for="university-program">University or program</label>
+        <input id="university-program" name="university_name" autocomplete="organization" required maxlength="160" value="<%= values.university_name %>">
+      </div>
+      <div class="field field-wide">
+        <label for="university-email">Contact email</label>
+        <input id="university-email" name="contact_email" type="email" autocomplete="email" required maxlength="254" value="<%= values.contact_email %>">
+      </div>
+      <div class="field field-wide">
+        <label for="university-proposal">Project proposal</label>
+        <div class="field-hint" id="university-proposal-hint">Describe your approach, team experience, and expected deliverables in up to 2,000 characters.</div>
+        <textarea id="university-proposal" name="proposal" rows="6" aria-describedby="university-proposal-hint" required maxlength="2000"><%= values.proposal %></textarea>
+      </div>
+      <div class="field-wide university-application-actions">
+        <button class="button" type="submit">Submit application</button>
+      </div>
+    </form>
+  <% } %>
+</main>
+<%- include('../partials/site-footer') %>
+</body>
 </html>

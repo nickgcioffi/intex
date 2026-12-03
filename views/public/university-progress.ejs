@@ -1,0 +1,34 @@
+<%- include('../partials/public-head', { title: receipt ? 'Application received' : 'University project progress' }) %>
+<%- include('../partials/site-header') %>
+<main id="main" class="section shell">
+  <% if (receipt) { %>
+    <h1>Application received</h1>
+    <p>Thank you for applying for <strong><%= receipt.title %></strong>. A staff member will review your application and reach out using the email address you provided.</p>
+    <p>Bookmark your private link to check your application and submit progress reports if approved.</p>
+    <a class="button" href="<%= receipt.statusPath %>">View your application status</a>
+  <% } else { %>
+    <h1><%= application.project_title %></h1>
+    <p>Status: <strong><%= application.application_status %></strong></p>
+    <% for (const step of steps) { %>
+      <% const report = progress.find(item => item.report_number === step.milestone_number); %>
+      <section class="staff-panel">
+        <h2><%= step.milestone_text %></h2>
+        <% if (step.due_date) { %><p>Due <%= new Date(step.due_date).toISOString().slice(0, 10) %></p><% } %>
+        <% if (report) { %>
+          <p><%= report.report_text %></p>
+          <p><%= step.released_at ? 'Funding release recorded (SBD ' + step.funding_released + ')' : 'Progress report received' %></p>
+        <% } else if (!step.released_at) { %>
+          <form method="post">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="milestone" value="<%= step.milestone_number %>">
+            <p><label>Progress report<br><textarea name="report" required maxlength="3000" rows="5"></textarea></label></p>
+            <button class="button" type="submit">Submit progress report</button>
+          </form>
+        <% } %>
+      </section>
+    <% } %>
+  <% } %>
+</main>
+<%- include('../partials/site-footer') %>
+</body>
+</html>

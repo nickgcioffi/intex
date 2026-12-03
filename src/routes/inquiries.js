@@ -7,7 +7,7 @@ const { createInquiryWorkflow, enqueueEmail, markContacted, isEmail, overdueSql,
     require('../../lib/inquiry-workflow');
 
 // Register the staff inquiry inbox and create the worker used by the public submission routes.
-function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, requireLogin }) {
+function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, sessionSecret, requireLogin }) {
     // Join each inquiry to any CRM record so the inbox includes its owner and status.
     function inquiriesWithCrm() {
         return database('inquiries as i').leftJoin('crm as c', 'c.inquiry_id', 'i.inquiry_id');
@@ -22,7 +22,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
             .select('s.username', 's.first_name', 's.last_name', 'u.email').orderBy('s.username');
     }
 
-    const inquiryWorkflow = createInquiryWorkflow({ database, env, emailFetch, openaiFetch, ownerQuery: inquiryOwners });
+    const inquiryWorkflow = createInquiryWorkflow({ database, env, emailFetch, openaiFetch, sessionSecret, ownerQuery: inquiryOwners });
     app.locals.inquiryWorker = inquiryWorkflow.runOnce;
 
     // Read the newest saved review so the page and update route use the same version.

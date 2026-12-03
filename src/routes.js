@@ -11,6 +11,7 @@ const { registerContentRoutes } = require('./routes/content');
 const { registerStaffRoutes } = require('./routes/staff');
 const { registerFieldRoutes } = require('./routes/field');
 const { registerPhotoRoutes } = require('./routes/photo-consent');
+const { registerUniversityRoutes } = require('./routes/university');
 const { registerPublicRoutes } = require('./routes/public');
 
 function registerBeforeSession(app, version) {
@@ -39,7 +40,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
     });
     registerDashboardRoute(app, database, requireLogin);
     // Public intake uses the same per-app workflow as the staff inquiry tools.
-    const inquiryWorkflow = registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, requireLogin });
+    const inquiryWorkflow = registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, sessionSecret, requireLogin });
     registerContentRoutes(app, database, requireLogin);
     registerStaffRoutes(app, { database, env, emailFetch, requireLogin, queuePasswordResetEmail });
     registerFieldRoutes(app, database, requireLogin);
@@ -54,6 +55,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
         });
     });
 
+    registerUniversityRoutes(app, database, requireLogin, sessionSecret, inquiryWorkflow);
     registerPublicRoutes(app, database, inquiryWorkflow, env.PUBLIC_FIELD_RESULTS === 'true');
 
     // Express reaches this fallback when no route has sent a response.
@@ -64,6 +66,9 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
         // Database errors can include query values. Log only the type and error code.
         console.error('Request failed:', error.name, error.code);
         if (res.headersSent) return next(error);
+        if (_req.path === '/login' && (!error.status || error.status >= 500)) {
+            return res.status(503).render('login/unavailable');
+        }
         if (_req.path.startsWith('/field/api/')) {
             const status = [400, 413].includes(error.status) ? error.status : 503;
             const message = { 400: 'Invalid submission.', 413: 'The entry or its photographs exceed the upload limit.',
