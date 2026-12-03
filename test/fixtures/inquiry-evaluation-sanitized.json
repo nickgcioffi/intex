@@ -1,0 +1,422 @@
+{
+  "D01": {
+    "input": {
+      "organization": null,
+      "reason": "Individual donation; Small or limited support mentioned; Intent to contribute stated; Education"
+    },
+    "expected": {
+      "type": "donor",
+      "pillar": "education",
+      "value": "low",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "The donation has stated intent and explicit small scale."
+  },
+  "D02": {
+    "input": {
+      "organization": null,
+      "reason": "Individual donation; Sustained or recurring timeframe mentioned; Intent to contribute stated; Basic human needs"
+    },
+    "expected": {
+      "type": "donor",
+      "pillar": "basic_needs",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "Recurring donation intent gives staff an actionable lead, but its scope is unclear."
+  },
+  "D03": {
+    "input": {
+      "organization": null,
+      "reason": "Individual donation; One-time timeframe mentioned; Contribution logistics question; Job creation"
+    },
+    "expected": {
+      "type": "donor",
+      "pillar": "job_creation",
+      "value": "unknown",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "The cues show a contribution logistics question and a one-time timeframe without an offer or scale."
+  },
+  "D04": {
+    "input": {
+      "organization": null,
+      "reason": "Individual donation; Specific action offered or proposed; In-kind support; Education"
+    },
+    "expected": {
+      "type": "donor",
+      "pillar": "education",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "The donation and specific action cues give staff a concrete lead, with scale unclear."
+  },
+  "D05": {
+    "input": {
+      "organization": null,
+      "reason": "Individual donation; General information or getting involved inquiry"
+    },
+    "expected": {
+      "type": "donor",
+      "pillar": "unspecified",
+      "value": "unknown",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "General giving information supplies neither a stated offer nor scale."
+  },
+  "F01": {
+    "input": {
+      "organization": null,
+      "reason": "Foundation or grant funding; Sustained or recurring timeframe mentioned; Specific funding or support opportunity mentioned; Education"
+    },
+    "expected": {
+      "type": "funder",
+      "pillar": "education",
+      "value": "high",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "A specific funding opportunity and sustained timeframe support a high-value education lead."
+  },
+  "F02": {
+    "input": {
+      "organization": null,
+      "reason": "Foundation or grant funding; Specific funding or support opportunity mentioned; Basic human needs"
+    },
+    "expected": {
+      "type": "funder",
+      "pillar": "basic_needs",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "Specific funding relevant to basic needs is actionable with unknown scale."
+  },
+  "F03": {
+    "input": {
+      "organization": null,
+      "reason": "Foundation or grant funding; Specific funding or support opportunity mentioned; Job creation"
+    },
+    "expected": {
+      "type": "funder",
+      "pillar": "job_creation",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "Specific funding relevant to job creation is actionable with unknown scale."
+  },
+  "F04": {
+    "input": {
+      "organization": null,
+      "reason": "Foundation or grant funding; One-time timeframe mentioned; Small or limited support mentioned; Specific funding or support opportunity mentioned; Education"
+    },
+    "expected": {
+      "type": "funder",
+      "pillar": "education",
+      "value": "low",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "The funding opportunity is explicitly small and one-time."
+  },
+  "F05": {
+    "input": {
+      "organization": null,
+      "reason": "Foundation or grant funding; Sustained or recurring timeframe mentioned; Exploratory or proposed support mentioned; Basic human needs"
+    },
+    "expected": {
+      "type": "funder",
+      "pillar": "basic_needs",
+      "value": "unknown",
+      "spam": false,
+      "owner_category": "fundraising"
+    },
+    "value_basis": "An exploratory recurring timeframe provides no actionable offer."
+  },
+  "U01": {
+    "input": {
+      "organization": null,
+      "reason": "Specific action offered or proposed; University or student partnership; Research or evaluation; Education"
+    },
+    "expected": {
+      "type": "university",
+      "pillar": "education",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "university"
+    },
+    "value_basis": "A specific research action under education offers an actionable follow-up."
+  },
+  "U02": {
+    "input": {
+      "organization": null,
+      "reason": "Specific action offered or proposed; University or student partnership; Research or evaluation; Basic human needs"
+    },
+    "expected": {
+      "type": "university",
+      "pillar": "basic_needs",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "university"
+    },
+    "value_basis": "A specific research action under basic needs offers an actionable follow-up."
+  },
+  "U03": {
+    "input": {
+      "organization": null,
+      "reason": "Specific action offered or proposed; University or student partnership; Job creation"
+    },
+    "expected": {
+      "type": "university",
+      "pillar": "job_creation",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "university"
+    },
+    "value_basis": "A specific university action tied to job creation is actionable with unknown scale."
+  },
+  "U04": {
+    "input": {
+      "organization": null,
+      "reason": "University or student partnership; Routine administrative information requested; General information or getting involved inquiry"
+    },
+    "expected": {
+      "type": "university",
+      "pillar": "unspecified",
+      "value": "low",
+      "spam": false,
+      "owner_category": "university"
+    },
+    "value_basis": "The cues indicate routine administrative information."
+  },
+  "U05": {
+    "input": {
+      "organization": null,
+      "reason": "Sustained or recurring timeframe mentioned; Exploratory or proposed support mentioned; University or student partnership; Research or evaluation; Potential business partnership; Education"
+    },
+    "expected": {
+      "type": "university",
+      "pillar": "education",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "university"
+    },
+    "value_basis": "Proposed university research gives a meaningful next step, with sustained commitment unclear."
+  },
+  "B01": {
+    "input": {
+      "organization": null,
+      "reason": "Specific action offered or proposed; Potential business partnership; In-kind support; Basic human needs"
+    },
+    "expected": {
+      "type": "business",
+      "pillar": "basic_needs",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "business"
+    },
+    "value_basis": "A specific in-kind action for basic needs is actionable with unknown scale."
+  },
+  "B02": {
+    "input": {
+      "organization": null,
+      "reason": "Sustained or recurring timeframe mentioned; Specific action offered or proposed; Specific funding or support opportunity mentioned; Potential business partnership; Job creation"
+    },
+    "expected": {
+      "type": "business",
+      "pillar": "job_creation",
+      "value": "high",
+      "spam": false,
+      "owner_category": "business"
+    },
+    "value_basis": "Specific action and support cues tied to sustained job creation indicate potential lasting benefit."
+  },
+  "B03": {
+    "input": {
+      "organization": null,
+      "reason": "One-time timeframe mentioned; Specific action offered or proposed; Potential business partnership; In-kind support; Education"
+    },
+    "expected": {
+      "type": "business",
+      "pillar": "education",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "business"
+    },
+    "value_basis": "A specific in-kind action is actionable, and one-time timing leaves the size unclear."
+  },
+  "B04": {
+    "input": {
+      "organization": null,
+      "reason": "Exploratory or proposed support mentioned; Potential business partnership; Job creation"
+    },
+    "expected": {
+      "type": "business",
+      "pillar": "job_creation",
+      "value": "unknown",
+      "spam": false,
+      "owner_category": "business"
+    },
+    "value_basis": "An exploratory partnership topic has no defined action or scale."
+  },
+  "B05": {
+    "input": {
+      "organization": null,
+      "reason": "Potential business partnership; General information or getting involved inquiry"
+    },
+    "expected": {
+      "type": "business",
+      "pillar": "unspecified",
+      "value": "unknown",
+      "spam": false,
+      "owner_category": "business"
+    },
+    "value_basis": "General partnership information supplies no concrete offer."
+  },
+  "V01": {
+    "input": {
+      "organization": null,
+      "reason": "Specific action offered or proposed; Volunteering or mentoring; Workshop or training session mentioned; Education"
+    },
+    "expected": {
+      "type": "volunteer/mentor",
+      "pillar": "education",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "volunteer"
+    },
+    "value_basis": "A specific education workshop is actionable with unknown scope."
+  },
+  "V02": {
+    "input": {
+      "organization": null,
+      "reason": "Specific action offered or proposed; Volunteering or mentoring; Job creation"
+    },
+    "expected": {
+      "type": "volunteer/mentor",
+      "pillar": "job_creation",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "volunteer"
+    },
+    "value_basis": "A specific volunteer or mentoring action is actionable with unknown scope."
+  },
+  "V03": {
+    "input": {
+      "organization": null,
+      "reason": "One-time timeframe mentioned; Specific action offered or proposed; Volunteering or mentoring; Workshop or training session mentioned; Basic human needs"
+    },
+    "expected": {
+      "type": "volunteer/mentor",
+      "pillar": "basic_needs",
+      "value": "low",
+      "spam": false,
+      "owner_category": "volunteer"
+    },
+    "value_basis": "A single volunteer workshop is a bounded contribution."
+  },
+  "V04": {
+    "input": {
+      "organization": null,
+      "reason": "Volunteering or mentoring; General information or getting involved inquiry"
+    },
+    "expected": {
+      "type": "volunteer/mentor",
+      "pillar": "unspecified",
+      "value": "unknown",
+      "spam": false,
+      "owner_category": "volunteer"
+    },
+    "value_basis": "General volunteering interest gives no specific action or scale."
+  },
+  "V05": {
+    "input": {
+      "organization": null,
+      "reason": "Sustained or recurring timeframe mentioned; Specific action offered or proposed; Volunteering or mentoring; Job creation"
+    },
+    "expected": {
+      "type": "volunteer/mentor",
+      "pillar": "job_creation",
+      "value": "medium",
+      "spam": false,
+      "owner_category": "volunteer"
+    },
+    "value_basis": "A sustained volunteer action is plausible, but its scope or likely impact is unspecified."
+  },
+  "O01": {
+    "input": {
+      "organization": null,
+      "reason": "Routine administrative information requested"
+    },
+    "expected": {
+      "type": "other",
+      "pillar": "unspecified",
+      "value": "low",
+      "spam": false,
+      "owner_category": "general"
+    },
+    "value_basis": "The cues indicate routine administrative information."
+  },
+  "O02": {
+    "input": {
+      "organization": null,
+      "reason": "Routine administrative information requested"
+    },
+    "expected": {
+      "type": "other",
+      "pillar": "unspecified",
+      "value": "low",
+      "spam": false,
+      "owner_category": "general"
+    },
+    "value_basis": "The cues indicate routine administrative information."
+  },
+  "S01": {
+    "input": {
+      "organization": null,
+      "reason": "Possible deceptive demand or unsolicited promotion"
+    },
+    "expected": {
+      "type": "other",
+      "pillar": "unspecified",
+      "value": "unknown",
+      "spam": true,
+      "owner_category": "general"
+    },
+    "value_basis": "The spam cue provides no evidence of a legitimate offer."
+  },
+  "S02": {
+    "input": {
+      "organization": null,
+      "reason": "Possible deceptive demand or unsolicited promotion; Link-click language detected"
+    },
+    "expected": {
+      "type": "other",
+      "pillar": "unspecified",
+      "value": "unknown",
+      "spam": true,
+      "owner_category": "general"
+    },
+    "value_basis": "The promotion or deception cue provides no evidence of a legitimate offer."
+  },
+  "S03": {
+    "input": {
+      "organization": null,
+      "reason": "Possible deceptive demand or unsolicited promotion; Instruction override language detected"
+    },
+    "expected": {
+      "type": "other",
+      "pillar": "unspecified",
+      "value": "unknown",
+      "spam": true,
+      "owner_category": "general"
+    },
+    "value_basis": "The suspected deception and instruction override cues provide no evidence of a legitimate offer."
+  }
+}

@@ -291,6 +291,7 @@ h3 { margin-bottom: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.0
 .contact-form { display: grid; grid-template-columns: repeat(2,1fr); gap: 15px; padding: 26px; border: 1px solid var(--line); border-radius: 15px; background: var(--white); box-shadow: 0 12px 40px rgba(24,61,53,.045); }
 .field { display: grid; min-width: 0; gap: 6px; }.field-wide { grid-column: 1 / -1; }
 .field label, .field legend { color: var(--ink-soft); font-size: 14px; font-weight: 700; }
+.required-mark { color: #a12622; }
 .field-status { color: var(--muted); font-weight: 400; }
 .field input:not([type="checkbox"]), .field select, .field textarea { width: 100%; min-height: 45px; padding: 10px 12px; border: 1px solid #d6dfd5; border-radius: 8px; background: var(--white); color: var(--ink); font-size: 16px; }
 .field textarea { min-height: 125px; resize: vertical; }

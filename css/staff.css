@@ -117,3 +117,63 @@
   font-weight: 700;
 }
 .staff-site .account-actions button:hover { background: var(--paper); }
+
+.inquiry-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; }
+.inquiry-details dt { font-weight: 700; }
+.inquiry-details dd { margin: 0; overflow-wrap: anywhere; }
+.inquiry-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.inquiry-inbox-table th:last-child { min-width: 0; width: 1%; }
+.inquiry-inbox-table .button { white-space: nowrap; }
+
+.inquiry-submission-message {
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 16px;
+}
+.inquiry-submission-message h3 { margin: 0 0 8px; }
+.inquiry-submission-message p { margin: 0; }
+
+.inquiry-review-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+}
+.inquiry-review-card {
+  grid-column: span 2;
+  align-content: start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.inquiry-review-card:nth-child(4), .inquiry-review-card:nth-child(5) { grid-column: span 3; }
+.inquiry-review-card h3 { margin: 0 0 4px; font-size: 17px; }
+.inquiry-review-source {
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--green-pale);
+  color: var(--green-deep);
+  font-size: 14px;
+}
+.inquiry-review-source span { display: block; font-size: 12px; }
+.inquiry-review-source summary { cursor: pointer; font-weight: 700; }
+.inquiry-review-source p { margin: 8px 0 0; }
+.inquiry-review-draft { grid-column: 1 / -1; }
+.inquiry-review-draft select { max-width: 18rem; }
+.inquiry-review-draft textarea { line-height: 1.55; }
+.inquiry-review-footer { display: grid; gap: 8px; }
+
+@media (max-width: 850px) {
+  .inquiry-inbox-table td:last-child .button { width: 100%; }
+  .inquiry-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inquiry-review-grid .inquiry-review-card { grid-column: auto; }
+  .inquiry-review-grid .inquiry-review-draft { grid-column: 1 / -1; }
+}
+
+@media (max-width: 580px) {
+  .inquiry-review-grid { grid-template-columns: minmax(0, 1fr); }
+  .inquiry-review-footer .button { width: 100%; }
+}

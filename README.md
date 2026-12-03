@@ -112,8 +112,11 @@ Public GET routes: `/`, `/about`, `/ourwork`, `/pillar/:id`, `/impact-map`,
 `/accountability`, `/getinvolved`, `/contact`, `/businesses`, `/business`, `/business/:id`,
 `/university-projects`, and `/university-application`. CSS is served at `/css`;
 files in an optional `public/` folder are served from the site root.
-These are page routes; business data and application/inquiry submission handlers
-still need to be implemented.
+The inquiry forms on `/contact` and `/getinvolved` save submissions to PostgreSQL.
+Staff can open the inquiry inbox at `/admin/inquiries` from the dashboard to read
+submissions, assign an owner, and update follow-up status and notes.
+See [inquiry triage and email](docs/inquiry-triage.md) for the migration,
+environment configuration, evaluation, and staff approval workflow.
 
 Authentication follows the Simple project's session + bcrypt pattern:
 
