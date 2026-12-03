@@ -1,55 +1,100 @@
 <%- include('../partials/staff-head', { title: 'University applications' }) %>
-<main id="main" class="shell staff-page">
-  <a href="<%= user.role_name.toLowerCase() === 'editor' ? '/admin/content-editor' : '/dashboard' %>">Back to staff tools</a>
-  <h1>University applications</h1>
+<%
+  const statusLabels = { submitted: 'Awaiting review', approved: 'Approved', declined: 'Declined' };
+  const statusLabel = status => statusLabels[status] || status;
+  const reviewPath = '/admin/university-review';
+  const dateLabel = date => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date));
+%>
+<main id="main" class="shell staff-page university-review">
   <% if (!application) { %>
-    <% if (!rows.length) { %><p>No applications have been submitted.</p><% } %>
-    <ul>
-      <% for (const row of rows) { %>
-        <li><a href="/admin/university-review/<%= row.university_project_id %>/<%= row.application_number %>"><%= row.student_applicant %> · <%= row.project_title %></a> (<%= row.application_status %>)</li>
-      <% } %>
-    </ul>
+    <a href="<%= user.role_name.toLowerCase() === 'editor' ? '/admin/content-editor' : '/dashboard' %>">Back to staff tools</a>
+    <h1>University applications</h1>
+    <% if (!rows.length) { %>
+      <p>No active applications.</p>
+    <% } else { %>
+      <ul class="university-review-queue">
+        <% for (const row of rows) { %>
+          <li class="staff-panel university-review-row">
+            <div>
+              <a href="<%= reviewPath %>/<%= row.university_project_id %>/<%= row.application_number %>"><strong><%= row.student_applicant %></strong></a>
+              <p><%= row.project_title %><% if (row.university_name) { %> · <%= row.university_name %><% } %></p>
+            </div>
+            <div class="university-review-meta">
+              <span class="university-review-status" data-state="<%= row.application_status %>"><%= statusLabel(row.application_status) %></span>
+              <% if (row.application_date) { %><small><%= dateLabel(row.application_date) %></small><% } %>
+            </div>
+          </li>
+        <% } %>
+      </ul>
+    <% } %>
   <% } else { %>
-    <p><a href="/admin/university-review">Back to applications</a></p>
-    <section class="staff-panel">
-      <h2><%= project.project_title %></h2>
-      <p><%= application.student_applicant %> · <%= application.university_name %></p>
-      <p><%= application.contact_email %></p>
-      <p style="white-space: pre-wrap"><%= application.proposal %></p>
-      <p>Status: <strong><%= application.application_status %></strong><% if (application.reviewer) { %> · Reviewed by <%= application.reviewer %><% } %></p>
-    </section>
-    <section class="staff-panel">
-      <h2>Scoring rubric</h2>
-      <% if (application.application_status === 'submitted') { %>
-        <form method="post">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <p>Score each criterion from 1 (weak) to 5 (strong).</p>
-          <% for (const criterion of criteria) { %>
-            <p><label><%= criterion.criterion_text %> <input type="number" name="score_<%= criterion.criterion_number %>" min="1" max="5" required></label></p>
-          <% } %>
-          <p><label>Approved funding budget (SBD) <input type="number" name="budget" min="0" max="999999999.99" step="0.01"></label></p>
-          <button class="button" name="decision" value="approved" type="submit">Approve team</button>
-          <button class="button button-outline" name="decision" value="declined" type="submit">Decline application</button>
-        </form>
-      <% } else { %>
-        <ul>
-          <% for (const criterion of criteria) { %>
-            <% const score = scores.find(item => item.criterion_number === criterion.criterion_number); %>
-            <li><%= criterion.criterion_text %> · <%= score?.rubric_score ?? 'Unscored' %></li>
-          <% } %>
-        </ul>
+    <a href="<%= reviewPath %>">Back to university applications</a>
+    <h1><%= application.student_applicant %></h1>
+    <div class="university-review-detail">
+      <section class="staff-panel">
+        <span class="university-review-status" data-state="<%= application.application_status %>"><%= statusLabel(application.application_status) %></span>
+        <h2><%= project.project_title %></h2>
+        <dl class="university-review-facts">
+          <% if (application.university_name) { %><div><dt>University or program</dt><dd><%= application.university_name %></dd></div><% } %>
+          <div><dt>Contact email</dt><dd><%= application.contact_email || 'Unavailable' %></dd></div>
+          <% if (application.application_date) { %><div><dt>Submitted</dt><dd><%= dateLabel(application.application_date) %></dd></div><% } %>
+          <div><dt>Confirmation email</dt><dd><%= emailStatus || 'No receipt record' %></dd></div>
+          <% if (application.reviewer) { %><div><dt>Reviewed by</dt><dd><%= application.reviewer %></dd></div><% } %>
+        </dl>
+        <% if (application.contact_email) { %>
+          <a class="button button-outline" href="mailto:<%= encodeURIComponent(application.contact_email).replace('%40', '@') %>">Email applicant</a>
+        <% } %>
+        <h3>Proposal</h3>
+        <p class="university-review-proposal"><%= application.proposal || 'No proposal recorded.' %></p>
+      </section>
+      <section class="staff-panel">
+        <h2>Scoring rubric</h2>
+        <% if (application.application_status === 'submitted') { %>
+          <form method="post" class="university-review-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <p>Score each criterion from 1 (weak) to 5 (strong).</p>
+            <% for (const criterion of criteria) { %>
+              <label class="university-review-score">
+                <span><%= criterion.criterion_text %></span>
+                <select name="score_<%= criterion.criterion_number %>" required>
+                  <option value="">Select</option>
+                  <% for (let score = 1; score <= 5; score++) { %><option value="<%= score %>"><%= score %></option><% } %>
+                </select>
+              </label>
+            <% } %>
+            <label class="university-review-budget">
+              <span>Funding budget in SBD (for approval)</span>
+              <input type="number" name="budget" min="0" max="999999999.99" step="0.01" inputmode="decimal">
+            </label>
+            <p>After recording your decision, email the applicant personally about the next steps.</p>
+            <div class="university-review-actions">
+              <button class="button" name="decision" value="approved" type="submit">Approve team</button>
+              <button class="button button-outline" name="decision" value="declined" type="submit">Decline application</button>
+            </div>
+          </form>
+        <% } else { %>
+          <ul class="university-review-scores">
+            <% for (const criterion of criteria) { %>
+              <% const score = scores.find(item => item.criterion_number === criterion.criterion_number); %>
+              <li><%= criterion.criterion_text %> <strong><%= score ? score.rubric_score + ' / 5' : 'Unscored' %></strong></li>
+            <% } %>
+          </ul>
+        <% } %>
+      </section>
+      <% if (['submitted', 'declined'].includes(application.application_status)) { %>
+        <section class="staff-panel">
+          <h2>Archive</h2>
+          <form method="post" action="<%= reviewPath %>/<%= application.university_project_id %>/<%= application.application_number %>/archive">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <p>Archiving removes the application from the active queue and disables its private status link.</p>
+            <button class="button button-outline" type="submit">Archive application</button>
+          </form>
+        </section>
       <% } %>
-    </section>
-    <% if (['submitted', 'declined'].includes(application.application_status)) { %>
-      <form method="post" action="/admin/university-review/<%= application.university_project_id %>/<%= application.application_number %>/archive">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <p>Archiving removes this application from the active queue.</p>
-        <button class="button button-outline" type="submit">Archive application</button>
-      </form>
-    <% } %>
-    <% if (application.application_status === 'approved') { %>
-      <%- include('university-milestones', { application, steps, progress, csrfToken }) %>
-    <% } %>
+      <% if (application.application_status === 'approved') { %>
+        <%- include('university-milestones', { application, steps, progress, csrfToken }) %>
+      <% } %>
+    </div>
   <% } %>
 </main>
 </body>

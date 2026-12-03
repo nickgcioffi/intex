@@ -1058,3 +1058,11 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
     min-height: 48px;
   }
 }
+
+.university-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.university-status-actions [hidden] { display: none; }
+[data-copy-status-message]:empty { margin: 0; }
