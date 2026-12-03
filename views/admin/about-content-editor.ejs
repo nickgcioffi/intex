@@ -28,6 +28,8 @@
         <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
         <button class="button" type="submit" name="action" value="publish">Publish saved draft</button>
       </form>
+    <% } else if (canEdit && draft) { %>
+      <p>An editor or admin can publish your saved draft.</p>
     <% } %>
     <h2>Published version history</h2>
     <% if (!history.length) { %><p>No published versions yet.</p><% } %>
