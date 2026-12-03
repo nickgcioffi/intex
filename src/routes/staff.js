@@ -213,7 +213,7 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
         res.render('admin/staff-confirm', { account, action, error: null, csrfToken: csrfToken(req) });
     });
 
-    app.post('/staff/:id/:action', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+    app.post('/staff/:id/:action', requireLogin, requireAdmin, requireCsrf, async (req, res, next) => {
         const { id, action } = req.params;
         if (!['reset-mfa', 'delete'].includes(action) || !validStaffId(id)) return res.sendStatus(404);
         try {
