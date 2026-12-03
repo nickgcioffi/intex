@@ -24,8 +24,8 @@
       title: 'Job creation',
       description: 'Local business training helps people develop practical skills for work and enterprise.',
       linkText: 'Explore job creation',
-      photo: 'srca-field-officers',
-      alt: 'Two SRCA field officers',
+      photo: 'srca-job-creation-masonry',
+      alt: 'People laying concrete blocks beside a building',
     },
   ];
 %>
@@ -47,14 +47,14 @@
         <% } %>
 
         <% if (pillar.photo) { %>
-        <figure style="margin: 0 0 16px;<%= pillar.id === 'job-creation' ? ' max-width: 560px;' : '' %>">
+        <figure style="width: 92%; margin: 0 0 16px;">
           <img
             src="/images/<%= pillar.photo %>.webp"
             alt="<%= pillar.alt %>"
             loading="lazy"
             width="760"
             height="480"
-            style="width: 100%; height: auto; border-radius: 12px;">
+            style="width: 100%; height: auto; aspect-ratio: 19 / 12; object-fit: cover; border-radius: 12px;">
         </figure>
         <% } %>
 
