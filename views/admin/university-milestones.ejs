@@ -1,1 +1,25 @@
-<%# Staff track milestones, progress reports, and funding releases for teams approved in university-review.ejs. %>
+<section class="staff-panel">
+  <h2>Milestones and funding</h2>
+  <p>Approved budget: SBD <%= application.funding_budget %></p>
+  <% for (const step of steps) { %>
+    <% const report = progress.find(item => item.report_number === step.milestone_number); %>
+    <article>
+      <h3><%= step.milestone_text %></h3>
+      <% if (report) { %>
+        <p style="white-space: pre-wrap"><%= report.report_text %></p>
+      <% } else { %>
+        <p>Waiting for the team’s progress report.</p>
+      <% } %>
+      <% if (step.released_at) { %>
+        <p>Released SBD <%= step.funding_released %> · Recorded by <%= step.released_by %></p>
+      <% } else if (report) { %>
+        <form method="post" action="/admin/university-review/<%= application.university_project_id %>/<%= application.application_number %>/release">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="milestone" value="<%= step.milestone_number %>">
+          <label>Amount already paid (SBD) <input type="number" name="amount" min="0.01" max="999999999.99" step="0.01" required></label>
+          <button class="button" type="submit">Record funding release</button>
+        </form>
+      <% } %>
+    </article>
+  <% } %>
+</section>

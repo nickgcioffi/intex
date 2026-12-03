@@ -13,7 +13,7 @@
       <%- include('../partials/logout', { csrfToken }) %>
     </div>
     <p><a href="/admin/content-editor/about">About page content and history</a></p>
-    <% if (canPublish) { %><p><a href="/admin/photo-consent">Photo consent</a></p><% } %>
+    <% if (canPublish) { %><p><a href="/admin/photo-consent">Photo consent</a></p><p><a href="/admin/university-review">University applications</a></p><% } %>
     <% if (!canEdit) { %><p class="lead">You have read-only access to descriptions and version history.</p><% } %>
   </div>
   <div class="staff-grid staff-editor-layout">

@@ -10,6 +10,7 @@ const { registerContentRoutes } = require('./routes/content');
 const { registerStaffRoutes } = require('./routes/staff');
 const { registerFieldRoutes } = require('./routes/field');
 const { registerPhotoRoutes } = require('./routes/photo-consent');
+const { registerUniversityRoutes } = require('./routes/university');
 const { registerPublicRoutes } = require('./routes/public');
 
 function registerBeforeSession(app, version) {
@@ -51,6 +52,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
         });
     });
 
+    registerUniversityRoutes(app, database, requireLogin);
     registerPublicRoutes(app, database, inquiryWorkflow, env.PUBLIC_FIELD_RESULTS === 'true');
 
     // Express reaches this fallback when no route has sent a response.

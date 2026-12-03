@@ -391,12 +391,6 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     });
 
     // Show the university application page.
-    app.get('/university-application', (req, res) => {
-        res.render('public/university-application', {
-        });
-    });
-
-    // List only university projects marked for public display.
     app.get('/university-projects', async (_req, res) => {
         let projects = null;
         if (database) {
@@ -405,7 +399,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                     .leftJoin('pillars as pillar', 'pillar.pillar_id', 'project.pillar_id')
                     .where('project.public_listing', true)
                     .orderBy('project.university_project_id')
-                    .select('project.project_title', 'project.description', 'pillar.name as pillar_name');
+                    .select('project.university_project_id', 'project.project_title', 'project.description', 'pillar.name as pillar_name');
             } catch (error) {
                 console.error('University project board unavailable:', error.name, error.code);
             }
