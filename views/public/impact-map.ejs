@@ -2,14 +2,20 @@
 <%- include('../partials/public-head', { title: 'Impact map', impactMap: true }) %>
 <%- include('../partials/site-header') %>
 
-<% const pillarQuery = selectedPillar ? '&pillar=' + encodeURIComponent(selectedPillar) : ''; %>
+<% const pillarQuery = (selectedPillar ? '&pillar=' + encodeURIComponent(selectedPillar) : '') + (demo ? '&demo=1' : ''); %>
 
 <main id="main" class="impact-page">
   <section class="page-hero" aria-labelledby="impact-title">
     <div class="shell page-hero-inner">
       <p class="eyebrow">Impact Map</p>
       <h1 id="impact-title">See the work by island</h1>
-      <p class="lead">Explore where projects and local businesses are making an impact across the Solomon Islands.</p>
+      <% if (demo) { %>
+        <p class="lead">INTEX demo. These fictional projects and locations are for trying the map.</p>
+        <a class="text-link" href="/impact-map">Return to the public map</a>
+      <% } else { %>
+        <p class="lead">Explore where projects and local businesses are making an impact across the Solomon Islands.</p>
+        <a class="text-link" href="/impact-map?demo=1">Try the INTEX demo map</a>
+      <% } %>
     </div>
   </section>
 
@@ -17,6 +23,7 @@
     <div class="map-column">
       <% if (pillars.length) { %>
         <form class="map-filter" action="/impact-map" method="get">
+          <% if (demo) { %><input type="hidden" name="demo" value="1"><% } %>
           <label for="impact-pillar">Pillar</label>
           <select id="impact-pillar" name="pillar">
             <option value="">All pillars</option>
@@ -47,7 +54,7 @@
       <% if (mapUnavailable) { %>
         <p class="notice">Locations are temporarily unavailable. Please try again later.</p>
       <% } else if (!cards.length) { %>
-        <p class="notice">There are no approved locations to show yet.</p>
+        <p class="notice"><%= fieldResultsEmpty %></p>
       <% } else { %>
         <% const firstResult = points.findIndex(point => point.key === cards[0].key) + 1; %>
         <p class="impact-result-count">

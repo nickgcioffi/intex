@@ -40,7 +40,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
     registerContentRoutes(app, database, requireLogin);
     registerStaffRoutes(app, { database, env, emailFetch, requireLogin, queuePasswordResetEmail });
     registerFieldRoutes(app, database, requireLogin);
-    registerPhotoRoutes(app, database, requireLogin);
+    registerPhotoRoutes(app, database, requireLogin, env.PUBLIC_FIELD_RESULTS === 'true');
 
     // Delete the session on the server and clear its browser cookie before going home.
     app.post('/logout', requireCsrf, (req, res, next) => {
@@ -51,7 +51,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
         });
     });
 
-    registerPublicRoutes(app, database, inquiryWorkflow);
+    registerPublicRoutes(app, database, inquiryWorkflow, env.PUBLIC_FIELD_RESULTS === 'true');
 
     // Express reaches this fallback when no route has sent a response.
     app.use((_req, res) => res.status(404).json({ error: 'Not found' }));

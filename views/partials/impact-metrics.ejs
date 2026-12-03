@@ -1,4 +1,7 @@
 <%# Loop through the report's metrics and choose the value, date, or empty message each one displays. -%>
+<% if (report.empty) { %>
+  <p class="notice"><%= fieldResultsEmpty %></p>
+<% } else { %>
 <%
   const number = new Intl.NumberFormat('en');
   const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -29,3 +32,4 @@
     </div>
   <% } %>
 </div>
+<% } %>

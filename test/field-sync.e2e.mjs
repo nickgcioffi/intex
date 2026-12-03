@@ -46,7 +46,7 @@ try {
   await db('projects').insert({ project_name: 'Fictional River Orchard' });
   await db('business').insert({ name: 'Fictional Lagoon Mill' });
 
-  const env = { MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex'), RESEND_API_KEY: 'fake-resend-key' };
+  const env = { PUBLIC_FIELD_RESULTS: 'true', MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex'), RESEND_API_KEY: 'fake-resend-key' };
   const emails = [];
   let rejectEmail = false;
   const inquiryEmails = [];

@@ -7,6 +7,18 @@ const { csrfToken, requireCsrf } = require('../middleware/auth');
 const { inquiryTypes, supportTypes, newStatus, limits, validBigintId, inquiryForm, inquiryErrors } = require('../../lib/inquiries');
 const { localDate } = require('../../lib/inquiry-workflow');
 
+// Fictional examples for the INTEX walkthrough. Coordinates are illustrative.
+const demoLocations = [
+    { id: 'school-supplies', name: 'School supplies drive', pillar: 'Education', community: 'Guadalcanal', latitude: -9.53, longitude: 160.19 },
+    { id: 'water-tank', name: 'Community water tank', pillar: 'Basic human needs', community: 'Malaita', latitude: -8.94, longitude: 160.79 },
+    { id: 'workshop', name: 'Skills training workshop', pillar: 'Job creation', community: 'Western Province', latitude: -8.10, longitude: 156.84 },
+].map(location => ({
+    ...location,
+    key: `project-demo-${location.id}`,
+    category: location.pillar,
+    detailUrl: `/project/demo-${location.id}?demo=1`,
+}));
+
 // Turn a database result for one scope into the metrics and dates the page displays.
 function impactReport(results, scope) {
     const row = results?.get(scope);
@@ -15,6 +27,7 @@ function impactReport(results, scope) {
         ? impactMetricDefinitions : impactMetricDefinitions.slice(0, 1);
     return {
         available: results !== null,
+        empty: results !== null && (!row || (!Number(row.projects) && !Number(row.businesses))),
         isPillar,
         asOf: [row?.project_date, row?.business_date].filter(Boolean).sort().at(-1),
         metrics: definitions.map(({ key, dateKey, label, empty, emptyValue }) => ({
@@ -24,9 +37,12 @@ function impactReport(results, scope) {
 }
 
 // Register pages and forms that visitors can use without signing in.
-function registerPublicRoutes(app, database, inquiryWorkflow) {
+function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResults) {
+    app.locals.fieldResultsEmpty = 'No approved field results have been published yet.';
+
     // Summarize approved field activity either sitewide or by program pillar.
     async function loadImpactMetrics(byPillar = false) {
+        if (!publishFieldResults) return new Map();
         if (!database) return null;
 
         const reportedEntries = publicFieldEntries(database)
@@ -40,12 +56,12 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
                 .select(database.raw(`
                     case when entry.entry_type = ? then ? else lower(btrim(pillar.name)) end as scope
                 `, ['business_report', pillarImpactScopes['job-creation']]));
-        // Count distinct projects and businesses so repeat reports do not inflate the totals.
         } else {
             reportedEntries.select(database.raw('?::text as scope', ['all']));
         }
 
         const scopes = byPillar ? Object.values(pillarImpactScopes) : ['all'];
+        // Count distinct projects and businesses so repeat reports do not inflate the totals.
         const activity = database('reported_entries').whereIn('scope', scopes).groupBy('scope').select('scope', database.raw(`
             count(distinct project_id) filter (where entry_type = ?) as projects,
             to_char(max(date) filter (where entry_type = ? and project_id is not null), 'YYYY-MM-DD') as project_date,
@@ -137,6 +153,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
         res.set('Cache-Control', 'no-store');
         const renderProfile = (status, business = null) => res.status(status)
             .render('public/business', { business, unavailable: status === 503 });
+        if (!publishFieldResults) return res.redirect('/businesses');
         const id = req.params.id;
         if (!validBigintId(id)) return renderProfile(404);
         if (!database) return renderProfile(503);
@@ -252,13 +269,14 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
         return res.redirect(303, `${inquiryPage(req)}#inquiry`);
     });
 
-    // Use the same approved location records for the map and individual detail pages.
+    // Use approved locations for the live map and sample locations for the demo.
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         res.set('Cache-Control', 'no-store');
-        const points = [];
+        const demo = req.query.demo === '1';
+        const points = demo ? [...demoLocations] : [];
         const pointsByEntry = new Map();
         let mapUnavailable = false;
-        if (database) {
+        if (!demo && publishFieldResults && database) {
             try {
                 const entries = await publicFieldEntries(database)
                     .leftJoin('projects as project', 'project.project_id', 'entry.project_id')
@@ -326,7 +344,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
             const point = points.find(item => item.key === `${kind}-${req.params.id}`);
             addCuratedDetailPhoto(point, point?.key);
             return res.status(mapUnavailable ? 503 : point ? 200 : 404)
-                .render('public/impact-detail', { point, mapUnavailable });
+                .render('public/impact-detail', { point, mapUnavailable, demo });
         }
 
         const pillars = [...new Set(points.map(point => point.pillar).filter(Boolean))].sort();
@@ -353,7 +371,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
         res.status(mapUnavailable ? 503 : 200).render('public/impact-map', {
             points: filteredPoints,
             cards: filteredPoints.slice((page - 1) * pageSize, page * pageSize),
-            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar,
+            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar, demo,
         });
     });
 
@@ -397,6 +415,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow) {
 
     // Render the public business directory or report that it is temporarily unavailable.
     app.get('/businesses', async (_req, res) => {
+        if (!publishFieldResults) return res.render('public/businesses', { businesses: [] });
         let businesses = null;
         if (database) {
             try {

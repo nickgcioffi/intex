@@ -14,6 +14,11 @@
   container.querySelector('.map-fallback').hidden = true;
   container.tabIndex = -1;
 
+  const selectionZoom = 12;
+  function zoomToMarker(marker) {
+    map.setView(marker.getLatLng(), Math.max(map.getZoom(), selectionZoom));
+  }
+
   // Store markers by record key so a button in the card list can find its point.
   const markers = new Map();
   for (const point of points) {
@@ -36,7 +41,9 @@
     popup.append(link);
 
     const marker = leaflet.marker([point.latitude, point.longitude], { alt: point.name })
-      .addTo(map).bindPopup(popup);
+      .addTo(map);
+    marker.on('click', () => zoomToMarker(marker));
+    marker.bindPopup(popup);
     markers.set(point.key, marker);
   }
   // Frame the visible points without zooming in too far.
@@ -54,7 +61,8 @@
       map.closePopup();
       container.scrollIntoView({ block: 'nearest' });
       container.focus({ preventScroll: true });
-      map.setView(marker.getLatLng(), Math.max(map.getZoom(), 9));
+      zoomToMarker(marker);
+      marker.openPopup();
     });
   }
 })();

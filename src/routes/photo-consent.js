@@ -7,7 +7,7 @@ const { validBigintId, formText } = require('../../lib/inquiries');
 const { localDate } = require('../../lib/inquiry-workflow');
 
 // Register the public photo endpoint and the staff screens that manage publication consent.
-function registerPhotoRoutes(app, database, requireLogin) {
+function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
     // Find stored JPEGs that are attached to a field entry.
     function consentPhoto(db, id) {
         const query = db('media as media').where('media.file_type', 'image/jpeg').whereNotNull('media.photo_bytes')
@@ -22,10 +22,10 @@ function registerPhotoRoutes(app, database, requireLogin) {
             .type('image/jpeg').end(bytes);
     }
 
-    // Look up a photo by its public ID and serve it if it still meets publication rules.
+    // When public field results are enabled, serve photos that still meet the publication rules.
     app.get('/impact-map/photos/:id', async (req, res) => {
         res.set('Cache-Control', 'no-store');
-        if (!database || !uuid.test(req.params.id)) return res.sendStatus(404);
+        if (!publishFieldResults || !database || !uuid.test(req.params.id)) return res.sendStatus(404);
         try {
             const photo = await publicFieldPhotos(database).where('publication.public_id', req.params.id)
                 .first('media.photo_bytes');

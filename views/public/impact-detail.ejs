@@ -16,6 +16,14 @@
   </section>
 
   <section class="section-tight shell">
+    <% if (!point && !mapUnavailable) { %>
+      <p class="notice"><%= fieldResultsEmpty %></p>
+    <% } %>
+
+    <% if (demo && point) { %>
+      <p class="notice">Fictional project for the INTEX demo.</p>
+    <% } %>
+
     <% if (point?.photoUrl) { %>
       <figure style="margin: 0 0 1rem;">
         <img
@@ -32,7 +40,7 @@
       <p><%= point.summary %></p>
     <% } %>
 
-    <a class="text-link" href="/impact-map">Back to the Impact Map</a>
+    <a class="text-link" href="/impact-map<%= demo ? '?demo=1' : '' %>">Back to the Impact Map</a>
   </section>
 </main>
 
