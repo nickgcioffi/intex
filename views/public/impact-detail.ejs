@@ -1,0 +1,40 @@
+<%- include('../partials/public-head', { title: point ? point.name : 'Impact details' }) %>
+<%- include('../partials/site-header') %>
+
+<main id="main">
+  <section class="page-hero">
+    <div class="shell page-hero-inner">
+      <% if (point) { %>
+        <p class="eyebrow"><%= point.category %></p>
+        <h1><%= point.name %></h1>
+        <p class="lead"><%= point.community %></p>
+      <% } else { %>
+        <h1><%= mapUnavailable ? 'Impact details temporarily unavailable' : 'Location not found' %></h1>
+      <% } %>
+    </div>
+  </section>
+
+  <section class="section-tight shell">
+    <% if (point?.photoUrl) { %>
+      <figure style="margin: 0 0 1rem;">
+        <img
+          src="<%= point.photoUrl %>"
+          alt=""
+          style="max-width: min(100%, 800px); height: auto;">
+        <% if (point.photoCaption) { %>
+          <figcaption><%= point.photoCaption %></figcaption>
+        <% } %>
+      </figure>
+    <% } %>
+
+    <% if (point?.summary) { %>
+      <p><%= point.summary %></p>
+    <% } %>
+
+    <a class="text-link" href="/impact-map">Back to the Impact Map</a>
+  </section>
+</main>
+
+<%- include('../partials/site-footer') %>
+</body>
+</html>

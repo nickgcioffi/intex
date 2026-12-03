@@ -1,136 +1,67 @@
 <%- include('../partials/public-head', { title: 'About' }) %>
-    <%- include('../partials/site-header') %>
+<%- include('../partials/site-header') %>
 
-    <main id="main">
-      <section class="page-hero">
-        <div class="shell page-hero-inner">
-          <p class="eyebrow">About SR&amp;C</p>
-          <h1>Care that grows into opportunity.</h1>
-          <p class="lead">Solomon Rise &amp; Care Association is a charitable association working across the Solomon Islands to help people learn, meet basic needs, and build livelihoods in their own communities.</p>
-          <span class="demo-label">Sample copy · confirm before launch</span>
-        </div>
-      </section>
+<main id="main">
+  <section class="page-hero" aria-labelledby="about-title">
+    <div class="shell page-hero-inner">
+      <p class="eyebrow">About the association</p>
+      <h1 id="about-title"><%= copy.heading ?? 'Working alongside communities' %></h1>
+      <p class="lead"><%= copy.intro ?? 'Solomon Rise & Care Association brings together education, basic human needs, and job creation to support opportunity close to home.' %></p>
+    </div>
+  </section>
 
-      <section class="section shell split-section">
-        <div class="split-art">
-          <img
-            src="https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&amp;fit=crop&amp;w=900&amp;q=72"
-            alt="Sample landscape image for the site concept"
-            loading="lazy"
-            width="900"
-            height="700">
-        </div>
-        <div class="split-copy">
-          <p class="eyebrow">Our story</p>
-          <h2>Rooted in care. Built for the long view.</h2>
-          <p>Founded in 2025 by a couple serving in the Solomon Islands, SR&amp;C has grown into an association with approximately 115 employees. Its work is grounded in a simple belief: when people have access to opportunity and support, they can strengthen their families and communities.</p>
-          <p>The association’s model connects immediate care with lasting possibility. Education builds skills. Essential services support stability. Locally rooted businesses create experience and employment.</p>
-          <div class="callout">“We want people to gain the confidence and experience to shape what comes next.”</div>
-          <p class="field-hint" style="margin-top:10px">Illustrative quote for layout; replace with an approved statement.</p>
-        </div>
-      </section>
+  <section class="section shell" aria-labelledby="story-title">
+    <h2 id="story-title">Our story</h2>
+    <p><%= copy.story ?? 'The association was established in 2025 in the Solomon Islands. Its work includes helping people access essentials, find learning opportunities, and gain experience through local businesses.' %></p>
 
-      <section class="section-tight shell">
-        <div class="profile-grid">
-          <article class="profile-card">
-            <span class="eyebrow">Established</span>
-            <h3>2025</h3>
-            <p>Solomon Rise &amp; Care Association was founded in 2025.</p>
-          </article>
-          <article class="profile-card">
-            <span class="eyebrow">Legal status</span>
-            <h3>Charitable association</h3>
-            <p>Confirm the official registration name, jurisdiction, and registration details before publication.</p>
-          </article>
-          <article class="profile-card">
-            <span class="eyebrow">Team</span>
-            <h3>Approximately 115 staff</h3>
-            <p>Team size from the project brief; confirm current figure and as-of date.</p>
-          </article>
-        </div>
-      </section>
+    <dl style="display: grid; grid-template-columns: minmax(64px, 24%) 1fr; gap: 10px; margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line);">
+      <dt><strong>2025</strong></dt>
+      <dd style="margin: 0;">Solomon Rise &amp; Care Association was established.</dd>
+    </dl>
+  </section>
 
-      <section class="section-tight shell">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">What guides us</p>
-            <h2>Partnership with respect and purpose.</h2>
-          </div>
-          <p>Our approach is designed around listening, local context, and shared responsibility.</p>
-        </div>
-        <div class="pillar-grid">
-          <article class="pillar-card">
-            <span class="pillar-icon">01</span>
-            <h3>Listen first</h3>
-            <p>Understand what people identify as useful before shaping a project or partnership.</p>
-          </article>
-          <article class="pillar-card">
-            <span class="pillar-icon">02</span>
-            <h3>Build capability</h3>
-            <p>Support practical skills and pathways that can continue beyond a single activity.</p>
-          </article>
-          <article class="pillar-card">
-            <span class="pillar-icon">03</span>
-            <h3>Share progress</h3>
-            <p>Explain what was planned, what happened, and what needs to change next.</p>
-          </article>
-        </div>
-      </section>
+  <section class="section-tight shell" aria-labelledby="leadership-title">
+    <h2 id="leadership-title">Leadership and partners</h2>
+    <p>Contact the association to ask about its leadership, governance, or partnership opportunities.</p>
 
-      <section class="section shell">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Leadership</p>
-            <h2>People who help carry the mission.</h2>
-          </div>
-          <p>Leadership names and bios below are sample placeholders. Replace them with approved information.</p>
-        </div>
-        <div class="profile-grid">
-          <article class="profile-card">
-            <div class="profile-avatar" aria-hidden="true">RS</div>
-            <span class="demo-label">Sample profile</span>
-            <h3 style="margin-top:12px">Ruth Sove</h3>
-            <p class="role">Board chair · sample</p>
-            <p>Guides governance and helps keep the organization accountable to its mission and commitments.</p>
-          </article>
-          <article class="profile-card">
-            <div class="profile-avatar" aria-hidden="true">JM</div>
-            <span class="demo-label">Sample profile</span>
-            <h3 style="margin-top:12px">James Mael</h3>
-            <p class="role">Executive director · sample</p>
-            <p>Coordinates the association’s programs and relationships with community and institutional partners.</p>
-          </article>
-          <article class="profile-card">
-            <div class="profile-avatar" aria-hidden="true">LT</div>
-            <span class="demo-label">Sample profile</span>
-            <h3 style="margin-top:12px">Lina Tovua</h3>
-            <p class="role">Programs lead · sample</p>
-            <p>Supports teams working across education, essential needs, and local business development.</p>
-          </article>
-        </div>
-      </section>
+    <div style="display: grid; justify-items: start; gap: 16px; margin-top: 24px;">
+      <a class="button button-quiet" href="#accountability">View accountability</a>
+      <a class="text-link" href="/getinvolved?type=business">Ask about partnerships</a>
+    </div>
+  </section>
 
-      <section class="section-tight shell">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Working together</p>
-            <h2>Partners make the work stronger.</h2>
-          </div>
-          <a class="text-link" href="/getinvolved?type=business">Explore partnership <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="partner-list">
-          <div class="partner-placeholder"><span>+</span>University partner · name to confirm</div>
-          <div class="partner-placeholder"><span>+</span>Community organization · name to confirm</div>
-          <div class="partner-placeholder"><span>+</span>Local enterprise partner · name to confirm</div>
-        </div>
-        <p class="field-hint" style="margin-top:14px">Partner names and marks should be added only with permission.</p>
-      </section>
+  <section id="accountability" class="section shell" aria-labelledby="accountability-title" style="scroll-margin-top: 8rem;">
+    <h2 id="accountability-title">Accountability</h2>
+    <p>We want donors and partners to understand how decisions are made, how resources support the mission, and what progress the work is making.</p>
 
-      <section class="section-tight shell">
-        <div class="notice"><strong>Organization details to confirm:</strong> legal registration wording, board members, current partners, contact names, and any published quotations or photographs.</div>
-      </section>
-    </main>
+    <div class="document-list">
+      <a class="document-row" href="/annual-report">
+        <span>
+          <strong>Annual report</strong>
+          <small>Report pending publication</small>
+        </span>
+        <span aria-hidden="true">↗</span>
+      </a>
 
-    <%- include('../partials/site-footer') %>
-  </body>
+      <a class="document-row" href="/governance-overview">
+        <span>
+          <strong>Governance overview</strong>
+          <small>Overview pending publication</small>
+        </span>
+        <span aria-hidden="true">↗</span>
+      </a>
+
+      <a class="document-row" href="/privacy">
+        <span>
+          <strong>Privacy policy</strong>
+          <small>Read how we handle personal information</small>
+        </span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </section>
+</main>
+
+<%- include('../partials/site-footer') %>
+</body>
 </html>

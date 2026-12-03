@@ -1,66 +1,100 @@
 <%- include('../partials/public-head', { title: 'Impact map', impactMap: true }) %>
-    <%- include('../partials/site-header') %>
+<%- include('../partials/site-header') %>
 
-    <main id="main">
-      <section class="page-hero">
-        <div class="shell page-hero-inner">
-          <h1>Impact map</h1>
-          <p class="lead">Explore where projects and local businesses are making an impact across the Solomon Islands.</p>
+<% const pillarQuery = selectedPillar ? '&pillar=' + encodeURIComponent(selectedPillar) : ''; %>
+
+<main id="main" class="impact-page">
+  <section class="page-hero" aria-labelledby="impact-title">
+    <div class="shell page-hero-inner">
+      <p class="eyebrow">Impact Map</p>
+      <h1 id="impact-title">See the work by island</h1>
+      <p class="lead">Explore where projects and local businesses are making an impact across the Solomon Islands.</p>
+    </div>
+  </section>
+
+  <section class="section-tight shell map-layout" aria-label="Impact map and results">
+    <div class="map-column">
+      <% if (pillars.length) { %>
+        <form class="map-filter" action="/impact-map" method="get">
+          <label for="impact-pillar">Pillar</label>
+          <select id="impact-pillar" name="pillar">
+            <option value="">All pillars</option>
+            <% pillars.forEach(pillar => { %>
+              <option value="<%= pillar %>" <% if (pillar === selectedPillar) { %>selected<% } %>>
+                <%= pillar %>
+              </option>
+            <% }); %>
+          </select>
+          <button class="button" type="submit">Apply</button>
+        </form>
+      <% } %>
+
+      <div
+        class="map-panel"
+        id="impact-map"
+        role="region"
+        aria-label="Interactive impact map"
+        data-points="<%= JSON.stringify(points) %>">
+        <p class="map-fallback">The interactive map needs JavaScript. You can still browse the project cards.</p>
+      </div>
+      <p class="map-note">Pin locations are approximate.</p>
+    </div>
+
+    <section class="map-results" id="impact-projects" aria-labelledby="impact-results-title">
+      <h2 id="impact-results-title">Projects and businesses</h2>
+
+      <% if (mapUnavailable) { %>
+        <p class="notice">Locations are temporarily unavailable. Please try again later.</p>
+      <% } else if (!cards.length) { %>
+        <p class="notice">There are no approved locations to show yet.</p>
+      <% } else { %>
+        <% const firstResult = points.findIndex(point => point.key === cards[0].key) + 1; %>
+        <p class="impact-result-count">
+          Showing <%= firstResult %>–<%= firstResult + cards.length - 1 %> of <%= points.length %> locations
+        </p>
+
+        <div class="map-list">
+          <% cards.forEach((point, index) => { %>
+            <article class="map-list-card">
+              <span class="impact-card-number" aria-hidden="true"><%= firstResult + index %></span>
+              <div class="impact-card-copy">
+                <h3><%= point.name %></h3>
+                <p><%= point.community %> · <%= point.category %></p>
+              </div>
+              <button
+              class="map-show"
+              type="button"
+              data-map-show="<%= point.key %>"
+              aria-label="Show <%= point.name %> on the map"
+              hidden>
+              Show on map
+            </button>
+            </article>
+          <% }); %>
         </div>
-      </section>
 
-      <section class="section-tight shell map-layout">
-        <div class="map-column">
-          <div class="map-panel" id="impact-map" role="region" aria-label="Interactive impact map"
-            data-points="<%= JSON.stringify(points) %>">
-            <p class="map-fallback">The interactive map needs JavaScript. You can still browse the project cards.</p>
-          </div>
-          <p class="map-note">Pin locations are approximate.</p>
-        </div>
+        <% if (lastPage > 1) { %>
+          <nav class="map-pagination" aria-label="Impact map pages">
+            <% pageNumbers.forEach((number, index) => { %>
+              <% if (index && number - pageNumbers[index - 1] > 1) { %>
+                <span class="map-page-gap" aria-hidden="true">…</span>
+              <% } %>
 
-        <div class="map-results" id="impact-projects">
-          <h2>Projects and businesses</h2>
-          <% if (mapUnavailable) { %>
-            <p class="notice">Locations are temporarily unavailable. Please try again later.</p>
-          <% } else if (!cards.length) { %>
-            <p class="notice">There are no approved locations to show yet.</p>
-          <% } else { %>
-            <div class="map-list">
-              <% cards.forEach(point => { %>
-                <article class="map-list-card">
-                  <span class="tag"><%= point.category %></span>
-                  <h3><%= point.name %></h3>
-                  <p><%= point.community %></p>
-                  <button class="map-show" type="button" data-map-show="<%= point.key %>"
-                    aria-label="Show <%= point.name %> on map" hidden>Show on map</button>
-                </article>
-              <% }) %>
-            </div>
-            <% if (lastPage > 1) { %>
-              <nav class="map-pagination" aria-label="Impact map pages">
-                <% if (page > 1) { %>
-                  <a href="/impact-map?page=<%= page - 1 %>#impact-projects" aria-label="Previous page" rel="prev">←</a>
-                <% } %>
-                <% pageNumbers.forEach((number, index) => { %>
-                  <% if (index && number - pageNumbers[index - 1] > 1) { %>
-                    <span class="map-page-gap" aria-hidden="true">…</span>
-                  <% } %>
-                  <% if (number === page) { %>
-                    <span aria-current="page" aria-label="Page <%= number %>"><%= number %></span>
-                  <% } else { %>
-                    <a href="/impact-map?page=<%= number %>#impact-projects" aria-label="Page <%= number %>"><%= number %></a>
-                  <% } %>
-                <% }) %>
-                <% if (page < lastPage) { %>
-                  <a href="/impact-map?page=<%= page + 1 %>#impact-projects" aria-label="Next page" rel="next">→</a>
-                <% } %>
-              </nav>
-            <% } %>
-          <% } %>
-        </div>
-      </section>
-    </main>
+              <% if (number === page) { %>
+                <span aria-current="page" aria-label="Page <%= number %>"><%= number %></span>
+              <% } else { %>
+                <a
+                  href="/impact-map?page=<%= number %><%= pillarQuery %>#impact-projects"
+                  aria-label="Page <%= number %>"><%= number %></a>
+              <% } %>
+            <% }); %>
+          </nav>
+        <% } %>
+      <% } %>
+    </section>
+  </section>
+</main>
 
-    <%- include('../partials/site-footer') %>
-  </body>
+<%- include('../partials/site-footer') %>
+</body>
 </html>

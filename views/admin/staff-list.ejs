@@ -1,0 +1,92 @@
+<%- include('../partials/staff-head', { title: 'Staff accounts' }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
+    <div class="staff-title-row">
+      <h1>Staff accounts</h1>
+      <a class="button" href="/staff/create">Create staff account</a>
+    </div>
+  </div>
+  <% if (result === 'updated') { %>
+    <p class="staff-notice" role="status">Account updated.</p>
+  <% } else if (result === 'mfa-reset') { %>
+    <p class="staff-notice" role="status">MFA reset. The user will enroll again at their next sign-in.</p>
+  <% } else if (result === 'deleted') { %>
+    <p class="staff-notice" role="status">Login deleted.</p>
+  <% } else if (result === 'reset-email-sent') { %>
+    <p class="staff-notice" role="status">Password reset email queued.</p>
+  <% } else if (result === 'reset-email-failed') { %>
+    <p class="staff-notice staff-notice-error" role="alert">Could not queue the password reset email. The request is still pending.</p>
+  <% } else if (result === 'reset-request-unavailable') { %>
+    <p class="staff-notice staff-notice-warning" role="alert">This account no longer has an active password reset request.</p>
+  <% } %>
+
+  <div class="staff-filter">
+    <form action="/staff" method="get">
+      <div class="field">
+        <label for="staff-filter">Staff type</label>
+        <select id="staff-filter" name="role">
+          <option value="">All staff types</option>
+          <% for (const option of roles) { %>
+            <option value="<%= option.role_id %>" <%= role === String(option.role_id) ? 'selected' : '' %>><%= staffRoleLabel(option.role_name) %></option>
+          <% } %>
+        </select>
+      </div>
+      <button class="button button-quiet button-small" type="submit">Filter</button>
+    </form>
+    <p class="staff-count"><%= accounts.length %> <%= accounts.length === 1 ? 'account' : 'accounts' %></p>
+  </div>
+
+  <div class="staff-table-wrap">
+    <table class="staff-table" role="table" aria-label="Staff accounts">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">First Name</th>
+          <th scope="col" role="columnheader">Last Name</th>
+          <th scope="col" role="columnheader">Email</th>
+          <th scope="col" role="columnheader">Staff Type</th>
+          <th scope="col" role="columnheader">MFA Enabled</th>
+          <th scope="col" role="columnheader">Password Reset</th>
+          <th scope="col" role="columnheader">Actions</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        <% for (const account of accounts) { %>
+          <tr role="row">
+            <td role="cell"><span class="staff-mobile-label" aria-hidden="true">First name</span><%= account.first_name %></td>
+            <td role="cell"><span class="staff-mobile-label" aria-hidden="true">Last name</span><%= account.last_name %></td>
+            <td role="cell"><span class="staff-mobile-label" aria-hidden="true">Email</span><%= account.email %></td>
+            <td role="cell">
+              <span class="staff-mobile-label" aria-hidden="true">Staff type</span><%= staffRoleLabel(account.role_name) %>
+              <% if (!account.is_active) { %><span class="staff-status staff-status-muted">Inactive</span><% } %>
+            </td>
+            <td role="cell"><span class="staff-mobile-label" aria-hidden="true">MFA enabled</span><span class="staff-status<%= account.mfa_enabled ? '' : ' staff-status-muted' %>"><%= account.mfa_enabled ? 'Yes' : 'No' %></span></td>
+            <td role="cell">
+              <span class="staff-mobile-label" aria-hidden="true">Password reset</span>
+              <% if (account.password_reset_requested_at) { %><span class="staff-status staff-status-pending">Password reset requested</span><% } else { %><span class="muted">None</span><% } %>
+            </td>
+            <td role="cell">
+              <div class="staff-actions">
+                <a href="/staff/<%= account.user_id %>/edit" class="button button-quiet button-small">Edit</a>
+                <a href="/staff/<%= account.user_id %>/reset-mfa" class="button button-quiet button-small">Reset MFA</a>
+                <% if (account.is_active && account.password_reset_requested_at) { %>
+                  <form action="/staff/<%= account.user_id %>/send-password-reset" method="post">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <input type="hidden" name="role" value="<%= role %>">
+                    <button type="submit" class="button button-small">Send reset link</button>
+                  </form>
+                <% } %>
+                <% if (account.user_id !== user.user_id) { %>
+                  <a href="/staff/<%= account.user_id %>/delete" class="button staff-danger button-small">Delete</a>
+                <% } %>
+              </div>
+            </td>
+          </tr>
+        <% } %>
+        <% if (!accounts.length) { %><tr role="row"><td colspan="7" role="cell">No accounts match this filter.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</main>
+</body>
+</html>

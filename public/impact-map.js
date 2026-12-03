@@ -11,6 +11,7 @@
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   }).addTo(map);
   container.querySelector('.map-fallback').hidden = true;
+  container.tabIndex = -1;
 
   const markers = new Map();
   for (const point of points) {
@@ -19,10 +20,36 @@
     const community = document.createElement('div');
     title.textContent = point.name;
     community.textContent = point.community;
+    const link = document.createElement('a');
+    link.href = point.detailUrl;
+    link.textContent = 'Learn more';
+    link.setAttribute('aria-label', `Learn more about ${point.name}`);
     popup.append(title, community);
+    if (point.summary) {
+      const summary = document.createElement('p');
+      summary.textContent = point.summary;
+      popup.append(summary);
+    }
+    popup.append(link);
 
     const marker = leaflet.marker([point.latitude, point.longitude], { alt: point.name })
       .addTo(map).bindPopup(popup);
+    if (point.photoUrl) {
+      marker.once('popupopen', () => {
+        const photo = document.createElement('img');
+        photo.alt = '';
+        photo.width = 240;
+        photo.style.height = 'auto';
+        photo.src = point.photoUrl;
+        const caption = document.createElement('small');
+        caption.textContent = point.photoCaption || '';
+        community.after(photo, caption);
+        photo.addEventListener('load', () => {
+          if (marker.isPopupOpen()) marker.getPopup().update();
+        }, { once: true });
+        marker.getPopup().update();
+      });
+    }
     markers.set(point.key, marker);
   }
   if (markers.size) {
@@ -35,10 +62,10 @@
     if (!marker) continue;
     button.hidden = false;
     button.addEventListener('click', () => {
+      map.closePopup();
       container.scrollIntoView({ block: 'nearest' });
       container.focus({ preventScroll: true });
       map.setView(marker.getLatLng(), Math.max(map.getZoom(), 9));
-      marker.openPopup();
     });
   }
 })();

@@ -1,0 +1,30 @@
+<%
+  const number = new Intl.NumberFormat('en');
+  const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
+  const formatDate = value => date.format(new Date(value + 'T00:00:00Z'));
+  const showPillarDate = report.isPillar && report.asOf;
+%>
+<% if (showPillarDate) { %>
+  <p class="pillar-report-date">As of <time datetime="<%= report.asOf %>"><%= formatDate(report.asOf) %></time></p>
+<% } %>
+<div class="metric-grid<%= report.isPillar ? ' pillar-metrics' : '' %>">
+  <% for (const metric of report.metrics) { %>
+    <div class="metric">
+      <strong><%= metric.value == null ? '—' : number.format(metric.value) %></strong>
+      <span><%= metric.label %></span>
+      <% if (!showPillarDate || report.metrics.length > 1) { %>
+        <small>
+          <% if (metric.date) { %>
+            Latest report <time datetime="<%= metric.date %>"><%= formatDate(metric.date) %></time>
+          <% } else if (!report.available) { %>
+            Data unavailable
+          <% } else if (metric.value == null || Number(metric.value) === 0) { %>
+            <%= metric.empty %>
+          <% } else { %>
+            Report date unavailable
+          <% } %>
+        </small>
+      <% } %>
+    </div>
+  <% } %>
+</div>

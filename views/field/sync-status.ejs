@@ -1,1 +1,14 @@
-<%# Field reps check which entries and photos are saved on the device, waiting to upload, synced, or need attention. %>
+<%- include('../partials/field-head', { title: 'Sync Status' }) %>
+    <%# Field reps check which entries and photos are saved on the device, waiting to upload, synced, or need attention. %>
+    <main class="container py-4 py-sm-5">
+      <div class="col-12 col-sm-8 col-lg-5 mx-auto">
+        <h1 class="h2 mb-3">Sync Status</h1>
+        <p class="text-body-secondary">Unlock your drafts to check, sync, or retry entries saved on this device.</p>
+        <div class="mb-4" data-field-mode="status" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
+          <p>Preparing local storage…</p>
+        </div>
+        <a class="btn btn-outline-primary py-2 px-3" href="/field/">Back to field menu</a>
+      </div>
+    </main>
+  </body>
+</html>

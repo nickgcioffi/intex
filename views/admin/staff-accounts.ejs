@@ -1,0 +1,73 @@
+<%- include('../partials/staff-head', { title: 'Create staff account' }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/staff"><span aria-hidden="true">←</span> Staff accounts</a>
+    <h1>Create staff account</h1>
+  </div>
+  <% if (error) { %>
+    <p class="staff-notice staff-notice-error" role="alert"><%= error %></p>
+  <% } else if (result === 'created') { %>
+    <p class="staff-notice" role="status">Login and staff profile created. The credentials email was queued. The new user will set up MFA at first sign-in.</p>
+  <% } else if (result === 'profile-added') { %>
+    <p class="staff-notice" role="status">Staff profile added to the existing login.</p>
+  <% } %>
+
+  <div class="staff-grid staff-grid-forms">
+    <section class="staff-panel" aria-labelledby="new-login-title">
+      <h2 id="new-login-title">Create a new login</h2>
+      <% if (roles.length) { %>
+        <form method="post" action="/staff/create" class="staff-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="staff-form-pair">
+            <div class="field">
+              <label for="staff-first-name">First name</label>
+              <input id="staff-first-name" name="first_name" maxlength="50" value="<%= form.first_name || '' %>" required>
+            </div>
+            <div class="field">
+              <label for="staff-last-name">Last name</label>
+              <input id="staff-last-name" name="last_name" maxlength="50" value="<%= form.last_name || '' %>" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="staff-username">Username</label>
+            <input id="staff-username" name="username" maxlength="50" value="<%= form.username || '' %>" autocapitalize="none" aria-describedby="staff-username-hint" required>
+            <div id="staff-username-hint" class="field-hint">Start with a letter or number. You can also use periods, hyphens, and underscores. Usernames are saved in lowercase.</div>
+          </div>
+          <div class="field">
+            <label for="staff-email">Email</label>
+            <input id="staff-email" name="email" type="email" maxlength="255" value="<%= form.email || '' %>" required>
+          </div>
+          <div class="field">
+            <label for="staff-role">Role</label>
+            <select id="staff-role" name="role_id" aria-describedby="staff-role-hint" required>
+              <option value="">Choose a role</option>
+              <% for (const role of roles) { %>
+                <option value="<%= role.role_id %>" <%= form.role_id === String(role.role_id) ? 'selected' : '' %>><%= staffRoleLabel(role.role_name) %></option>
+              <% } %>
+            </select>
+            <div id="staff-role-hint" class="field-hint">The Administrator role gives full access to the site and its functions, including account management.</div>
+          </div>
+          <p class="field-hint">INTEX generates a password and emails it with the username to the address above.</p>
+          <button type="submit" class="button">Create staff account</button>
+        </form>
+      <% } else { %>
+        <p>No roles are configured for new accounts.</p>
+      <% } %>
+    </section>
+
+    <section class="staff-panel" aria-labelledby="staff-profile-title">
+      <h2 id="staff-profile-title">Add a staff profile</h2>
+      <p>Link a staff profile to an existing login to enable staff work for that account.</p>
+      <form method="post" action="/staff/create/profile" class="staff-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="field">
+          <label for="staff-existing-username">Existing login username</label>
+          <input id="staff-existing-username" name="existing_username" maxlength="50" value="<%= form.existing_username || '' %>" autocapitalize="none" required>
+        </div>
+        <button type="submit" class="button button-quiet">Add staff profile</button>
+      </form>
+    </section>
+  </div>
+</main>
+</body>
+</html>

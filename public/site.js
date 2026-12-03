@@ -49,12 +49,6 @@
     });
   }
 
-  const inquiryType = document.querySelector('[name="inquiryType"]');
-  if (inquiryType) {
-    const selected = new URLSearchParams(window.location.search).get('type');
-    if (selected && [...inquiryType.options].some((option) => option.value === selected)) inquiryType.value = selected;
-  }
-
   const projectSelect = document.querySelector('[name="project"]');
   if (projectSelect) {
     const selectedProject = new URLSearchParams(window.location.search).get('project');
@@ -76,7 +70,7 @@
       event.preventDefault();
       const message = form.querySelector('[data-form-message]');
       if (message) {
-        message.textContent = 'This is a site prototype, so your information has not been sent. The inquiry form still needs to be connected.';
+        message.textContent = 'This is a preview. Your information has not been sent.';
         message.hidden = false;
         message.focus();
       }
