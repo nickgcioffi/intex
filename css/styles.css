@@ -1000,3 +1000,36 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 }
 /* Keep the Get Involved headings in the site's sans-serif stack on mobile. */
 #main.get-involved-page h2 { font-family: var(--sans); }
+
+.university-application {
+  max-width: 760px;
+  padding-block: clamp(28px, 5vw, 64px);
+}
+
+.university-application-header {
+  margin-bottom: 24px;
+}
+
+.university-application-header .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.university-application-header h1 {
+  margin: 8px 0 0;
+  font-size: clamp(30px, 5vw, 48px);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .university-application .contact-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .university-application-actions .button {
+    width: 100%;
+    min-height: 48px;
+  }
+}
