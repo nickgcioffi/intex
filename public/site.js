@@ -68,6 +68,14 @@
     });
   }
 
+  const backLink = document.querySelector('[data-go-back]');
+  backLink?.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (window.history.length <= 1) return;
+    event.preventDefault();
+    window.history.back();
+  });
+
   // Track which pillar card is closest to the current scroll position.
   const pillarGrid = document.querySelector('.home-pillars .pillar-grid');
   if (pillarGrid) {
