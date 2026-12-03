@@ -5,13 +5,19 @@
   if (!container || !leaflet) return;
 
   const points = JSON.parse(container.dataset.points);
+  const fallback = container.querySelector('.map-fallback');
   const map = leaflet.map(container, { scrollWheelZoom: false });
   map.setView([-9.3, 160.2], 6);
-  leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const tiles = leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
-  container.querySelector('.map-fallback').hidden = true;
+  });
+  tiles.on('tileerror', () => {
+    fallback.textContent = 'The map could not load. The location list below is still available.';
+    fallback.hidden = false;
+  });
+  tiles.addTo(map);
+  fallback.hidden = true;
   container.tabIndex = -1;
 
   const selectionZoom = 12;
