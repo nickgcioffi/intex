@@ -13,19 +13,27 @@ function registerDashboardRoute(app, database, requireLogin) {
         next();
     }, requireStaff, async (req, res) => {
         // Staff who stay on the dashboard see three counts. These independent queries can run together.
+        const loadCount = async (label, query) => {
+            try {
+                return await query();
+            } catch (error) {
+                console.error('Dashboard count unavailable:', label, error.name, error.code);
+                return null;
+            }
+        };
         const [fieldReviews, inquiries, passwordResets] = await Promise.all([
-            pendingFieldReviews(database).count('* as total').first(),
+            loadCount('field reviews', () => pendingFieldReviews(database).count('* as total').first()),
             // An inquiry remains unreviewed until its CRM record moves past its initial status.
-            database('inquiries').leftJoin('crm', 'crm.inquiry_id', 'inquiries.inquiry_id')
+            loadCount('inquiries', () => database('inquiries').leftJoin('crm', 'crm.inquiry_id', 'inquiries.inquiry_id')
                 .whereRaw("lower(btrim(coalesce(crm.status, ''))) in (?, ?, ?)", ['', 'new', 'pending'])
-                .count('* as total').first(),
-            database('users').where({ is_active: true }).whereNotNull('password_reset_requested_at')
-                .count('* as total').first(),
+                .count('* as total').first()),
+            loadCount('password reset requests', () => database('users').where({ is_active: true })
+                .whereNotNull('password_reset_requested_at').count('* as total').first()),
         ]);
         res.render('admin/dashboard', {
-            pendingFieldEntries: Number(fieldReviews.total),
-            pendingInquiries: Number(inquiries.total),
-            pendingPasswordResets: Number(passwordResets.total),
+            pendingFieldEntries: fieldReviews ? Number(fieldReviews.total) : null,
+            pendingInquiries: inquiries ? Number(inquiries.total) : null,
+            pendingPasswordResets: passwordResets ? Number(passwordResets.total) : null,
             csrfToken: csrfToken(req),
         });
     });
