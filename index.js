@@ -1621,6 +1621,7 @@ function createApp({ database, env = process.env, version = release.version, ses
     app.get('/business', (_req, res) => res.redirect('/businesses'));
 
     app.get('/business/:id', async (req, res) => {
+        res.set('Cache-Control', 'no-store');
         const renderProfile = (status, business = null) => res.status(status)
             .render('public/business', { business, unavailable: status === 503 });
         const id = req.params.id;
@@ -1641,7 +1642,21 @@ function createApp({ database, env = process.env, version = release.version, ses
                 .leftJoin(latestHeadcount.as('headcount'), 'headcount.business_id', 'business.business_id')
                 .first('headcount.employee_count', 'headcount.employment_date', reportDate.as('report_date'),
                     mapLocation.as('has_map_location'));
-            return business ? renderProfile(200, business) : renderProfile(404);
+            if (!business) return renderProfile(404);
+            try {
+                const photo = await publicFieldPhotos()
+                    .where({ 'entry.business_id': id, 'entry.entry_type': 'business_report' })
+                    .orderByRaw('entry.date DESC NULLS LAST')
+                    .orderBy('entry.field_entry_id', 'desc').orderBy('media.media_id')
+                    .first('publication.public_id', 'media.caption');
+                if (photo) {
+                    business.photoUrl = '/impact-map/photos/' + photo.public_id;
+                    business.photoCaption = photo.caption;
+                }
+            } catch (error) {
+                if (error.code !== '42P01') console.error('Business photo unavailable:', error.name, error.code);
+            }
+            return renderProfile(200, business);
         } catch (error) {
             console.error('Public business profile unavailable:', error.name, error.code);
             return renderProfile(503);
@@ -1760,7 +1775,7 @@ function createApp({ database, env = process.env, version = release.version, ses
                     if (entry.field_entry_id != null) pointsByEntry.set(entry.field_entry_id, point);
                 }
 
-                if (pointsByEntry.size) {
+                if (req.params.id !== undefined && pointsByEntry.size) {
                     try {
                         const photos = await publicFieldPhotos().whereIn('photo.field_entry_id', [...pointsByEntry.keys()])
                             .orderBy('media.media_id')
