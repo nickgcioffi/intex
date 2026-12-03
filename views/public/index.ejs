@@ -6,23 +6,23 @@
     {
       id: 'home-education',
       title: 'Education',
-      description: 'Help learners build practical skills and find opportunities to learn close to home.',
+      description: 'SR&C supports tuition, school essentials, and mentoring from nursery through Form 7.',
       href: '/pillar/education',
-      photo: 'photo-1509062522246-3755977927d7',
+      photo: 'srca-education',
     },
     {
       id: 'home-basic-needs',
       title: 'Basic human needs',
-      description: 'Support access to essentials such as clean water and safe shelter.',
+      description: 'SR&C supplies water tanks and washing sinks, supports sanitation, and helps families repair their homes.',
       href: '/pillar/basic-needs',
-      photo: 'photo-1518837695005-2083093ee35b',
+      photo: 'srca-sanitation',
     },
     {
       id: 'home-job-creation',
       title: 'Job creation',
-      description: 'Help people gain work experience through local businesses.',
+      description: 'Local business training helps people develop practical skills for work and enterprise.',
       href: '/pillar/job-creation',
-      photo: 'photo-1521737711867-e3b97375f902',
+      photo: 'srca-business-training',
     },
   ];
 
@@ -72,7 +72,7 @@
       <% homePillars.forEach(pillar => { %>
         <article class="pillar-card" id="<%= pillar.id %>">
           <img
-            src="https://images.unsplash.com/<%= pillar.photo %>?auto=format&amp;fit=crop&amp;w=640&amp;h=400&amp;q=70"
+            src="/images/<%= pillar.photo %>.webp"
             alt=""
             loading="lazy"
             width="640"
