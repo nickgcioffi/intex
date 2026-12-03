@@ -1309,6 +1309,38 @@ function createApp({ database, env = process.env, version = release.version, ses
                 .orWhere('subject.guardian_authorized_date', '>', db.raw(localDate))));
     }
 
+    // Photos supplied by SR&C for public use, tied to specific existing records.
+    const curatedDetailPhotos = new Map([
+        ['project-1', {
+            name: '[Demo] Community learning support',
+            photoUrl: '/images/srca-detail-community-learning.webp',
+            photoCaption: 'Children and adults gather outdoors in the Solomon Islands.'
+        }],
+        ['project-2', {
+            name: '[Demo] Water access partnership',
+            photoUrl: '/images/srca-detail-project-water.webp',
+            photoCaption: 'Community members gather at a water tank installation in the Solomon Islands.'
+        }],
+        ['project-3', {
+            name: '[Demo] Enterprise pathway',
+            photoUrl: '/images/srca-detail-enterprise-garden.webp',
+            photoCaption: 'A garden in the Solomon Islands.'
+        }],
+        ['business-1', {
+            name: 'Demo Sewing Workshop',
+            photoUrl: '/images/srca-detail-waterfront.webp',
+            photoCaption: 'A waterfront community in the Solomon Islands.'
+        }]
+    ]);
+
+    function addCuratedDetailPhoto(record, key) {
+        const photo = curatedDetailPhotos.get(key);
+        if (photo && record?.name === photo.name && !record.photoUrl) {
+            record.photoUrl = photo.photoUrl;
+            record.photoCaption = photo.photoCaption;
+        }
+    }
+
     function publicFieldPhotos() {
         return publicFieldEntries()
             .join('field_entry_photos as photo', 'photo.field_entry_id', 'entry.field_entry_id')
@@ -1656,6 +1688,7 @@ function createApp({ database, env = process.env, version = release.version, ses
             } catch (error) {
                 if (error.code !== '42P01') console.error('Business photo unavailable:', error.name, error.code);
             }
+            addCuratedDetailPhoto(business, 'business-' + id);
             return renderProfile(200, business);
         } catch (error) {
             console.error('Public business profile unavailable:', error.name, error.code);
@@ -1800,6 +1833,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         if (req.params.id !== undefined) {
             const kind = /^\/project\//i.test(req.path) ? 'project' : 'business';
             const point = points.find(item => item.key === `${kind}-${req.params.id}`);
+            addCuratedDetailPhoto(point, point?.key);
             return res.status(mapUnavailable ? 503 : point ? 200 : 404)
                 .render('public/impact-detail', { point, mapUnavailable });
         }
