@@ -1,6 +1,6 @@
 // Serve offline field pages and their static assets through the browser's service worker.
 const CACHE_PREFIX = 'src-field-';
-const CACHE_NAME = 'src-field-v6';
+const CACHE_NAME = 'src-field-v7';
 const OFFLINE_PAGE = '/field/offline/offline.html';
 const OFFLINE_ROUTES = new Map([
   ['/field/new-visit', '/field/offline/new-visit.html'],
@@ -12,6 +12,7 @@ const OFFLINE_ASSETS = [
   OFFLINE_PAGE,
   ...OFFLINE_ROUTES.values(),
   '/field/offline/styles.css',
+  '/css/typography.css',
   '/field/field-db.mjs',
   '/field/field-sync.mjs',
   '/field/field-app.mjs',
@@ -44,14 +45,14 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || !url.pathname.startsWith('/field/')) return;
+  if (url.origin !== self.location.origin) return;
 
   if (OFFLINE_ASSETS.includes(url.pathname)) {
     event.respondWith(caches.match(url.pathname, { cacheName: CACHE_NAME })
       .then(response => response || fetch(request)));
     return;
   }
-  if (request.mode !== 'navigate') return;
+  if (!url.pathname.startsWith('/field/') || request.mode !== 'navigate') return;
 
   // Keep authenticated pages and server responses out of Cache Storage.
   event.respondWith(fetch(request).catch(async () => {

@@ -13,9 +13,7 @@
   --gold: #e6b26d;
   --sand: #f0e4d2;
   --shadow: 0 24px 70px rgba(27, 57, 46, .10);
-  --sans: "Segoe UI", Arial, sans-serif;
   color-scheme: light;
-  font-family: var(--sans);
   font-synthesis: none;
 }
 
