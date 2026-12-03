@@ -7,6 +7,18 @@ const { csrfToken, requireCsrf } = require('../middleware/auth');
 const { inquiryTypes, supportTypes, newStatus, limits, validBigintId, inquiryForm, inquiryErrors } = require('../../lib/inquiries');
 const { localDate } = require('../../lib/inquiry-workflow');
 
+// Fictional examples for the INTEX walkthrough. Coordinates are illustrative.
+const demoLocations = [
+    { id: 'school-supplies', name: 'School supplies drive', pillar: 'Education', community: 'Guadalcanal', latitude: -9.53, longitude: 160.19 },
+    { id: 'water-tank', name: 'Community water tank', pillar: 'Basic human needs', community: 'Malaita', latitude: -8.94, longitude: 160.79 },
+    { id: 'workshop', name: 'Skills training workshop', pillar: 'Job creation', community: 'Western Province', latitude: -8.10, longitude: 156.84 },
+].map(location => ({
+    ...location,
+    key: `project-demo-${location.id}`,
+    category: location.pillar,
+    detailUrl: `/project/demo-${location.id}?demo=1`,
+}));
+
 function impactReport(results, scope) {
     const row = results?.get(scope);
     const isPillar = scope !== 'all';
@@ -239,10 +251,11 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
 
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         res.set('Cache-Control', 'no-store');
-        const points = [];
+        const demo = req.query.demo === '1';
+        const points = demo ? [...demoLocations] : [];
         const pointsByEntry = new Map();
         let mapUnavailable = false;
-        if (publishFieldResults && database) {
+        if (!demo && publishFieldResults && database) {
             try {
                 const entries = await publicFieldEntries(database)
                     .leftJoin('projects as project', 'project.project_id', 'entry.project_id')
@@ -308,7 +321,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
             const point = points.find(item => item.key === `${kind}-${req.params.id}`);
             addCuratedDetailPhoto(point, point?.key);
             return res.status(mapUnavailable ? 503 : point ? 200 : 404)
-                .render('public/impact-detail', { point, mapUnavailable });
+                .render('public/impact-detail', { point, mapUnavailable, demo });
         }
 
         const pillars = [...new Set(points.map(point => point.pillar).filter(Boolean))].sort();
@@ -333,7 +346,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.status(mapUnavailable ? 503 : 200).render('public/impact-map', {
             points: filteredPoints,
             cards: filteredPoints.slice((page - 1) * pageSize, page * pageSize),
-            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar,
+            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar, demo,
         });
     });
 
