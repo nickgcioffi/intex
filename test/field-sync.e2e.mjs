@@ -970,7 +970,26 @@ try {
   assert.doesNotMatch(lagoonPublishedHtml, /<script>fictional unsafe copy<\/script>|Fictional private field note|154\.25|Fictional child subject|authorized guardian/);
   assert.match(await (await context.request.get(origin + '/businesses')).text(), /Fictional published Lagoon profile/);
   assert.ok(await db('business').where({ business_id: lagoon.business_id, description: '<script>fictional unsafe copy</script> Fictional published Lagoon profile.' }).first());
-  console.log('PASS business directory and profiles require published copy and expose only approved date/headcount fields');
+  const [hiddenBusiness] = await db('business').insert({ name: 'Fictional Hidden Mill' }).returning('business_id');
+  await visit('/admin/content-editor?business=' + hiddenBusiness.business_id);
+  const hiddenDraft = { _csrf: await page.locator('[name="_csrf"]').first().getAttribute('value'),
+    action: 'save', description: 'Fictional CMS copy without a qualifying report.' };
+  assert.equal((await context.request.post(origin + '/admin/content-editor/' + hiddenBusiness.business_id,
+    { form: hiddenDraft, maxRedirects: 0 })).status(), 303);
+  await visit('/admin/content-editor?business=' + hiddenBusiness.business_id);
+  const hiddenPublish = { _csrf: await page.locator('[name="_csrf"]').first().getAttribute('value'),
+    action: 'publish', draftId: await page.locator('[name="draftId"]').inputValue() };
+  assert.equal((await context.request.post(origin + '/admin/content-editor/' + hiddenBusiness.business_id,
+    { form: hiddenPublish, maxRedirects: 0 })).status(), 303);
+  await db('field_entries').insert([
+    { business_id: hiddenBusiness.business_id, entry_type: 'business_report', date: '2026-11-24', employee_count: 4,
+      consent_recorded: true, review_status: 'rejected' },
+    { business_id: hiddenBusiness.business_id, entry_type: 'business_report', date: '2026-11-25', employee_count: 6,
+      consent_recorded: false, review_status: 'approved' },
+  ]);
+  assert.equal((await context.request.get(origin + '/business/' + hiddenBusiness.business_id)).status(), 404);
+  assert.doesNotMatch(await (await context.request.get(origin + '/businesses')).text(), /Fictional Hidden Mill/);
+  console.log('PASS business directory exposes published copy only for businesses with approved consented reports');
 
   // Consent for every pictured subject gates direct photo access. The first
   // synchronized photo is synthetic and attached to an approved field entry.
@@ -1015,17 +1034,23 @@ try {
   assert.equal((await context.request.head(origin + '/impact-map/photos/' + publishedReview.public_id)).status(), 200);
   assert.doesNotMatch(directPhoto.headers()['content-disposition'] || '', /Fictional adult|Fictional child|guardian/);
   const initialPublicId = publishedReview.public_id;
+  assert.match(await (await context.request.get(origin + '/impact-map')).text(),
+    new RegExp('/impact-map/photos/' + initialPublicId));
   await consentAction('unpublish', { confirm: 'yes' });
   const unpublishedReview = await db('field_photo_reviews').where({ media_id: consentPhoto.media_id }).first();
   assert.equal(unpublishedReview.public_id, null);
   assert.equal(unpublishedReview.published_at, null);
   assert.equal((await db('field_photo_subjects').where({ photo_subject_id: childSubject.photo_subject_id }).first()).withdrawn_date, null);
   assert.equal((await context.request.get(origin + '/impact-map/photos/' + initialPublicId)).status(), 404);
+  assert.doesNotMatch(await (await context.request.get(origin + '/impact-map')).text(),
+    new RegExp('/impact-map/photos/' + initialPublicId));
   await consentAction('publish', { confirm: 'yes' });
   const republishedReview = await db('field_photo_reviews').where({ media_id: consentPhoto.media_id }).first();
   assert.notEqual(republishedReview.public_id, initialPublicId);
   assert.equal((await context.request.get(origin + '/impact-map/photos/' + initialPublicId)).status(), 404);
   assert.equal((await context.request.get(origin + '/impact-map/photos/' + republishedReview.public_id)).status(), 200);
+  assert.match(await (await context.request.get(origin + '/impact-map')).text(),
+    new RegExp('/impact-map/photos/' + republishedReview.public_id));
   assert.equal((await db('field_photo_events').where({ media_id: consentPhoto.media_id, action: 'unpublish' })).length, 1);
   assert.equal((await context.request.get(origin + '/images/demo-business-training.webp')).status(), 404);
   assert.equal((await context.request.get(origin + '/images/%64emo-business-training.webp')).status(), 404);
@@ -1037,6 +1062,79 @@ try {
   assert.equal((await db('media').where({ media_id: consentPhoto.media_id }).first()).publication_status, 'unpublished');
   assert.equal((await db('media').where({ media_id: consentPhoto.media_id }).first()).consent_status, 'pending');
   console.log('PASS guardian and adult consent dates, roster publication, direct-photo privacy, and withdrawal revocation');
+
+  // Admin grants are restricted to active field roles. A field grantee can
+  // save business/About drafts, while only admins/editors publish those drafts.
+  const fieldContentCookies = await context.cookies();
+  await context.clearCookies();
+  await context.addCookies(staffAdminCookies);
+  await db('users').where(user).update({ role_id: role.role_id });
+  const adminCookiesForContent = await context.cookies();
+  await visit('/admin/editor-access');
+  const editorAccessCsrf = await page.locator('[name="_csrf"]').first().getAttribute('value');
+  assert.match(await page.content(), /fictional-river/);
+  const viewerAccount = await db('users').where({ username: 'fictional-editor' }).first();
+  assert.equal((await context.request.post(origin + '/admin/editor-access/' + viewerAccount.user_id,
+    { form: { _csrf: editorAccessCsrf, action: 'grant' }, maxRedirects: 0 })).status(), 403);
+  assert.equal((await db('users').where({ user_id: viewerAccount.user_id }).first()).can_edit_content, false);
+  assert.equal((await context.request.post(origin + '/admin/editor-access/' + user.user_id,
+    { form: { _csrf: editorAccessCsrf, action: 'grant' }, maxRedirects: 0 })).status(), 303);
+  assert.equal((await db('users').where(user).first()).can_edit_content, true);
+
+  await context.clearCookies();
+  await context.addCookies(fieldContentCookies);
+  assert.equal((await context.request.get(origin + '/admin/content-editor')).status(), 200);
+  await visit('/admin/content-editor/about');
+  assert.equal(await page.locator('button[name="action"][value="publish"]').count(), 0);
+  const aboutFieldCsrf = await page.locator('[name="_csrf"]').first().getAttribute('value');
+  assert.equal((await context.request.post(origin + '/admin/content-editor/about', { form: {
+    _csrf: aboutFieldCsrf, action: 'save', heading: 'Fictional field About draft',
+    intro: 'Fictional field About introduction', story: 'Fictional field About story',
+  }, maxRedirects: 0 })).status(), 303);
+  await visit('/admin/content-editor/about');
+  const aboutFieldPublish = { _csrf: await page.locator('[name="_csrf"]').first().getAttribute('value'),
+    action: 'publish', draftId: String((await db('public_content').where({ page_url: '/about',
+      content_section: 'about_page', publication_status: 'draft' }).first()).public_content_id) };
+  assert.equal((await context.request.post(origin + '/admin/content-editor/about',
+    { form: aboutFieldPublish, maxRedirects: 0 })).status(), 403);
+
+  await visit('/admin/content-editor?business=' + hill.business_id);
+  const fieldBusinessDraft = { _csrf: await page.locator('[name="_csrf"]').first().getAttribute('value'),
+    action: 'save', description: 'Fictional grantee published business copy.' };
+  assert.equal((await context.request.post(origin + '/admin/content-editor/' + hill.business_id,
+    { form: fieldBusinessDraft, maxRedirects: 0 })).status(), 303);
+  await visit('/admin/content-editor?business=' + hill.business_id);
+  const fieldBusinessPublish = { _csrf: await page.locator('[name="_csrf"]').first().getAttribute('value'),
+    action: 'publish', draftId: String((await db('public_content').where({ page_url: '/impact-map/business/' + hill.business_id,
+      content_section: 'business_description', publication_status: 'draft' }).first()).public_content_id) };
+  assert.equal((await context.request.post(origin + '/admin/content-editor/' + hill.business_id,
+    { form: fieldBusinessPublish, maxRedirects: 0 })).status(), 403);
+  assert.doesNotMatch(await (await context.request.get(origin + '/business/' + hill.business_id)).text(),
+    /Fictional grantee published business copy/);
+  const fieldCookiesForContent = await context.cookies();
+
+  await context.clearCookies();
+  await context.addCookies(adminCookiesForContent);
+  await visit('/admin/content-editor?business=' + hill.business_id);
+  const adminBusinessPublish = { _csrf: await page.locator('[name="_csrf"]').first().getAttribute('value'),
+    action: 'publish', draftId: await page.locator('[name="draftId"]').inputValue() };
+  assert.equal((await context.request.post(origin + '/admin/content-editor/' + hill.business_id,
+    { form: adminBusinessPublish, maxRedirects: 0 })).status(), 303);
+  assert.match(await (await context.request.get(origin + '/business/' + hill.business_id)).text(),
+    /Fictional grantee published business copy/);
+  await visit('/admin/editor-access');
+  const revokeCsrf = await page.locator('[name="_csrf"]').first().getAttribute('value');
+  assert.equal((await context.request.post(origin + '/admin/editor-access/' + user.user_id,
+    { form: { _csrf: revokeCsrf, action: 'revoke' }, maxRedirects: 0 })).status(), 303);
+  assert.equal((await db('users').where(user).first()).can_edit_content, false);
+  await context.clearCookies();
+  await context.addCookies(fieldCookiesForContent);
+  assert.equal((await context.request.get(origin + '/admin/content-editor')).status(), 403);
+  assert.equal((await context.request.post(origin + '/admin/content-editor/' + hill.business_id,
+    { form: { _csrf: fieldBusinessDraft._csrf, action: 'save', description: 'Fictional forged post.' }, maxRedirects: 0 })).status(), 403);
+  await context.clearCookies();
+  await context.addCookies(adminCookiesForContent);
+  console.log('PASS field editor drafts, admin/editor publish restriction, unauthorized role denial, and grant revocation');
 
   const { count: entriesBeforeAccountSwitch } = await db('field_entries').count('*').first();
   const second = 'fictional-fern';
