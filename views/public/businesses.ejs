@@ -4,7 +4,6 @@
 <main id="main">
   <section class="page-hero" aria-labelledby="businesses-title">
     <div class="shell page-hero-inner">
-      <p class="eyebrow">Our businesses</p>
       <h1 id="businesses-title">Local businesses and jobs</h1>
       <p class="lead">See how local businesses can offer work experience and help people build livelihoods.</p>
     </div>
@@ -12,7 +11,23 @@
 
   <section class="section shell" aria-labelledby="directory-title">
     <h2 id="directory-title">Business directory</h2>
-    <p class="notice"><%= fieldResultsEmpty %></p>
+    <% if (businesses === null) { %>
+      <p>The business directory is temporarily unavailable.</p>
+    <% } else if (!businesses.length) { %>
+      <p><%= fieldResultsEmpty %></p>
+    <% } else { %>
+      <% for (const business of businesses) { %>
+        <article style="padding-block: 20px; border-top: 1px solid var(--line);">
+          <h3><a href="/business/<%= business.business_id %>"><%= business.name?.trim() || 'Local business' %></a></h3>
+          <% if (business.community?.trim()) { %>
+            <p><%= business.community %></p>
+          <% } %>
+          <% if (business.description?.trim()) { %>
+            <p><%= business.description %></p>
+          <% } %>
+        </article>
+      <% } %>
+    <% } %>
   </section>
 
   <section class="section-tight shell" aria-labelledby="business-partnership-title">

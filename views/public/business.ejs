@@ -1,106 +1,83 @@
 <%
-  const businesses = {
-    'solomon-stitchworks': {
-      name: 'Solomon Stitchworks',
-      sector: 'Craft & textiles',
-      what: 'A sample sewing and repair workshop offering clothing alterations, school uniforms, and practical training.',
-      employees: '12',
-      started: '2026 (sample)',
-      progress: 46,
-      next: 'Build a steady local customer base and improve equipment utilization.'
-    },
-    'island-harvest': {
-      name: 'Island Harvest',
-      sector: 'Food & agriculture',
-      what: 'A fictional community enterprise connecting local growers with buyers and basic processing support.',
-      employees: '8',
-      started: '2026 (sample)',
-      progress: 32,
-      next: 'Develop reliable collection schedules and test new buyer relationships.'
-    },
-    'coastline-works': {
-      name: 'Coastline Works',
-      sector: 'Services',
-      what: 'A fictional small services team providing maintenance, repairs, and hands-on job experience.',
-      employees: '6',
-      started: '2026 (sample)',
-      progress: 27,
-      next: 'Expand recurring service work while building employee skills.'
-    }
-  };
-
-  const business = businesses[businessId] || businesses['solomon-stitchworks'];
+  const title = business ? business.name?.trim() || 'Local business'
+    : unavailable ? 'Business profile temporarily unavailable' : 'Business profile not found';
+  const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
+  const formatDate = value => dateFormat.format(new Date(value + 'T00:00:00Z'));
 %>
+<%- include('../partials/public-head', { title }) %>
+<%- include('../partials/site-header') %>
 
-<%- include('../partials/public-head', { title: business.name }) %>
-    <%- include('../partials/site-header') %>
+<main id="main">
+  <section class="page-hero">
+    <div class="shell page-hero-inner">
+      <h1><%= title %></h1>
+      <% if (business?.community?.trim()) { %>
+        <p class="lead"><%= business.community %></p>
+      <% } %>
+    </div>
+  </section>
 
-    <main id="main">
-      <section class="page-hero">
-        <div class="shell page-hero-inner">
-          <p class="eyebrow">Our businesses · <%= business.sector %></p>
-          <h1><%= business.name %></h1>
-          <p class="lead"><%= business.what %></p>
-          <span class="demo-label">Fictional business profile · replace before launch</span>
-        </div>
+  <% if (business) { %>
+    <% if (business.photoUrl) { %>
+      <section class="section-tight shell" aria-label="Business photo">
+        <figure style="margin: 0;">
+          <img src="<%= business.photoUrl %>" alt="<%= business.photoCaption ? '' : 'Photo of ' + title %>"
+            loading="lazy" style="max-width: min(100%, 800px); height: auto;">
+          <% if (business.photoCaption) { %>
+            <figcaption><%= business.photoCaption %></figcaption>
+          <% } %>
+        </figure>
       </section>
-
-      <section class="section shell">
-        <div class="split-section">
-          <div>
-            <p class="eyebrow">A pathway to independence</p>
-            <h2>Learn the work. Grow the business.</h2>
-            <p class="muted">SR&amp;C’s job-creation model gives community members a chance to learn through work before running an enterprise of their own. The business can build a reliable service while people gain practical experience.</p>
-            <a class="text-link" href="/pillar/job-creation">Read about job creation <span>→</span></a>
-          </div>
-          <div class="pillar-detail-card">
-            <span class="demo-label">Illustrative figures</span>
-            <div class="business-facts">
-              <div class="business-fact">
-                <strong><%= business.employees %></strong>
-                <span>people employed · sample</span>
-              </div>
-              <div class="business-fact">
-                <strong><%= business.started %></strong>
-                <span>start date · sample</span>
-              </div>
-              <div class="business-fact">
-                <strong><%= business.progress %>%</strong>
-                <span>self-sustaining progress · sample</span>
-              </div>
-            </div>
-            <p class="muted" style="font-size:11px">Progress toward self-sustaining is a demonstration value only. The real measure should be defined with SR&amp;C and the business.</p>
-          </div>
-        </div>
+    <% } %>
+    <% if (business.description?.trim()) { %>
+      <section class="section-tight shell" aria-labelledby="business-description">
+        <h2 id="business-description">About this business</h2>
+        <p><%= business.description %></p>
       </section>
+    <% } %>
 
-      <section class="section-tight shell">
-        <div class="story-feature">
-          <div class="story-image">
-            <img
-              src="https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&amp;fit=crop&amp;w=900&amp;q=72"
-              alt="Sample hands-at-work photo for a business profile concept"
-              loading="lazy"
-              width="900"
-              height="650">
+    <section class="section-tight shell" aria-labelledby="business-reporting">
+      <div class="pillar-detail-card">
+        <h2 id="business-reporting">Business reporting</h2>
+        <% if (business.report_date) { %>
+          <p>Latest report <time datetime="<%= business.report_date %>"><%= formatDate(business.report_date) %></time></p>
+        <% } else { %>
+          <p>Latest report date unavailable.</p>
+        <% } %>
+        <div class="business-facts">
+          <div class="business-fact">
+            <% if (business.employee_count != null) { %>
+              <strong><%= new Intl.NumberFormat('en').format(business.employee_count) %></strong>
+              <span>People employed as of <time datetime="<%= business.employment_date %>"><%= formatDate(business.employment_date) %></time></span>
+            <% } else { %>
+              <strong>Unknown</strong>
+              <span>People employed</span>
+            <% } %>
           </div>
-          <div class="story-copy">
-            <span class="demo-label">Example milestone</span>
-            <p class="eyebrow" style="margin-top:15px">Next step</p>
-            <h2>Grow with the right support.</h2>
-            <p><%= business.next %></p>
-            <p>In a finished profile, this space can show verified milestones, a short approved story, and an update date.</p>
-            <a class="button button-small" href="/getinvolved?type=business">Explore business partnerships</a>
+          <div class="business-fact">
+            <strong>Unknown</strong>
+            <span>Start date</span>
+          </div>
+          <div class="business-fact">
+            <strong>Unknown</strong>
+            <span>Progress toward self-sustaining operations</span>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section class="section-tight shell">
-        <a class="text-link" href="/businesses">← Back to all businesses</a>
-        <p class="notice" style="margin-top:18px">All business names, descriptions, dates, counts, and progress values on this sample page are fictional.</p>
-      </section>
-    </main>
+    <section class="section-tight shell" aria-label="Related links">
+      <p><a class="text-link" href="<%= business.has_map_location ? '/impact-map/business/' + business.business_id : '/impact-map' %>"><%= business.has_map_location ? 'See this business on the Impact Map' : 'Explore the Impact Map' %></a></p>
+      <p><a class="text-link" href="/pillar/job-creation">Read about job creation</a></p>
+      <p><a class="text-link" href="/getinvolved?type=business">Explore business partnerships</a></p>
+    </section>
+  <% } %>
 
-    <%- include('../partials/site-footer') %>
-  </body>
+  <section class="section-tight shell">
+    <a class="text-link" href="/businesses">Back to all businesses</a>
+  </section>
+</main>
+
+<%- include('../partials/site-footer') %>
+</body>
 </html>

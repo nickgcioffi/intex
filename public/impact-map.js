@@ -13,6 +13,11 @@
   container.querySelector('.map-fallback').hidden = true;
   container.tabIndex = -1;
 
+  const selectionZoom = 12;
+  function zoomToMarker(marker) {
+    map.setView(marker.getLatLng(), Math.max(map.getZoom(), selectionZoom));
+  }
+
   const markers = new Map();
   for (const point of points) {
     const popup = document.createElement('div');
@@ -33,23 +38,9 @@
     popup.append(link);
 
     const marker = leaflet.marker([point.latitude, point.longitude], { alt: point.name })
-      .addTo(map).bindPopup(popup);
-    if (point.photoUrl) {
-      marker.once('popupopen', () => {
-        const photo = document.createElement('img');
-        photo.alt = '';
-        photo.width = 240;
-        photo.style.height = 'auto';
-        photo.src = point.photoUrl;
-        const caption = document.createElement('small');
-        caption.textContent = point.photoCaption || '';
-        community.after(photo, caption);
-        photo.addEventListener('load', () => {
-          if (marker.isPopupOpen()) marker.getPopup().update();
-        }, { once: true });
-        marker.getPopup().update();
-      });
-    }
+      .addTo(map);
+    marker.on('click', () => zoomToMarker(marker));
+    marker.bindPopup(popup);
     markers.set(point.key, marker);
   }
   if (markers.size) {
@@ -65,7 +56,8 @@
       map.closePopup();
       container.scrollIntoView({ block: 'nearest' });
       container.focus({ preventScroll: true });
-      map.setView(marker.getLatLng(), Math.max(map.getZoom(), 9));
+      zoomToMarker(marker);
+      marker.openPopup();
     });
   }
 })();

@@ -1,0 +1,168 @@
+const { createHash } = require('node:crypto');
+const { staffRoles } = require('../const');
+const { csrfToken, requireCsrf, requireStaff } = require('../middleware/auth');
+const { inquiryTypes, inquiryStatuses, formText, validBigintId, inquiryStatus } = require('../../lib/inquiries');
+const { fields: triageFields, reviewValues } = require('../../lib/inquiry-ai');
+const { createInquiryWorkflow, enqueueEmail, markContacted, isEmail, overdueSql, triageTable, reviewTable, emailTable } =
+    require('../../lib/inquiry-workflow');
+
+function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, requireLogin }) {
+    function inquiriesWithCrm() {
+        return database('inquiries as i').leftJoin('crm as c', 'c.inquiry_id', 'i.inquiry_id');
+    }
+
+    function inquiryOwners(db = database) {
+        return db('staff as s').join('users as u', 'u.username', 's.username')
+            .join('roles as r', 'r.role_id', 'u.role_id')
+            .where({ 's.is_active': true, 'u.is_active': true })
+            .whereIn(db.raw('lower(r.role_name)'), staffRoles)
+            .select('s.username', 's.first_name', 's.last_name', 'u.email').orderBy('s.username');
+    }
+
+    const inquiryWorkflow = createInquiryWorkflow({ database, env, emailFetch, openaiFetch, ownerQuery: inquiryOwners });
+    app.locals.inquiryWorker = inquiryWorkflow.runOnce;
+
+    function latestInquiryReview(db, id) {
+        return db(reviewTable).where({ inquiry_id: id }).orderBy('review_id', 'desc').first();
+    }
+
+    app.get('/fih', async (req, res) => {
+        res.render('public/fih');
+    });
+
+    app.get('/admin/inquiries', requireLogin, requireStaff, async (req, res) => {
+        const page = Number(req.query.page || 1);
+        if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return res.sendStatus(400);
+        const size = 50;
+        const rows = await inquiriesWithCrm()
+            .select('i.inquiry_id', 'i.inquiry_type', 'i.first_name', 'i.last_name', 'i.email',
+                database.raw('i.submission_date::text as submission_date'), 'c.status', 'c.assigned_staff_username', database.raw(overdueSql + ' as overdue'))
+            .orderBy('i.inquiry_id', 'desc').limit(size + 1).offset((page - 1) * size);
+        const { rows: [overrides] = [] } = await inquiryWorkflow.available() ? await database.raw(`
+            SELECT count(*) FILTER (WHERE decision.value IN ('modify', 'reject'))::integer AS changed,
+                   count(*)::integer AS reviewed
+            FROM (SELECT DISTINCT ON (inquiry_id) decisions FROM inquiry_triage_reviews
+                  WHERE compared_to_ai ORDER BY inquiry_id, review_id DESC) AS latest
+            CROSS JOIN LATERAL jsonb_each_text(latest.decisions) AS decision`) : {};
+        res.render('admin/inquiries', { inquiries: rows.slice(0, size), page, hasNext: rows.length > size,
+            inquiryStatus, inquiryTypes, overrides, csrfToken: csrfToken(req) });
+    });
+
+    app.get('/admin/inquiries/:id', requireLogin, requireStaff, async (req, res) => {
+        const id = req.params.id;
+        if (!validBigintId(id)) return res.sendStatus(404);
+        const inquiry = await inquiriesWithCrm().where('i.inquiry_id', id)
+            .first('i.*', database.raw('i.submission_date::text as received_date'), 'c.status', 'c.assigned_staff_username', 'c.internal_notes',
+                database.raw(overdueSql + ' as overdue'));
+        if (!inquiry) return res.sendStatus(404);
+        const [owners, pillars, support] = await Promise.all([
+            inquiryOwners(),
+            database('inquiry_pillars as ip').join('pillars as p', 'p.pillar_id', 'ip.pillar_id')
+                .where('ip.inquiry_id', id).orderBy('p.name').pluck('p.name'),
+            database('inquiry_support_types').where({ inquiry_id: id }).orderBy('support_type').pluck('support_type'),
+        ]);
+        const ready = await inquiryWorkflow.available();
+        const [triage, review, emails] = ready ? await Promise.all([
+            database(triageTable).where({ inquiry_id: id }).first(), latestInquiryReview(database, id),
+            database(emailTable).where({ inquiry_id: id }).orderBy('created_at', 'desc').limit(20)
+                .select('kind', 'state', 'provider_event', 'last_error', 'approved_by', 'created_at', 'review_id'),
+        ]) : [null, null, []];
+        res.render('admin/inquiry-detail', { inquiry, owners, pillars, support, inquiryTypes,
+            inquiryStatuses, inquiryStatus, result: req.query.result, csrfToken: csrfToken(req),
+            ready, triage, review, emails, triageFields,
+            aiConfigured: Boolean(inquiryWorkflow.settings().key && inquiryWorkflow.settings().valid),
+            emailConfigured: Boolean(inquiryWorkflow.apiKey() && isEmail(inquiry.email) && inquiry.consent_to_be_contacted),
+        });
+    });
+
+    app.post('/admin/inquiries/:id', requireLogin, requireStaff, requireCsrf, async (req, res) => {
+        const id = req.params.id;
+        if (!validBigintId(id)) return res.sendStatus(404);
+        const { status, owner, notes } = req.body || {};
+        const internalNotes = formText(notes, 4000);
+        if (!inquiryStatuses.includes(status) || typeof owner !== 'string' || owner.length > 50 ||
+            typeof notes !== 'string' || internalNotes.length > 4000 || /\p{Cc}/u.test(internalNotes.replace(/[\r\n\t]/g, ''))) {
+            return res.status(400).send('Choose a valid status and owner, and keep notes to 4,000 characters.');
+        }
+        const result = await database.transaction(async trx => {
+            const inquiry = await trx('inquiries').where({ inquiry_id: id }).forUpdate().first('inquiry_id');
+            if (!inquiry) return 404;
+            const current = await trx('crm').where({ inquiry_id: id }).first('assigned_staff_username');
+            const ownerChanged = owner !== (current?.assigned_staff_username || '');
+            const assignee = ownerChanged && owner ? await inquiryOwners(trx).where('s.username', owner).first() : null;
+            if (ownerChanged && owner && !assignee) return 400;
+            await trx('crm').insert({
+                inquiry_id: id, status, assigned_staff_username: owner || null, internal_notes: internalNotes || null,
+            }).onConflict('inquiry_id').merge(['status', 'assigned_staff_username', 'internal_notes']);
+            if (ownerChanged && await inquiryWorkflow.available(trx)) {
+                await trx(emailTable).where({ inquiry_id: id, state: 'queued' }).whereIn('kind', ['assignment', 'reminder'])
+                    .where('attempts', 0).update({ state: 'canceled', last_error: 'staff_assignment_changed' });
+                if (assignee) await inquiryWorkflow.notifyOwner(trx, id, assignee, 'assignment');
+            }
+            return 303;
+        });
+        if (result === 404) return res.sendStatus(404);
+        if (result === 400) return res.status(400).send('Choose an active staff account as the owner.');
+        return res.redirect(303, `/admin/inquiries/${id}?result=saved`);
+    });
+
+    app.post('/admin/inquiries/:id/:action', requireLogin, requireStaff, requireCsrf, async (req, res) => {
+        const { id, action } = req.params;
+        if (!validBigintId(id) || !['assess', 'review', 'send-response', 'record-response'].includes(action)) return res.sendStatus(404);
+        if (!await inquiryWorkflow.available()) return res.status(503).send('Inquiry triage tables are unavailable.');
+        const result = await database.transaction(async trx => {
+            const inquiry = await trx('inquiries').where({ inquiry_id: id }).forUpdate()
+                .first('email', 'consent_to_be_contacted');
+            if (!inquiry) return 404;
+            const actor = res.locals.user.username;
+            if (action === 'assess') {
+                const config = inquiryWorkflow.settings();
+                if (!config.key || !config.valid) return 503;
+                await trx(triageTable).insert({ inquiry_id: id }).onConflict('inquiry_id').ignore();
+                await trx(triageTable).where({ inquiry_id: id, state: 'failed' }).update({
+                    state: 'queued', attempts: 0, last_error: null, run_after: trx.fn.now(),
+                });
+                return 'assessment-queued';
+            }
+            if (action === 'record-response') {
+                await markContacted(trx, id);
+                return 'response-recorded';
+            }
+            const review = await latestInquiryReview(trx, id);
+            if ((review ? String(review.review_id) : '') !== req.body?.review_id) return 409;
+            if (action === 'review') {
+                const record = await trx(triageTable).where({ inquiry_id: id, state: 'complete' }).first('suggestion');
+                const recommendation = record?.suggestion || null;
+                if (String(Boolean(recommendation)) !== req.body?.has_suggestion) return 409;
+                const reviewed = reviewValues(req.body, recommendation);
+                if (!reviewed) return 400;
+                await trx(reviewTable).insert({
+                    inquiry_id: id, reviewed_by: actor, compared_to_ai: Boolean(recommendation),
+                    decisions: reviewed.decisions, approved_values: reviewed.values,
+                });
+                return req.body.review_mode === 'approve-all' ? 'recommendations-approved' : 'review-saved';
+            }
+            if (!inquiryWorkflow.apiKey()) return 503;
+            const draft = review?.approved_values?.draft;
+            if (!draft || req.body?.confirm !== 'yes' || inquiry.consent_to_be_contacted !== true || !isEmail(inquiry.email)) return 400;
+            const fingerprint = createHash('sha256').update(draft).digest('hex');
+            const sent = await enqueueEmail(trx, {
+                inquiryId: id, eventKey: `response:${id}:${fingerprint}`, kind: 'response', recipient: inquiry.email,
+                subject: 'Re: Your inquiry to Solomon Rise & Care Association', body: draft, approver: actor,
+                reviewId: review.review_id,
+            });
+            return sent ? 'email-queued' : 'email-already-queued';
+        });
+        if (typeof result === 'number') return res.status(result).send({
+            400: 'Check the review selections, edited values, and confirmation before submitting.',
+            404: 'Inquiry not found.',
+            409: 'The inquiry review has changed. Reload it before continuing.',
+            503: 'The required service is unavailable. You can still review this inquiry manually.',
+        }[result]);
+        res.redirect(303, `/admin/inquiries/${id}?result=${result}`);
+    });
+
+    return inquiryWorkflow;
+}
+
+module.exports = { registerInquiryRoutes };

@@ -30,7 +30,16 @@
     <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
       <a href="/">Home</a>
       <a href="/about">About</a>
-      <a href="/ourwork">Our work</a>
+      <details class="nav-dropdown" data-nav-dropdown>
+        <summary>Our Work &amp; Pillars<span class="nav-dropdown-arrow" aria-hidden="true"></span></summary>
+        <div class="nav-dropdown-links">
+          <a href="/ourwork">Our Work</a>
+          <hr>
+          <a href="/pillar/education">Education</a>
+          <a href="/pillar/basic-needs">Basic Human Needs</a>
+          <a href="/pillar/job-creation">Job Creation</a>
+        </div>
+      </details>
       <a href="/impact-map">Impact Map</a>
       <a href="/businesses">Businesses</a>
       <a class="nav-contact" href="/getinvolved">Get involved</a>

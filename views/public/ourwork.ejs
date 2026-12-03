@@ -6,26 +6,26 @@
     {
       id: 'education',
       title: 'Education',
-      description: 'Help learners build practical skills and find opportunities to learn close to home.',
+      description: 'SR&C helps students from nursery through Form 7 with tuition, school essentials for families in need, and mentoring.',
       linkText: 'Explore education',
-      photo: 'photo-1509062522246-3755977927d7',
-      alt: 'Students seated in a classroom',
+      photo: 'srca-community',
+      alt: 'Community members gathered outside',
     },
     {
       id: 'basic-needs',
       title: 'Basic human needs',
-      description: 'Support access to essentials such as clean water and safe shelter.',
+      description: 'SR&C supplies water tanks and washing sinks, supports sanitation, and helps families repair their homes.',
       linkText: 'Explore basic human needs',
-      photo: 'photo-1518837695005-2083093ee35b',
-      alt: 'Ocean water and coastline',
+      photo: 'srca-water-installation',
+      alt: 'People beside an installed water tank',
     },
     {
       id: 'job-creation',
       title: 'Job creation',
-      description: 'Help people gain work experience through local businesses.',
+      description: 'Local business training helps people develop practical skills for work and enterprise.',
       linkText: 'Explore job creation',
-      photo: 'photo-1521737711867-e3b97375f902',
-      alt: 'A group working together',
+      photo: 'srca-job-creation-masonry',
+      alt: 'People laying concrete blocks beside a building',
     },
   ];
 %>
@@ -46,18 +46,17 @@
           <hr style="margin: 24px 0; border: 0; border-top: 1px solid var(--line);">
         <% } %>
 
-        <figure style="margin: 0 0 16px;">
+        <% if (pillar.photo) { %>
+        <figure style="width: 92%; margin: 0 0 16px;">
           <img
-            src="https://images.unsplash.com/<%= pillar.photo %>?auto=format&amp;fit=crop&amp;w=760&amp;h=480&amp;q=70"
+            src="/images/<%= pillar.photo %>.webp"
             alt="<%= pillar.alt %>"
             loading="lazy"
             width="760"
             height="480"
-            style="width: 100%; height: auto; border-radius: 12px;">
-          <figcaption style="margin-top: 6px; color: var(--muted); font-size: 14px;">
-            Illustrative image
-          </figcaption>
+            style="width: 100%; height: auto; aspect-ratio: 19 / 12; object-fit: cover; border-radius: 12px;">
         </figure>
+        <% } %>
 
         <h2><%= pillar.title %></h2>
         <p style="color: var(--muted);"><%= pillar.description %></p>

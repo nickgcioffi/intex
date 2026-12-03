@@ -1,12 +1,12 @@
-<%- include('../partials/staff-head', { title: 'Editor access' }) %>
+<%- include('../partials/staff-head', { title: 'Draft editing access' }) %>
 <main id="main" class="shell staff-page">
   <div class="staff-hero">
     <a class="text-link staff-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
     <div class="staff-title-row">
-      <h1>Editor access</h1>
+      <h1>Draft editing access</h1>
       <%- include('../partials/logout', { csrfToken }) %>
     </div>
-    <p class="lead">Choose which active field staff can edit and publish business descriptions.</p>
+    <p class="lead">Choose which active field staff can save drafts for business descriptions and the About page. Editors and admins publish saved drafts.</p>
   </div>
   <% if (!accounts.length) { %><p class="staff-panel">No active field staff accounts.</p><% } %>
   <div class="staff-stack">
@@ -15,10 +15,10 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div>
           <strong><%= account.username %></strong>
-          <p class="staff-record-meta"><%= account.can_edit_content ? 'Editor access enabled' : 'Field access only' %></p>
+          <p class="staff-record-meta"><%= account.can_edit_content ? 'Draft editing enabled' : 'Field access only' %></p>
         </div>
         <button class="button<%= account.can_edit_content ? ' staff-danger' : ' button-quiet' %>" type="submit" name="action" value="<%= account.can_edit_content ? 'revoke' : 'grant' %>">
-          <%= account.can_edit_content ? 'Revoke editor access' : 'Grant editor access' %>
+          <%= account.can_edit_content ? 'Revoke draft editing access' : 'Grant draft editing access' %>
         </button>
       </form>
     <% }); %>

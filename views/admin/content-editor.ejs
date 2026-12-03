@@ -12,6 +12,7 @@
       <%- include('../partials/logout', { csrfToken }) %>
     </div>
     <p><a href="/admin/content-editor/about">About page content and history</a></p>
+    <% if (canPublish) { %><p><a href="/admin/photo-consent">Photo consent</a></p><% } %>
     <% if (!canEdit) { %><p class="lead">You have read-only access to descriptions and version history.</p><% } %>
   </div>
   <div class="staff-grid staff-editor-layout">
@@ -48,11 +49,15 @@
             <section class="staff-panel" aria-labelledby="saved-draft-title">
               <h2 id="saved-draft-title">Saved draft</h2>
               <p class="staff-description"><%= draft.content_body %></p>
-              <form method="post" action="/admin/content-editor/<%= business.business_id %>">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
-                <button class="button button-quiet" type="submit" name="action" value="publish">Publish saved draft</button>
-              </form>
+              <% if (canPublish) { %>
+                <form method="post" action="/admin/content-editor/<%= business.business_id %>">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
+                  <button class="button button-quiet" type="submit" name="action" value="publish">Publish saved draft</button>
+                </form>
+              <% } else { %>
+                <p>An editor or admin can publish your saved draft.</p>
+              <% } %>
             </section>
           <% } %>
         <% } %>
