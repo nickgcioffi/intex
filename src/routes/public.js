@@ -19,6 +19,7 @@ const demoLocations = [
     detailUrl: `/project/demo-${location.id}?demo=1`,
 }));
 
+// Turn a database result for one scope into the metrics and dates the page displays.
 function impactReport(results, scope) {
     const row = results?.get(scope);
     const isPillar = scope !== 'all';
@@ -35,9 +36,11 @@ function impactReport(results, scope) {
     };
 }
 
+// Register pages and forms that visitors can use without signing in.
 function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResults) {
     app.locals.fieldResultsEmpty = 'No approved field results have been published yet.';
 
+    // Summarize approved field activity either sitewide or by program pillar.
     async function loadImpactMetrics(byPillar = false) {
         if (!publishFieldResults) return new Map();
         if (!database) return null;
@@ -58,6 +61,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         }
 
         const scopes = byPillar ? Object.values(pillarImpactScopes) : ['all'];
+        // Count distinct projects and businesses so repeat reports do not inflate the totals.
         const activity = database('reported_entries').whereIn('scope', scopes).groupBy('scope').select('scope', database.raw(`
             count(distinct project_id) filter (where entry_type = ?) as projects,
             to_char(max(date) filter (where entry_type = ? and project_id is not null), 'YYYY-MM-DD') as project_date,
@@ -91,10 +95,12 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         }
     }
 
+    // Render the home page with sitewide impact totals.
     app.get('/', async (_req, res) => {
         res.render('public/index', { report: impactReport(await loadImpactMetrics(), 'all') });
     });
 
+    // Load the published About copy. The template supplies defaults when no version is published.
     app.get('/about', async (_req, res) => {
         const published = database ? await database('public_content')
             .where(aboutContentKey)
@@ -104,23 +110,28 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.render('public/about', { copy });
     });
 
+    // Show the public accountability page.
     app.get('/accountability', (req, res) => {
         res.render('public/accountability', {
         });
     });
 
+    // Show the annual report page.
     app.get('/annual-report', (_req, res) => {
         res.render('public/annual-report');
     });
 
+    // Show the governance overview page.
     app.get('/governance-overview', (_req, res) => {
         res.render('public/governance-overview');
     });
 
+    // Reuse the public field-entry rules for queries that only need business reports.
     function publicBusinessReports() {
         return publicFieldEntries(database).where('entry.entry_type', 'business_report');
     }
 
+    // Build the business directory query with each business's published description.
     function publicBusinesses() {
         const contentKey = businessContentKey('');
         const publishedDescription = database('public_content')
@@ -134,8 +145,10 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
             .select('business.business_id', 'business.name', 'business.community', publishedDescription.as('description'));
     }
 
+    // Send the older singular directory URL to the current business listing.
     app.get('/business', (_req, res) => res.redirect('/businesses'));
 
+    // Build one business profile from public reports, published copy, and an eligible photo.
     app.get('/business/:id', async (req, res) => {
         res.set('Cache-Control', 'no-store');
         const renderProfile = (status, business = null) => res.status(status)
@@ -146,6 +159,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         if (!database) return renderProfile(503);
 
         try {
+            // Use the newest dated report with a headcount and check whether the profile can link to the map.
             const reports = () => publicBusinessReports().where('entry.business_id', id);
             const latestHeadcount = reports().whereNotNull('entry.date').where('entry.employee_count', '>=', 0)
                 .orderBy('entry.date', 'desc').orderBy('entry.field_entry_id', 'desc').limit(1)
@@ -181,11 +195,13 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         }
     });
 
+    // Show the public privacy policy.
     app.get('/privacy', (req, res) => {
         res.render('public/privacy', {
         });
     });
 
+    // Show the public terms of use.
     app.get('/usage', (req, res) => {
         res.render('public/usage', {
         });
@@ -196,6 +212,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     const inquiryLimiter = rateLimit({ windowMs: attemptWindow, limit: 10,
         message: 'Too many inquiry attempts. Wait 15 minutes and try again.' });
 
+    // Use the same rendering helper for a fresh inquiry form, validation errors, or a confirmation.
     function renderInquiryForm(req, res, { status = 200, form = inquiryForm(), pillars = [], errors = [], sent = false } = {}) {
         const page = inquiryPage(req);
         res.set('Cache-Control', 'no-store');
@@ -205,6 +222,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         });
     }
 
+    // Prepare the form and consume the saved confirmation once after a successful submission.
     app.get(inquiryPages, async (req, res) => {
         const form = inquiryForm({ inquiryType: req.query.type });
         const sent = req.session?.inquiryReceipt === inquiryPage(req);
@@ -220,6 +238,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         return renderInquiryForm(req, res, { form, pillars, sent });
     });
 
+    // Validate the inquiry and save its related records in one transaction.
     app.post(inquiryPages, requireCsrf, inquiryLimiter, async (req, res) => {
         const form = inquiryForm(req.body);
         let pillars = [];
@@ -238,6 +257,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                 await trx('inquiry_pillars').insert(form.pillars.map(pillar_id => ({ inquiry_id, pillar_id })));
                 await trx('inquiry_support_types').insert({ inquiry_id, support_type: form.support });
                 await trx('crm').insert({ inquiry_id, status: newStatus });
+                // Queue follow-up work in the same transaction so it exists only if the inquiry is saved.
                 await inquiryWorkflow.enqueueSubmission(trx, inquiry_id, form.email.toLowerCase());
             });
         } catch (error) {
@@ -249,6 +269,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         return res.redirect(303, `${inquiryPage(req)}#inquiry`);
     });
 
+    // Use approved locations for the live map and sample locations for the demo.
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         res.set('Cache-Control', 'no-store');
         const demo = req.query.demo === '1';
@@ -296,6 +317,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
 
                 if (req.params.id !== undefined && pointsByEntry.size) {
                     try {
+                        // Detail pages can include a photo from the field entry that supplied the map location.
                         const photos = await publicFieldPhotos(database).whereIn('photo.field_entry_id', [...pointsByEntry.keys()])
                             .orderBy('media.media_id')
                             .select('photo.field_entry_id', 'publication.public_id', 'media.caption');
@@ -318,6 +340,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
 
         if (req.params.id !== undefined) {
             const kind = /^\/project\//i.test(req.path) ? 'project' : 'business';
+            // A URL with an ID requests a detail page. Look up the matching project or business.
             const point = points.find(item => item.key === `${kind}-${req.params.id}`);
             addCuratedDetailPhoto(point, point?.key);
             return res.status(mapUnavailable ? 503 : point ? 200 : 404)
@@ -326,6 +349,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
 
         const pillars = [...new Set(points.map(point => point.pillar).filter(Boolean))].sort();
         const requestedPillar = req.query.pillar;
+        // Apply the requested pillar only if it is in the available filter list.
         const selectedPillar = pillars.includes(requestedPillar) ? requestedPillar : '';
         const filteredPoints = selectedPillar
             ? points.filter(point => point.pillar === selectedPillar)
@@ -334,6 +358,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         const pageSize = 3;
         const lastPage = Math.max(1, Math.ceil(filteredPoints.length / pageSize));
         const requestedPage = typeof req.query.page === 'string' ? Number(req.query.page) : 1;
+        // Clamp the page number to the available range before slicing out the cards.
         const page = Number.isSafeInteger(requestedPage)
             ? Math.min(lastPage, Math.max(1, requestedPage))
             : 1;
@@ -350,6 +375,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         });
     });
 
+    // Load totals for each pillar on the Our Work page.
     app.get('/ourwork', async (_req, res) => {
         const results = await loadImpactMetrics(true);
         const reports = Object.fromEntries(Object.entries(pillarImpactScopes)
@@ -357,17 +383,20 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.render('public/ourwork', { reports });
     });
 
+    // Select a recognized pillar or fall back to Education.
     app.get('/pillar/:id', async (req, res) => {
         const pillarId = Object.hasOwn(pillarImpactScopes, req.params.id) ? req.params.id : 'education';
         const report = impactReport(await loadImpactMetrics(true), pillarImpactScopes[pillarId]);
         res.render('public/pillar', { pillarId, report });
     });
 
+    // Show the university application page.
     app.get('/university-application', (req, res) => {
         res.render('public/university-application', {
         });
     });
 
+    // List only university projects marked for public display.
     app.get('/university-projects', async (_req, res) => {
         let projects = null;
         if (database) {
@@ -384,6 +413,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.status(projects === null ? 503 : 200).render('public/university-projects', { projects });
     });
 
+    // Render the public business directory or report that it is temporarily unavailable.
     app.get('/businesses', async (_req, res) => {
         if (!publishFieldResults) return res.render('public/businesses', { businesses: [] });
         let businesses = null;

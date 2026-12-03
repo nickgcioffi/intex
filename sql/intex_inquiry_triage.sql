@@ -1,5 +1,6 @@
 BEGIN;
 
+-- Give each inquiry one assessment job and a place to store its result.
 CREATE TABLE IF NOT EXISTS inquiry_triage (
     inquiry_id bigint PRIMARY KEY REFERENCES inquiries(inquiry_id),
     state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'processing', 'complete', 'failed')),
@@ -13,6 +14,7 @@ CREATE TABLE IF NOT EXISTS inquiry_triage (
 );
 CREATE INDEX IF NOT EXISTS inquiry_triage_due ON inquiry_triage (run_after) WHERE state IN ('queued', 'processing');
 
+-- Save staff review decisions as separate records to retain their history.
 CREATE TABLE IF NOT EXISTS inquiry_triage_reviews (
     review_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     inquiry_id bigint NOT NULL REFERENCES inquiries(inquiry_id),
@@ -24,6 +26,7 @@ CREATE TABLE IF NOT EXISTS inquiry_triage_reviews (
 );
 CREATE INDEX IF NOT EXISTS inquiry_triage_reviews_recent ON inquiry_triage_reviews (inquiry_id, review_id DESC);
 
+-- Keep outgoing emails in the database until the worker can send them.
 CREATE TABLE IF NOT EXISTS inquiry_email_outbox (
     email_id uuid PRIMARY KEY,
     inquiry_id bigint NOT NULL REFERENCES inquiries(inquiry_id),

@@ -1,3 +1,4 @@
+// Create the CDK app and register the stack that defines the deployment resources.
 import { App } from 'aws-cdk-lib';
 import { IntexStack } from './stack.js';
 const app = new App();

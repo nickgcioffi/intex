@@ -1,3 +1,4 @@
+// Add shared behavior to the public navigation, homepage, and forms when those elements exist.
 (() => {
   const menuButton = document.querySelector('[data-nav-toggle]');
   const nav = document.getElementById('primary-nav');
@@ -5,6 +6,7 @@
     const dropdown = nav.querySelector('[data-nav-dropdown]');
     const closeDropdown = () => dropdown?.removeAttribute('open');
     const isOpen = () => menuButton.getAttribute('aria-expanded') === 'true';
+    // Update the menu's visual state and the aria-expanded state used by assistive technology.
     const setOpen = (open) => {
       menuButton.setAttribute('aria-expanded', String(open));
       menuButton.querySelector('.sr-only').textContent = open ? 'Close navigation' : 'Open navigation';
@@ -61,6 +63,7 @@
     });
   }
 
+  // Track which pillar card is closest to the current scroll position.
   const pillarGrid = document.querySelector('.home-pillars .pillar-grid');
   if (pillarGrid) {
     const cards = [...pillarGrid.querySelectorAll('.pillar-card')];
@@ -97,6 +100,7 @@
     updateCurrentPillar();
   }
 
+  // Prefill the project selector from the URL if the page contains that option.
   const projectSelect = document.querySelector('[name="project"]');
   if (projectSelect) {
     const selectedProject = new URLSearchParams(window.location.search).get('project');
@@ -113,6 +117,7 @@
     validate();
   });
 
+  // Keep preview-only forms local and show the demo confirmation on the page.
   document.querySelectorAll('[data-demo-form]').forEach((form) => {
     form.addEventListener('submit', (event) => {
       event.preventDefault();

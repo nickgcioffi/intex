@@ -1,3 +1,4 @@
+// Build the interactive map from the point data rendered into the page by Express.
 (() => {
   const container = document.getElementById('impact-map');
   const leaflet = window.L;
@@ -18,8 +19,10 @@
     map.setView(marker.getLatLng(), Math.max(map.getZoom(), selectionZoom));
   }
 
+  // Store markers by record key so a button in the card list can find its point.
   const markers = new Map();
   for (const point of points) {
+    // Build popup text with DOM nodes so the point values are displayed as text.
     const popup = document.createElement('div');
     const title = document.createElement('strong');
     const community = document.createElement('div');
@@ -43,11 +46,13 @@
     marker.bindPopup(popup);
     markers.set(point.key, marker);
   }
+  // Frame the visible points without zooming in too far.
   if (markers.size) {
     const bounds = leaflet.latLngBounds([...markers.values()].map(marker => marker.getLatLng()));
     map.fitBounds(bounds, { padding: [30, 30], maxZoom: 9 });
   }
 
+  // Connect each card's map button to its matching marker.
   for (const button of document.querySelectorAll('[data-map-show]')) {
     const marker = markers.get(button.dataset.mapShow);
     if (!marker) continue;

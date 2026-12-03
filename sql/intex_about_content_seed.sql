@@ -1,3 +1,4 @@
+-- Store the initial About copy as a published version for the public page and editor.
 INSERT INTO public.public_content (
     page_name,
     page_url,

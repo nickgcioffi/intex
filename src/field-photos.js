@@ -1,6 +1,8 @@
+// Share the photo consent rules between staff review and public pages.
 const { localDate } = require('../lib/inquiry-workflow');
 const { publicFieldEntries } = require('./database');
 
+// Find rosters with at least one subject and no missing, withdrawn, or future authorization dates.
 function completePhotoRosters(db) {
     const subjects = db('field_photo_subjects as subject').whereColumn('subject.media_id', 'review.media_id');
     return db('field_photo_reviews as review').whereExists(subjects.clone())
@@ -33,6 +35,7 @@ const curatedDetailPhotos = new Map([
     }]
 ]);
 
+// Use a curated photo only for its matching demo record when it lacks a published photo.
 function addCuratedDetailPhoto(record, key) {
     const photo = curatedDetailPhotos.get(key);
     if (photo && record?.name === photo.name && !record.photoUrl) {
@@ -41,6 +44,7 @@ function addCuratedDetailPhoto(record, key) {
     }
 }
 
+// Require the photo to be linked to the approved, consented field entry named in its publication record.
 function publicFieldPhotos(database) {
     return publicFieldEntries(database)
         .join('field_entry_photos as photo', 'photo.field_entry_id', 'entry.field_entry_id')

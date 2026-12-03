@@ -1,3 +1,4 @@
+// Check the cues sent for triage, accepted model responses, and values staff can approve.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import cases from './fixtures/inquiry-evaluation.json' with { type: 'json' };

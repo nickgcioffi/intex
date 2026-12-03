@@ -1,3 +1,4 @@
+// Store the field app's encrypted drafts, photos, and reference choices in IndexedDB.
 const DATABASE = 'intex-field-drafts';
 const VERSION = 2;
 const ITERATIONS = 600_000;
@@ -6,6 +7,7 @@ const decoder = new TextDecoder();
 
 let databasePromise;
 
+// Open the browser database once and create or upgrade the stores when its version changes.
 function database() {
   if (!databasePromise) {
     databasePromise = new Promise((resolve, reject) => {
@@ -34,6 +36,7 @@ function database() {
   return databasePromise;
 }
 
+// Wrap IndexedDB request events in a promise so callers can use await.
 function waitForRequest(request) {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -42,6 +45,7 @@ function waitForRequest(request) {
 }
 
 // Resolve on commit, not on the individual write request's success event.
+// Resolve a write only when the whole transaction commits.
 function write(connection, table, run) {
   return new Promise((resolve, reject) => {
     const transaction = connection.transaction(table, 'readwrite');
@@ -55,11 +59,13 @@ function write(connection, table, run) {
   });
 }
 
+// Derive a local lookup key from the username for this account's records.
 async function ownerFor(username) {
   const hash = await crypto.subtle.digest('SHA-256', encoder.encode('intex-field-vault:' + username.trim()));
   return [...new Uint8Array(hash)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// Turn the passphrase and saved salt into an encryption key for this vault.
 async function deriveKey(passphrase, salt) {
   const material = await crypto.subtle.importKey('raw', encoder.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
@@ -68,6 +74,7 @@ async function deriveKey(passphrase, salt) {
   );
 }
 
+// Use a fresh nonce when encrypting and bind the data to its expected record context.
 async function encrypt(value, key, context) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
@@ -77,6 +84,7 @@ async function encrypt(value, key, context) {
   return { iv, ciphertext };
 }
 
+// Decrypt and parse a record using the matching key and context.
 async function decrypt(record, key, context) {
   const plaintext = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: record.iv, additionalData: encoder.encode(context) },
@@ -85,6 +93,7 @@ async function decrypt(record, key, context) {
   return JSON.parse(decoder.decode(plaintext));
 }
 
+// Check whether this browser already has a vault for the requested username.
 export async function hasFieldVault(username) {
   const owner = await ownerFor(username);
   const connection = await database();
@@ -93,6 +102,7 @@ export async function hasFieldVault(username) {
 
 // accountId is provided by the authenticated field menu only. Offline pages can
 // unlock an existing vault, but cannot create one without that online setup.
+// Create a new vault or verify the passphrase and account before opening an existing one.
 export async function openFieldVault({ username, passphrase, accountId, create = false }) {
   const owner = await ownerFor(username);
   const connection = await database();
@@ -128,11 +138,13 @@ export async function openFieldVault({ username, passphrase, accountId, create =
   const readEntries = () => connection.transaction('entries').objectStore('entries');
   const readDraft = row => decrypt(row, key, owner + ':' + row.id);
 
+  // Read and decrypt a named asset scoped to the current vault owner.
   async function asset(name) {
     const row = await waitForRequest(connection.transaction('assets').objectStore('assets').get([owner, name]));
     return row ? decrypt(row, key, owner + ':asset:' + name) : null;
   }
 
+  // Give the draft a new revision and write it with its attachments in one transaction.
   async function save(fields, original, photos) {
     const draft = { ...fields, revision: crypto.randomUUID() };
     const encrypted = await encrypt(draft, key, owner + ':' + draft.id);
@@ -161,6 +173,7 @@ export async function openFieldVault({ username, passphrase, accountId, create =
       return await asset('references') || { projects: [], businesses: [] };
     },
 
+    // Save the current project and business choices so the picker can work offline.
     async cacheReferences({ projects, businesses }) {
       const name = 'references';
       const encrypted = await encrypt({ projects, businesses }, key, owner + ':asset:' + name);
@@ -197,6 +210,7 @@ export async function openFieldVault({ username, passphrase, accountId, create =
         photo_ids: photos.map(photo => photo.id), sync_status: 'pending' }, original, photos);
     },
 
+    // Remove the saved draft only if its revision still matches the version confirmed for removal.
     async removeConfirmed(draft) {
       if (draft.sync_status !== 'synchronized' || draft.receipt?.id !== draft.id) {
         throw new Error('A server receipt is required to remove the local copy.');

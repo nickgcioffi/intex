@@ -1,4 +1,5 @@
 // Run explicitly with PG_BIN and a local PLAYWRIGHT_MODULE (playwright-core).
+// Exercise complete browser and database workflows using a disposable PostgreSQL instance.
 // This harness creates its own empty cluster. It accepts no database URL.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -50,6 +51,7 @@ try {
   let rejectEmail = false;
   const inquiryEmails = [];
   let failInquiryReply = false;
+  // Return test email responses and track what the app attempted to send.
   async function emailFetch(url, options) {
     if (!options.body) return Response.json({ last_event: 'delivered' });
     const body = JSON.parse(options.body);
@@ -67,6 +69,7 @@ try {
   let malformedOutput = false;
   const output = { type: 'business', pillar: 'job_creation', value: 'medium', spam: true,
     owner_category: 'business', draft: 'Thank you for the inquiry. Could you share more about the opportunity?' };
+  // Return controlled triage results instead of using the network.
   async function openaiFetch(url, options) {
     calls.push({ url, ...JSON.parse(options.body) });
     if (aiFailure) return new Response(null, { status: aiFailure });
@@ -79,6 +82,7 @@ try {
   await new Promise(resolve => server.once('listening', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   env.APP_URL = origin;
+  // Open a browser session with the requested connectivity state.
   async function launch(offline = false) {
     context = await chromium.launchPersistentContext(path.join(base, 'browser'), { headless: true, offline,
       viewport: { width: 390, height: 844 }, args: ['--no-proxy-server'] });
@@ -105,6 +109,7 @@ try {
     await page.locator('form button').click();
   }
   let user;
+  // Send an API request with the current browser session for setup or assertions.
   async function api(route, method, data, headers = {}) {
     return page.evaluate(async ({ route, method, data, headers, account }) => {
       const r = await fetch(route, { method, headers: { 'X-Field-Account': account, 'Content-Type': 'application/json', ...headers },

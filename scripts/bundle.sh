@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Stage the runtime files, stamp the release version, and package them for deployment.
 set -euo pipefail
 version="${1:-local}"
 [[ "$version" =~ ^[a-zA-Z0-9._-]{1,100}$ ]] || { echo 'Invalid release version' >&2; exit 1; }

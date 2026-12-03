@@ -1,8 +1,10 @@
 BEGIN;
 
+-- Default projects to private so the public board only shows explicitly listed entries.
 ALTER TABLE public.university_projects
     ADD COLUMN IF NOT EXISTS public_listing boolean NOT NULL DEFAULT false;
 
+-- Seed the example projects only when their pillar exists and the title is new.
 WITH proposals (title, description, pillar_id) AS (
     VALUES
         ('Offline learning resource guide',

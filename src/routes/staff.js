@@ -4,16 +4,20 @@ const { lockActiveAdmin } = require('../database');
 const { validStaffId, staffFormValues, validStaffDetails, sendAccountEmail } = require('../account');
 const { csrfToken, requireCsrf, requireAdmin } = require('../middleware/auth');
 
+// Register administrator-only screens and actions for staff profiles and login accounts.
 function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, queuePasswordResetEmail }) {
+    // Get the roles an administrator can assign through the staff account forms.
     function staffAccountRoles() {
         return database('roles').orderBy('role_name').select('role_id', 'role_name');
     }
 
+    // Load the login account fields needed for the edit and confirmation screens.
     function staffAccount(id) {
         return database('users').where({ user_id: id })
             .first('user_id', 'username', 'first_name', 'last_name', 'email', 'role_id', 'is_active');
     }
 
+    // Check the acting administrator and lock the target account before changing it.
     async function lockStaffAccount(trx, adminID, targetID) {
         // Lock both accounts in ID order so two administrators cannot remove each other's access at once.
         const accounts = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
@@ -25,6 +29,7 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
         return target ? { target } : { status: 404 };
     }
 
+    // Load the staff list and prepare the selected role filter for the view.
     async function renderStaffList(req, res, role, result, status = 200) {
         const accounts = database('users').join('roles', 'roles.role_id', 'users.role_id')
             .leftJoin('user_mfa', 'user_mfa.user_id', 'users.user_id')
@@ -36,12 +41,14 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
             role, result, csrfToken: csrfToken(req) });
     }
 
+    // Open the staff list and display any result from the previous action.
     app.get('/staff', requireLogin, requireAdmin, (req, res) => {
         const role = req.query.role ?? '';
         if (role !== '' && !validStaffId(role)) return res.sendStatus(400);
         return renderStaffList(req, res, role, req.query.result);
     });
 
+    // Send a password reset link to the active staff account selected by the administrator.
     app.post('/staff/:id/send-password-reset', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
         if (!validStaffId(req.params.id)) return res.sendStatus(404);
         const role = validStaffId(req.body.role) ? req.body.role : '';
@@ -67,6 +74,7 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
         res.redirect(303, `/staff?${query}`);
     });
 
+    // Load role choices and redisplay submitted values when the creation form has an error.
     async function renderStaffAccounts(req, res, status = 200, error = null, form = {}) {
         const roles = await staffAccountRoles();
         res.status(status).render('admin/staff-accounts', {
@@ -74,14 +82,18 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
         });
     }
 
+    // Create the staff profile used by records that refer to a staff username.
     function insertStaffProfile(trx, { username, first_name, last_name, email }) {
         return trx('staff').insert({ username, first_name, last_name, email, is_active: true,
             created_at: trx.fn.now(), updated_at: trx.fn.now() });
     }
 
+    // Show the staff creation forms.
     app.get('/staff/create', requireLogin, requireAdmin, (req, res) => renderStaffAccounts(req, res));
+    // Send the older staff accounts URL to the current staff list.
     app.get('/admin/staff-accounts', requireLogin, requireAdmin, (_req, res) => res.redirect('/staff'));
 
+    // Validate the new login and create or link its staff profile in the same transaction.
     app.post('/staff/create', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
         const form = staffFormValues(req.body, ['username', 'first_name', 'last_name', 'email', 'role_id']);
         form.username = form.username.toLowerCase();
@@ -132,6 +144,7 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
         res.redirect(303, '/staff/create?result=created');
     });
 
+    // Create a staff profile for someone who does not need app login access.
     app.post('/staff/create/profile', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
         const existing_username = typeof req.body.existing_username === 'string' ? req.body.existing_username.trim() : '';
         const form = { existing_username };
@@ -157,17 +170,20 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
         res.redirect(303, '/staff/create?result=profile-added');
     });
 
+    // Load the role choices needed to edit an existing account.
     async function renderStaffEdit(req, res, account, form, status = 200, error = null) {
         res.status(status).render('admin/staff-edit', { account, form, error, roles: await staffAccountRoles(),
             csrfToken: csrfToken(req) });
     }
 
+    // Look up the selected account and show its editable details.
     app.get('/staff/:id/edit', requireLogin, requireAdmin, async (req, res) => {
         const account = validStaffId(req.params.id) && await staffAccount(req.params.id);
         if (!account) return res.sendStatus(404);
         return renderStaffEdit(req, res, account, { ...account, is_active: String(account.is_active) });
     });
 
+    // Validate the submitted edits and update account and profile details together.
     app.post('/staff/:id/edit', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
         const account = validStaffId(req.params.id) && await staffAccount(req.params.id);
         if (!account) return res.sendStatus(404);
@@ -204,6 +220,7 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
         res.redirect(303, '/staff?result=updated');
     });
 
+    // Show a confirmation screen for deleting a login or resetting MFA.
     app.get('/staff/:id/:action', requireLogin, requireAdmin, async (req, res) => {
         const { id, action } = req.params;
         if (!['reset-mfa', 'delete'].includes(action) || !validStaffId(id)) return res.sendStatus(404);
@@ -213,6 +230,7 @@ function registerStaffRoutes(app, { database, env, emailFetch, requireLogin, que
         res.render('admin/staff-confirm', { account, action, error: null, csrfToken: csrfToken(req) });
     });
 
+    // Apply the confirmed action after rechecking the administrator and target account.
     app.post('/staff/:id/:action', requireLogin, requireAdmin, requireCsrf, async (req, res, next) => {
         const { id, action } = req.params;
         if (!['reset-mfa', 'delete'].includes(action) || !validStaffId(id)) return res.sendStatus(404);

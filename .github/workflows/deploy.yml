@@ -1,3 +1,4 @@
+# Build the app on main, use a temporary AWS role, and run the deployment script.
 name: Deploy main
 on:
   push:

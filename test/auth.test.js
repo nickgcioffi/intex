@@ -1,3 +1,4 @@
+// Exercise password sign-in, MFA enrollment, and returning sessions with a test database and cookie store.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -13,6 +14,7 @@ const token = response => response.text.match(/name="_csrf" value="([^"]+)"/)[1]
 const setupKey = response => response.text.match(/id="setup-key"[^>]*>([^<]+)/)[1];
 
 // Model the rows and transaction boundary in memory. The HTTP flow and crypto are real.
+// Build a small database stand-in and test app so each scenario controls its accounts and MFA state.
 function fixture(t, overrides = {}) {
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
@@ -86,6 +88,7 @@ function fixture(t, overrides = {}) {
   return { app, store, user, row: () => mfa, advance: ms => { now += ms; } };
 }
 
+// Open the login form and submit credentials with the form's CSRF token.
 async function passwordStep(agent, credentials = {}) {
   const form = await agent.get('/login').expect(200);
   return agent.post('/login').type('form').send({
@@ -108,6 +111,7 @@ function currentCode(secret) {
   return generate({ secret, epoch: Math.floor(Date.now() / 1000) });
 }
 
+// Complete first-time MFA enrollment and read the recovery codes from the response.
 async function enroll(agent) {
   const { signedIn, form } = await challenge(agent);
   const secret = setupKey(form);

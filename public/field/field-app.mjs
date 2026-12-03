@@ -1,9 +1,11 @@
+// Run the field app in the browser, including vault access, draft editing, and sync screens.
 import { hasFieldVault, openFieldVault } from './field-db.mjs';
 
 import { compressPhoto, entryFields, synchronize } from './field-sync.mjs';
 
 const root = document.querySelector('[data-field-mode]');
 const lockKey = 'intex-field-lock';
+// Tell other open field tabs to lock after an account or session change.
 function broadcastLock() {
   if (typeof BroadcastChannel === 'function') {
     const sender = new BroadcastChannel(lockKey);
@@ -23,6 +25,7 @@ if (root) {
   });
 }
 
+// Read the page mode and set up the local vault form and tools.
 async function init() {
   if (!window.isSecureContext || !window.indexedDB || !crypto.subtle) {
     root.textContent = 'Offline drafts require a browser with site storage on HTTPS or localhost.';
@@ -34,6 +37,7 @@ async function init() {
   const statusPage = mode === 'setup' || mode === 'status';
   const editId = new URLSearchParams(location.search).get('edit');
 
+  // Choose the online or offline page URL for each field tool.
   const pathFor = kind => {
     const path = { visit: 'new-visit', report: 'business-report', status: 'sync-status', conflict: 'sync-conflict' }[kind];
     return accountId ? '/field/' + path : '/field/offline/' + path + '.html';
@@ -80,6 +84,7 @@ async function init() {
   let vault;
   let generation = 0;
 
+  // Cancel pending work, clear unlocked data from the page, and require the passphrase again.
   function lock(showNotice = false) {
     generation++;
     vault = undefined;
@@ -106,6 +111,7 @@ async function init() {
     if (vault || unlockButton.disabled) lock(true);
   }
 
+  // Lock the vault when another tab requests it or when this page is hidden.
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(lockKey) : null;
   if (channel) channel.onmessage = lockIfOpen;
   else window.addEventListener('storage', event => { if (event.key === lockKey) lockIfOpen(); });
@@ -120,6 +126,7 @@ async function init() {
     else void runSync();
   });
 
+  // Run one sync at a time and ignore late updates if the vault was locked during the request.
   async function runSync(opening = false) {
     if (!vault || document.hidden || syncController) return;
     if (!navigator.onLine) {
@@ -166,6 +173,7 @@ async function init() {
     }
   }
 
+  // Create or unlock the encrypted vault before showing the selected tool.
   unlock.addEventListener('submit', async event => {
     event.preventDefault();
     if (unlockButton.disabled) return;
@@ -219,6 +227,7 @@ async function init() {
     }
   });
 
+  // Read drafts and build the status list with the actions available for each state.
   async function renderStatus(tools, attempt) {
     const drafts = await vault.list();
     if (attempt !== generation) return;
@@ -267,6 +276,7 @@ async function init() {
     }
   }
 
+  // Show the local version beside the version saved by the server.
   async function renderConflict(attempt) {
     const draft = editId && await vault.get(editId);
     if (generation !== attempt) return;
@@ -312,6 +322,7 @@ async function init() {
     }
   }
 
+  // Build a visit or report form and load any saved draft that can still be edited.
   async function renderEditor(tools, attempt) {
     const isVisit = mode === 'visit';
     const entryType = isVisit ? 'field_visit' : 'business_report';
@@ -385,6 +396,7 @@ async function init() {
     const photoList = form.querySelector('[data-photos]');
     const photoStatus = form.querySelector('#draft-photo-status');
     let saving = false;
+    // Update attachment controls when the photo list or consent choice changes.
     function updatePhotoControls() {
       const busy = saving || !!photoController;
       button.disabled = busy;
@@ -443,6 +455,7 @@ async function init() {
       }
     });
 
+    // Clear the editor after saving so the next draft starts with fresh values.
     function resetForm() {
       form.reset();
       const now = new Date();

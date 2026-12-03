@@ -1,3 +1,4 @@
+// Inspect the CloudFormation template produced by CDK to verify the stack's resources and policies.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { App } from 'aws-cdk-lib';

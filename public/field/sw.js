@@ -1,3 +1,4 @@
+// Serve offline field pages and their static assets through the browser's service worker.
 const CACHE_PREFIX = 'src-field-';
 const CACHE_NAME = 'src-field-v6';
 const OFFLINE_PAGE = '/field/offline/offline.html';
@@ -16,6 +17,7 @@ const OFFLINE_ASSETS = [
   '/field/field-app.mjs',
 ];
 
+// Save the fallback pages and assets before the worker starts handling requests.
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
@@ -25,6 +27,7 @@ self.addEventListener('install', event => {
   })());
 });
 
+// Remove old field caches when the new cache version is ready.
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys();
@@ -35,6 +38,7 @@ self.addEventListener('activate', event => {
   })());
 });
 
+// Handle field navigation and known assets. Use a fallback page when navigation loses its network connection.
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;

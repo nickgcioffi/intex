@@ -6,6 +6,7 @@ BEGIN;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS username varchar(50);
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON public.users (username);
 
+-- Store one authenticator enrollment per user, including recovery hashes and attempt counters.
 CREATE TABLE public.user_mfa (
     user_id integer PRIMARY KEY REFERENCES public.users (user_id) ON DELETE CASCADE,
     encrypted_secret text,

@@ -6,7 +6,9 @@ const { problem, uuid } = require('../../lib/field-submission');
 const { validBigintId, formText } = require('../../lib/inquiries');
 const { localDate } = require('../../lib/inquiry-workflow');
 
+// Register the public photo endpoint and the staff screens that manage publication consent.
 function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
+    // Find stored JPEGs that are attached to a field entry.
     function consentPhoto(db, id) {
         const query = db('media as media').where('media.file_type', 'image/jpeg').whereNotNull('media.photo_bytes')
             .whereIn('media.consent_status', ['pending', 'approved'])
@@ -14,11 +16,13 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         return id == null ? query : query.where('media.media_id', id);
     }
 
+    // Send the raw JPEG bytes and tell the browser their type and length.
     function sendPhoto(res, bytes) {
         res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Length': String(bytes.length) })
             .type('image/jpeg').end(bytes);
     }
 
+    // When public field results are enabled, serve photos that still meet the publication rules.
     app.get('/impact-map/photos/:id', async (req, res) => {
         res.set('Cache-Control', 'no-store');
         if (!publishFieldResults || !database || !uuid.test(req.params.id)) return res.sendStatus(404);
@@ -33,6 +37,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         }
     });
 
+    // Require publishing permission throughout this section. Recheck the active account on reads.
     app.use('/admin/photo-consent', requireLogin, async (req, res, next) => {
         if (!canPublishContent(res.locals.user)) return res.sendStatus(403);
         if (['GET', 'HEAD'].includes(req.method)
@@ -40,6 +45,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         next();
     });
 
+    // List field photos for staff to review.
     app.get('/admin/photo-consent', async (req, res) => {
         const query = consentPhoto(database)
             .leftJoin('field_photo_reviews as review', 'review.media_id', 'media.media_id')
@@ -51,6 +57,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         res.render('admin/photo-consent-list', { photos: photos.slice(0, 25), before });
     });
 
+    // Load the photo, its consent roster, and the choices needed for the review form.
     app.get('/admin/photo-consent/:id', async (req, res) => {
         if (!validBigintId(req.params.id)) return res.sendStatus(404);
         const photo = await consentPhoto(database, req.params.id)
@@ -74,6 +81,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         res.render('admin/photo-consent', { photo, entries, subjects, events, csrfToken: csrfToken(req) });
     });
 
+    // Preview the original photo inside the protected staff workflow.
     app.get('/admin/photo-consent/:id/photo', async (req, res) => {
         if (!validBigintId(req.params.id)) return res.sendStatus(404);
         const photo = await consentPhoto(database, req.params.id).first('media.photo_bytes');
@@ -81,6 +89,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         sendPhoto(res, photo.photo_bytes);
     });
 
+    // Check that the submitted date exists and is no later than today.
     function validPhotoConsentDate(value, today) {
         if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)
             || value < '0001-01-01' || value > today) return false;
@@ -88,6 +97,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
     }
 
+    // Apply the chosen consent or publication action inside a database transaction.
     app.post('/admin/photo-consent/:id', requireCsrf, async (req, res) => {
         const id = req.params.id;
         const { action, version, confirm, subject_id, authorization_type, consent_date,
@@ -113,6 +123,8 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
             if (!media) throw problem(404, 'Photo not found.');
             const reviews = () => trx('field_photo_reviews').where('media_id', id);
             const review = await reviews().first();
+            // Compare the form's version with the current review to catch stale edits.
+            // A withdrawal can proceed even if someone updated the review after the form opened.
             if ((action !== 'withdraw' && String(review?.version ?? 0) !== version)
                 || (!review && action !== 'add-subject')) {
                 throw problem(409, 'Photo consent has changed. Reload the photo before continuing.');
@@ -135,6 +147,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
                 event.photo_subject_id = subject.photo_subject_id;
             }
 
+            // Consent and withdrawal apply to one person on this photo's roster.
             if (action === 'record-consent' || action === 'withdraw') {
                 if (!validBigintId(subject_id)) throw problem(400, 'Select a subject on this photo.');
                 const subject = await subjects().where('photo_subject_id', subject_id)
@@ -165,6 +178,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
             }
 
             if (action === 'unpublish' && !review.public_id) throw problem(409, 'This photo is already private.');
+            // Clear the public link when staff unpublish, add a subject, or record a withdrawal.
             if (['add-subject', 'unpublish', 'withdraw'].includes(action)) {
                 Object.assign(change, { public_id: null, published_entry_id: null, published_at: null });
                 if (action !== 'unpublish') change.verified_at = null;
@@ -179,6 +193,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
                 if (action === 'verify-roster') change.verified_at = trx.fn.now();
             }
 
+            // Publication also needs a previously verified roster and an approved field entry with consent.
             if (action === 'publish') {
                 if (!review.verified_at) throw problem(409, 'Verify the photo roster before publishing.');
                 const entry = await trx('field_entry_photos as photo')
@@ -198,6 +213,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         res.redirect(303, `/admin/photo-consent/${id}`);
     });
 
+    // Show a temporary-unavailability response if a photo consent table is missing.
     app.use('/admin/photo-consent', (error, _req, res, next) => {
         if (error.code !== '42P01') return next(error);
         res.status(503).send('Photo consent is temporarily unavailable.');

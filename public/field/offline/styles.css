@@ -1,3 +1,4 @@
+/* Style the offline field screens using the assets available in the browser cache. */
 body.field-offline {
   margin: 0;
   background: #fff;

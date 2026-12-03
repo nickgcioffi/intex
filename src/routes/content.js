@@ -2,7 +2,9 @@ const { fieldRoles, businessContentKey, aboutContentKey } = require('../const');
 const { lockActiveAdmin, lockContentActor } = require('../database');
 const { csrfToken, requireCsrf, requireAdmin, canPublishContent } = require('../middleware/auth');
 
+// Register the staff screens for editing public copy and managing draft access.
 function registerContentRoutes(app, database, requireLogin) {
+    // Calculate what the current role can do. Some field staff can save drafts without publishing.
     function contentPermissions(user) {
         const role = user.role_name.toLowerCase();
         const canPublish = canPublishContent(user);
@@ -11,15 +13,18 @@ function registerContentRoutes(app, database, requireLogin) {
         return { canEdit, canPublish, canView: canEdit || role === 'viewer' };
     }
 
+    // Use these same permissions when deciding whether a user can open an editor page.
     function requireContentView(_req, res, next) {
         if (!contentPermissions(res.locals.user).canView) return res.sendStatus(403);
         next();
     }
 
+    // Check the ID against PostgreSQL's bigint range without rounding it to a JavaScript Number.
     function validDraftId(id) {
         return typeof id === 'string' && /^[1-9][0-9]{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
     }
 
+    // Keep prior versions for history. Archive the old draft before saving its replacement.
     async function saveContentDraft(trx, key, pageName, body, username) {
         const versions = () => trx('public_content').where(key);
         const latest = await versions().orderBy('content_version', 'desc', 'last').first('content_version');
@@ -31,6 +36,7 @@ function registerContentRoutes(app, database, requireLogin) {
         });
     }
 
+    // Promote the requested draft and return both versions so the caller can write an audit entry.
     async function publishContentDraft(trx, key, draftId) {
         const versions = () => trx('public_content').where(key);
         const draft = await versions().where({ public_content_id: draftId, publication_status: 'draft' }).first();
@@ -43,6 +49,7 @@ function registerContentRoutes(app, database, requireLogin) {
         return { draft, previous };
     }
 
+    // Load the About page draft, live copy, and recent publish history in parallel.
     app.get('/admin/content-editor/about', requireLogin, requireContentView, async (req, res) => {
         const versions = () => database('public_content').where(aboutContentKey);
         const [draft, published, history] = await Promise.all([
@@ -58,6 +65,7 @@ function registerContentRoutes(app, database, requireLogin) {
         });
     });
 
+    // Validate the chosen action, then save or publish the About page.
     app.post('/admin/content-editor/about', requireLogin, requireCsrf, async (req, res) => {
         const { action, draftId } = req.body;
         const allowed = user => action === 'publish' ? canPublishContent(user) : contentPermissions(user).canEdit;
@@ -74,6 +82,7 @@ function registerContentRoutes(app, database, requireLogin) {
         const status = await database.transaction(async trx => {
             const actor = await lockContentActor(trx, req.session.userID);
             if (!actor || !allowed(actor)) return 403;
+            // Lock this content section for the transaction so two requests cannot publish over each other.
             await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))', [
                 aboutContentKey.page_url, aboutContentKey.content_section,
             ]);
@@ -99,6 +108,7 @@ function registerContentRoutes(app, database, requireLogin) {
         res.redirect(303, '/admin/content-editor/about');
     });
 
+    // Load the selected business and its recent content versions for the editor.
     app.get('/admin/content-editor', requireLogin, requireContentView, async (req, res) => {
         const businesses = await database('business').orderBy('name').select('business_id', 'name');
         const selectedId = req.query.business || String(businesses[0]?.business_id || '');
@@ -114,6 +124,7 @@ function registerContentRoutes(app, database, requireLogin) {
         });
     });
 
+    // Save a business description draft or publish it and update the business record.
     app.post('/admin/content-editor/:id', requireLogin, requireCsrf, async (req, res) => {
         const { action, draftId } = req.body;
         const allowed = user => action === 'publish' ? canPublishContent(user) : contentPermissions(user).canEdit;
@@ -154,6 +165,7 @@ function registerContentRoutes(app, database, requireLogin) {
         res.redirect(303, `/admin/content-editor?business=${req.params.id}`);
     });
 
+    // List the active field accounts whose draft editing permission an administrator can change.
     app.get('/admin/editor-access', requireLogin, requireAdmin, async (req, res) => {
         const accounts = await database('users').join('roles', 'roles.role_id', 'users.role_id')
             .where('users.is_active', true)
@@ -164,6 +176,7 @@ function registerContentRoutes(app, database, requireLogin) {
         res.render('admin/editor-access', { accounts, csrfToken: csrfToken(req) });
     });
 
+    // Grant or revoke draft editing access after checking both accounts inside the transaction.
     app.post('/admin/editor-access/:id', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
         if (!/^[1-9][0-9]{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647
             || !['grant', 'revoke'].includes(req.body.action)) return res.sendStatus(400);

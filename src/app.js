@@ -1,3 +1,4 @@
+// Assemble the Express app, its view engine, sessions, and routes.
 const express = require('express');
 const session = require('express-session');
 const PgStore = require('connect-pg-simple')(session);
@@ -13,6 +14,7 @@ function createApp({ database, env = process.env, version = release.version, ses
     const settings = getAppSettings(database, env);
     const { production, sessionReady, sessionSecret, cookieOptions } = settings;
 
+    // Configure EJS templates and expose a shared role label helper to the views.
     app.disable('x-powered-by');
     app.locals.staffRoleLabel = name => staffRoleLabels.get(name.toLowerCase()) || name;
     app.set('view engine', 'ejs');
@@ -23,8 +25,10 @@ function createApp({ database, env = process.env, version = release.version, ses
         app.set('trust proxy', hops);
     }
 
+    // Serve health checks and static assets before session middleware runs.
     registerBeforeSession(app, version);
 
+    // Production sessions use PostgreSQL unless the caller supplies a session store.
     const store = sessionStore || (sessionReady && production
         ? new PgStore({ conObject: databaseConfig(env), schemaName: 'public' })
         : undefined);
@@ -39,6 +43,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         }));
     }
 
+    // Register page and API handlers after Express has been set up to read sessions.
     registerRoutes(app, { database, env, emailFetch, openaiFetch, ...settings });
     return app;
 }

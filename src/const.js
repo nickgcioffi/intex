@@ -1,8 +1,10 @@
+// Keep settings, role names, and content identifiers shared across routes in one module.
 const path = require('node:path');
 const release = require('../version.json');
 const { randomBytes } = require('node:crypto');
 
 const projectRoot = path.join(__dirname, '..');
+// Authentication time limits use milliseconds because they are compared with Date.now().
 const challengeLifetime = 5 * 60 * 1000;
 const attemptWindow = 15 * 60 * 1000;
 const attemptLimit = 5;
@@ -13,6 +15,7 @@ const allowedFieldRoles = [...staffRoles, ...fieldRoles];
 const staffRoleLabels = new Map([
     ['admin', 'Administrator'], ['editor', 'Editor'], ['field_staff', 'Field staff'], ['viewer', 'Viewer'], ['staff', 'Staff'],
 ]);
+// Translate pillar names from URLs into the scope names used in the database reports.
 const pillarImpactScopes = {
     education: 'education',
     'basic-needs': 'basic human needs',
@@ -26,6 +29,7 @@ const impactMetricDefinitions = [
 ];
 const inquiryPages = ['/contact', '/getinvolved'];
 const cookieName = 'intex.sid';
+// The page URL and section name identify each editable piece of public content.
 const businessContentKey = (id) => ({
     page_url: `/impact-map/business/${id}`,
     content_section: 'business_description',
@@ -33,6 +37,7 @@ const businessContentKey = (id) => ({
 
 const aboutContentKey = { page_url: '/about', content_section: 'about_page' };
 
+// Check whether database-backed sessions and MFA can be enabled in this environment.
 function getAppSettings(database, env) {
     const production = env.NODE_ENV === 'production';
     const keyHex = env.MFA_ENCRYPTION_KEY || '';

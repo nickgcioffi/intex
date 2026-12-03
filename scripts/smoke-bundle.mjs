@@ -1,3 +1,4 @@
+// Start the packaged app and make basic HTTP requests to verify that the bundle can run.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
