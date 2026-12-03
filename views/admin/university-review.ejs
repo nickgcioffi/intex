@@ -1,1 +1,56 @@
-<%# Staff review submissions from university-application.ejs, score them against a rubric, and record decisions. Approved teams move to university-milestones.ejs. %>
+<%- include('../partials/staff-head', { title: 'University applications' }) %>
+<main id="main" class="shell staff-page">
+  <a href="<%= user.role_name.toLowerCase() === 'editor' ? '/admin/content-editor' : '/dashboard' %>">Back to staff tools</a>
+  <h1>University applications</h1>
+  <% if (!application) { %>
+    <% if (!rows.length) { %><p>No applications have been submitted.</p><% } %>
+    <ul>
+      <% for (const row of rows) { %>
+        <li><a href="/admin/university-review/<%= row.university_project_id %>/<%= row.application_number %>"><%= row.student_applicant %> · <%= row.project_title %></a> (<%= row.application_status %>)</li>
+      <% } %>
+    </ul>
+  <% } else { %>
+    <p><a href="/admin/university-review">Back to applications</a></p>
+    <section class="staff-panel">
+      <h2><%= project.project_title %></h2>
+      <p><%= application.student_applicant %> · <%= application.university_name %></p>
+      <p><%= application.contact_email %></p>
+      <p style="white-space: pre-wrap"><%= application.proposal %></p>
+      <p>Status: <strong><%= application.application_status %></strong><% if (application.reviewer) { %> · Reviewed by <%= application.reviewer %><% } %></p>
+    </section>
+    <section class="staff-panel">
+      <h2>Scoring rubric</h2>
+      <% if (application.application_status === 'submitted') { %>
+        <form method="post">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <p>Score each criterion from 1 (weak) to 5 (strong).</p>
+          <% for (const criterion of criteria) { %>
+            <p><label><%= criterion.criterion_text %> <input type="number" name="score_<%= criterion.criterion_number %>" min="1" max="5" required></label></p>
+          <% } %>
+          <p><label>Approved funding budget (SBD) <input type="number" name="budget" min="0" max="999999999.99" step="0.01"></label></p>
+          <button class="button" name="decision" value="approved" type="submit">Approve team</button>
+          <button class="button button-outline" name="decision" value="declined" type="submit">Decline application</button>
+        </form>
+      <% } else { %>
+        <ul>
+          <% for (const criterion of criteria) { %>
+            <% const score = scores.find(item => item.criterion_number === criterion.criterion_number); %>
+            <li><%= criterion.criterion_text %> · <%= score?.rubric_score ?? 'Unscored' %></li>
+          <% } %>
+        </ul>
+      <% } %>
+    </section>
+    <% if (['submitted', 'declined'].includes(application.application_status)) { %>
+      <form method="post" action="/admin/university-review/<%= application.university_project_id %>/<%= application.application_number %>/archive">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <p>Archiving removes this application from the active queue.</p>
+        <button class="button button-outline" type="submit">Archive application</button>
+      </form>
+    <% } %>
+    <% if (application.application_status === 'approved') { %>
+      <%- include('university-milestones', { application, steps, progress, csrfToken }) %>
+    <% } %>
+  <% } %>
+</main>
+</body>
+</html>
