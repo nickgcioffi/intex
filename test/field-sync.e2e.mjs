@@ -1132,8 +1132,9 @@ try {
   assert.equal((await context.request.get(origin + '/admin/content-editor')).status(), 403);
   assert.equal((await context.request.post(origin + '/admin/content-editor/' + hill.business_id,
     { form: { _csrf: fieldBusinessDraft._csrf, action: 'save', description: 'Fictional forged post.' }, maxRedirects: 0 })).status(), 403);
+  await db('users').where(user).update({ role_id: admin.role_id });
   await context.clearCookies();
-  await context.addCookies(adminCookiesForContent);
+  await context.addCookies(fieldContentCookies);
   console.log('PASS field editor drafts, admin/editor publish restriction, unauthorized role denial, and grant revocation');
 
   const { count: entriesBeforeAccountSwitch } = await db('field_entries').count('*').first();
