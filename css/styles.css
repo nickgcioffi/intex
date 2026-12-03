@@ -641,7 +641,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
     border-bottom: 1px solid var(--line);
   }
 
-  #main > .page-hero h1,
   #main > .page-hero ~ .section h2,
   #main > .page-hero ~ .section-tight h2 {
     font-family: Georgia, "Times New Roman", serif;
@@ -650,6 +649,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   }
 
   #main > .page-hero h1 {
+    font-weight: 700;
     margin-bottom: 16px;
     font-size: clamp(34px, 10.5vw, 46px);
     line-height: 1.06;
@@ -702,7 +702,10 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   }
 }
 
-.home-page .hero-copy h1,
+.home-page .hero-copy h1 {
+  font-weight: 700;
+}
+
 .home-pillars h2,
 .home-pillars h3 {
   font-family: Georgia, "Times New Roman", serif;
