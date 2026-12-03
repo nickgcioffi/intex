@@ -52,11 +52,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .site-header { position: sticky; z-index: 10; top: 0; border-bottom: 1px solid rgba(24,61,53,.08); background: rgba(245,244,237,.95); backdrop-filter: blur(14px); }
 .header-inner { min-height: 82px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .brand { display: inline-flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; flex-shrink: 0; }
-.brand-mark { display: block; flex: 0 0 48px; width: 48px; }
-.brand-mark svg { display: block; width: 100%; height: auto; }
-.brand-copy { display: flex; flex-direction: column; line-height: 1.15; }
-.brand-copy strong { font-size: 14px; font-weight: 700; letter-spacing: -.025em; }
-.brand-copy small { padding-top: 4px; color: var(--muted); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.site-header .brand-logo { width: 190px; height: auto; }
 .primary-nav { display: flex; align-items: center; justify-content: flex-end; gap: clamp(13px, 2vw, 25px); }
 .primary-nav a { color: #3f5e54; font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: color .18s ease; }
 .primary-nav a:hover { color: var(--coral); }
@@ -404,8 +400,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   .section { padding-block: 61px; }.section-tight { padding-block: 38px; }
   .section-head { align-items: flex-start; flex-direction: column; gap: 13px; margin-bottom: 24px; }
   .header-inner { min-height: 69px; }
-  .site-header .brand-mark { flex-basis: 44px; width: 44px; }
-  .brand-copy strong { font-size: 12px; }
+  .site-header .brand-logo { width: 44px; height: 44px; }
   .hero-grid { min-height: initial; grid-template-columns: 1fr; gap: 23px; padding-block: 49px 40px; }
   .hero-copy { padding: 0; }.hero-copy h1 { max-width: 540px; }.hero-copy .lead { font-size: 16px; }
   .hero-proof { gap: 17px; margin-top: 27px; }.proof-item strong { font-size: 18px; }.proof-item span { font-size: 9px; }
@@ -477,12 +472,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
   .menu-toggle {
     border-radius: 8px;
-  }
-}
-
-@media (max-width: 760px) {
-  .header-inner .brand-copy {
-    display: none;
   }
 }
 
