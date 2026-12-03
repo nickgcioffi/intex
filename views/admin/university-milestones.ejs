@@ -1,5 +1,6 @@
 <section class="staff-panel">
-  <h2>Milestones and funding</h2>
+  <h2>Milestones and payment records</h2>
+  <p>Agree on funding with the team by email. Record each payment here after it happens outside the site.</p>
   <p>Approved budget: SBD <%= application.funding_budget %></p>
   <% for (const step of steps) { %>
     <% const report = progress.find(item => item.report_number === step.milestone_number); %>
@@ -11,13 +12,15 @@
         <p>Waiting for the team’s progress report.</p>
       <% } %>
       <% if (step.released_at) { %>
-        <p>Released SBD <%= step.funding_released %> · Recorded by <%= step.released_by %></p>
+        <% const recordedAt = new Date(step.released_at); %>
+        <p>Paid outside the site · SBD <%= step.funding_released %></p>
+        <p>Recorded by <%= step.released_by %> on <time datetime="<%= recordedAt.toISOString() %>"><%= new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Pacific/Guadalcanal' }).format(recordedAt) %></time></p>
       <% } else if (report) { %>
         <form method="post" action="/admin/university-review/<%= application.university_project_id %>/<%= application.application_number %>/release">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <input type="hidden" name="milestone" value="<%= step.milestone_number %>">
           <label>Amount already paid (SBD) <input type="number" name="amount" min="0.01" max="999999999.99" step="0.01" required></label>
-          <button class="button" type="submit">Record funding release</button>
+          <button class="button" type="submit">Record payment made outside the site</button>
         </form>
       <% } %>
     </article>

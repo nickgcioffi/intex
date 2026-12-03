@@ -24,7 +24,7 @@
         <% if (step.due_date) { %><p>Due <%= new Date(step.due_date).toISOString().slice(0, 10) %></p><% } %>
         <% if (report) { %>
           <p><%= report.report_text %></p>
-          <p><%= step.released_at ? 'Funding release recorded (SBD ' + step.funding_released + ')' : 'Progress report received' %></p>
+          <p>Progress report received</p>
         <% } else if (!step.released_at) { %>
           <form method="post">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
