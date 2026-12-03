@@ -5,14 +5,14 @@
   <section class="page-hero" aria-labelledby="about-title">
     <div class="shell page-hero-inner">
       <p class="eyebrow">About the association</p>
-      <h1 id="about-title">Working alongside communities</h1>
-      <p class="lead">Solomon Rise &amp; Care Association brings together education, basic human needs, and job creation to support opportunity close to home.</p>
+      <h1 id="about-title"><%= copy.heading ?? 'Working alongside communities' %></h1>
+      <p class="lead"><%= copy.intro ?? 'Solomon Rise & Care Association brings together education, basic human needs, and job creation to support opportunity close to home.' %></p>
     </div>
   </section>
 
   <section class="section shell" aria-labelledby="story-title">
     <h2 id="story-title">Our story</h2>
-    <p>The association was established in 2025 in the Solomon Islands. Its work includes helping people access essentials, find learning opportunities, and gain experience through local businesses.</p>
+    <p><%= copy.story ?? 'The association was established in 2025 in the Solomon Islands. Its work includes helping people access essentials, find learning opportunities, and gain experience through local businesses.' %></p>
 
     <dl style="display: grid; grid-template-columns: minmax(64px, 24%) 1fr; gap: 10px; margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line);">
       <dt><strong>2025</strong></dt>
