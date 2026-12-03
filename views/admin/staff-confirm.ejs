@@ -1,24 +1,28 @@
 <% const deleting = action === 'delete'; const title = deleting ? 'Delete login' : 'Reset MFA'; %>
 <%- include('../partials/staff-head', { title }) %>
-    <main class="container py-5">
-      <a href="/staff">Back to staff accounts</a>
-      <h1 class="h2 mt-3"><%= title %></h1>
-      <p><strong><%= account.first_name %> <%= account.last_name %></strong> (<%= account.email %>)</p>
-      <% if (error) { %>
-        <p class="alert alert-danger" role="alert"><%= error %></p>
-        <a class="btn btn-outline-secondary" href="/staff/<%= account.user_id %>/edit">Edit account</a>
+<main id="main" class="shell staff-page staff-narrow">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/staff"><span aria-hidden="true">←</span> Back to staff accounts</a>
+    <h1><%= title %></h1>
+  </div>
+  <section class="staff-panel" aria-label="Confirm account action">
+    <p><strong><%= account.first_name %> <%= account.last_name %></strong> (<%= account.email %>)</p>
+    <% if (error) { %>
+      <p class="staff-notice staff-notice-error" role="alert"><%= error %></p>
+      <a class="button button-quiet" href="/staff/<%= account.user_id %>/edit">Edit account</a>
+    <% } else { %>
+      <% if (deleting) { %>
+        <p>This permanently removes the login and deactivates its staff profile. Staff history is preserved.</p>
       <% } else { %>
-        <% if (deleting) { %>
-          <p>This permanently removes the login and deactivates its staff profile. Staff history is preserved.</p>
-        <% } else { %>
-          <p>This signs the user out and clears their authenticator enrollment and recovery codes. They will set up MFA again at their next sign-in.</p>
-        <% } %>
-        <form method="post" action="/staff/<%= account.user_id %>/<%= action %>">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="btn <%= deleting ? 'btn-danger' : 'btn-primary' %>"><%= title %></button>
-          <a class="btn btn-outline-secondary" href="/staff">Cancel</a>
-        </form>
+        <p>This signs the user out and clears their authenticator enrollment and recovery codes. They will set up MFA again at their next sign-in.</p>
       <% } %>
-    </main>
-  </body>
+      <form class="staff-actions" method="post" action="/staff/<%= account.user_id %>/<%= action %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="button<%= deleting ? ' staff-danger-solid' : '' %>"><%= title %></button>
+        <a class="button button-quiet" href="/staff">Cancel</a>
+      </form>
+    <% } %>
+  </section>
+</main>
+</body>
 </html>

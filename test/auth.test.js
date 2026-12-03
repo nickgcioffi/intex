@@ -20,9 +20,10 @@ function fixture(t, overrides = {}) {
     role_name: 'Admin', ...overrides };
   let mfa;
   function database(table) {
-    assert.ok(['users', 'user_mfa'].includes(table));
+    assert.ok(['users', 'user_mfa', 'inquiries', 'field_entries as e'].includes(table));
     let conditions;
     let includeEnrollment = false;
+    let counting = false;
     function save(row) {
       // Match the PostgreSQL constraint tying the encrypted secret to the accepted step.
       assert.equal(row.encrypted_secret == null, row.last_totp_step == null);
@@ -35,8 +36,12 @@ function fixture(t, overrides = {}) {
       where(filter) { conditions = filter; return query; },
       join() { return query; },
       leftJoin() { includeEnrollment = true; return query; },
+      whereRaw() { return query; },
+      whereNotNull() { return query; },
+      count() { counting = true; return query; },
       forUpdate() { return query; },
       async first() {
+        if (counting) return { total: '0' };
         const row = table === 'users' ? { ...user, ...(includeEnrollment && { encrypted_secret: mfa?.encrypted_secret }) } : mfa;
         if (!row) return undefined;
         const matches = Object.entries(conditions).every(([key, value]) =>

@@ -500,8 +500,22 @@ function createApp({ database, env = process.env, version = release.version, ses
             return res.redirect('/admin/content-editor');
         }
         next();
-    }, requireStaff, (req, res) => {
-        res.render('admin/dashboard', { csrfToken: csrfToken(req) });
+    }, requireStaff, async (req, res) => {
+        const [fieldReviews, inquiries, passwordResets] = await Promise.all([
+            pendingFieldReviews().count('* as total').first(),
+            // An inquiry remains unreviewed until its CRM record moves past its initial status.
+            database('inquiries').leftJoin('crm', 'crm.inquiry_id', 'inquiries.inquiry_id')
+                .whereRaw("lower(btrim(coalesce(crm.status, ''))) in (?, ?, ?)", ['', 'new', 'pending'])
+                .count('* as total').first(),
+            database('users').where({ is_active: true }).whereNotNull('password_reset_requested_at')
+                .count('* as total').first(),
+        ]);
+        res.render('admin/dashboard', {
+            pendingFieldEntries: Number(fieldReviews.total),
+            pendingInquiries: Number(inquiries.total),
+            pendingPasswordResets: Number(passwordResets.total),
+            csrfToken: csrfToken(req),
+        });
     });
 
     function contentPermissions(user) {
@@ -980,11 +994,14 @@ function createApp({ database, env = process.env, version = release.version, ses
             res.status(result.status).json(result.receipt);
         });
 
+    function pendingFieldReviews() {
+        return database('field_entries as e').where({ 'e.review_status': 'pending' }).whereNotNull('e.client_uuid');
+    }
+
     app.get('/admin/field-review', requireLogin, requireStaff, async (req, res) => {
         await fieldAuthor(database, req.session.userID, staffRoles);
-        const entries = await database('field_entries as e').leftJoin('projects as p', 'p.project_id', 'e.project_id')
+        const entries = await pendingFieldReviews().leftJoin('projects as p', 'p.project_id', 'e.project_id')
             .leftJoin('business as b', 'b.business_id', 'e.business_id')
-            .where({ 'e.review_status': 'pending' }).whereNotNull('e.client_uuid')
             .orderBy('e.synced_at').limit(50)
             .select('e.*', 'p.project_name', 'b.name as business_name').column(database.raw('e.date::text as entry_date'));
         const photos = await database('field_entry_photos as f').join('media as m', 'm.media_id', 'f.media_id')
