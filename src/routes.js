@@ -61,6 +61,9 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
         // Database errors can include query values. Log only the type and error code.
         console.error('Request failed:', error.name, error.code);
         if (res.headersSent) return next(error);
+        if (_req.path === '/login' && (!error.status || error.status >= 500)) {
+            return res.status(503).render('login/unavailable');
+        }
         if (_req.path.startsWith('/field/api/')) {
             const status = [400, 413].includes(error.status) ? error.status : 503;
             const message = { 400: 'Invalid submission.', 413: 'The entry or its photographs exceed the upload limit.',

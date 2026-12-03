@@ -60,25 +60,33 @@ function registerAuthRoutes(app, { database, env, production, encryptionKey, aut
         // Check the database for the user with the provided username. If the user does not exist or the password is incorrect,
         // return an error message. If the user exists and the password is correct, create a pending MFA session
         // and redirect the user to the MFA page.
-        const user = await database('users').where({ username: username.trim(), is_active: true }).first();
-        if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-            return res.status(401).render('login/login', {
-                error: 'Invalid username or password.', csrfToken: csrfToken(req),
+        try {
+            const user = await database('users').where({ username: username.trim(), is_active: true }).first();
+            if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+                return res.status(401).render('login/login', {
+                    error: 'Invalid username or password.', csrfToken: csrfToken(req),
+                });
+            }
+
+            // Prepare the pending MFA session after the password check succeeds.
+            const mfa = await database('user_mfa').where({ user_id: user.user_id }).first();
+            const pendingMfa = { userID: user.user_id, username: user.username,
+                mfaEnrollment: mfaEnrollmentId(mfa?.encrypted_secret),
+                passwordVersion: passwordVersion(user.password_hash),
+                expiresAt: Date.now() + challengeLifetime };
+            if (!mfa?.encrypted_secret) {
+                pendingMfa.enrollmentSecret = encryptSecret(generateSecret(), encryptionKey, user.user_id);
+            }
+            // Password success clears any old login and creates a pending challenge only.
+            await startSession(req, { pendingMfa });
+            return res.redirect('/mfa');
+        } catch (error) {
+            console.error('Sign-in unavailable:', error.name, error.code);
+            return res.status(503).render('login/login', {
+                error: 'Sign-in is temporarily unavailable. Please try again shortly.',
+                csrfToken: csrfToken(req),
             });
         }
-
-        // Prepare the pending MFA session after the password check succeeds.
-        const mfa = await database('user_mfa').where({ user_id: user.user_id }).first();
-        const pendingMfa = { userID: user.user_id, username: user.username,
-            mfaEnrollment: mfaEnrollmentId(mfa?.encrypted_secret),
-            passwordVersion: passwordVersion(user.password_hash),
-            expiresAt: Date.now() + challengeLifetime };
-        if (!mfa?.encrypted_secret) {
-            pendingMfa.enrollmentSecret = encryptSecret(generateSecret(), encryptionKey, user.user_id);
-        }
-        // Password success clears any old login and creates a pending challenge only.
-        await startSession(req, { pendingMfa });
-        res.redirect('/mfa');
     });
 
     // This route renders the MFA page. It uses the requirePending middleware to ensure that the user has a pending MFA session.
