@@ -1292,6 +1292,7 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     function consentPhoto(db, id) {
         const query = db('media as media').where('media.file_type', 'image/jpeg').whereNotNull('media.photo_bytes')
+            .whereIn('media.consent_status', ['pending', 'approved'])
             .whereExists(db('field_entry_photos as attachment').whereColumn('attachment.media_id', 'media.media_id'));
         return id == null ? query : query.where('media.media_id', id);
     }
@@ -1312,7 +1313,8 @@ function createApp({ database, env = process.env, version = release.version, ses
                 .on('publication.media_id', '=', 'photo.media_id')
                 .on('publication.published_entry_id', '=', 'entry.field_entry_id'))
             .whereNotNull('publication.public_id')
-            .where('media.file_type', 'image/jpeg').whereNotNull('media.photo_bytes');
+            .where('media.file_type', 'image/jpeg').whereNotNull('media.photo_bytes')
+            .whereIn('media.consent_status', ['pending', 'approved']);
     }
 
     function sendPhoto(res, bytes) {

@@ -14,7 +14,7 @@ The public image route checks the entry and every subject on each request. The m
 
 ## Legacy media and rollback
 
-Only staff-reviewed JPEG uploads backed by `media.photo_bytes` can enter this workflow. The old map photo survives in [the repository archive](../assets/legacy/demo-business-training.webp) outside the static tree and deployment bundle. Access through its old URL ends when the application with the new static tree is serving requests. Any already cached historical responses must expire or be purged through their respective caches.
+JPEG uploads backed by `media.photo_bytes` qualify for review when the original media consent status is `pending` or `approved`. The new individual permissions and publication decisions govern public access. The old map photo survives in [the repository archive](../assets/legacy/demo-business-training.webp) outside the static tree and deployment bundle. Access through its old URL ends when the application with the new static tree is serving requests. Any already cached historical responses must expire or be purged through their respective caches.
 
 Before running [the schema rollback](../sql/intex_field_photo_consent_rollback.sql), take an access-restricted backup of the consent and audit records. The rollback drops those records. Leave the legacy photo outside the public tree and keep the per-photo public gate closed during deployment rollback. Rolling back to the original artifact would restore its public static route.
 
