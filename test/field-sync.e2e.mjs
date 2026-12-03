@@ -139,6 +139,30 @@ try {
   try {
     const guestPage = await guest.newPage();
     const guestRequest = guestPage.request;
+    const boardUrl = origin + '/university-projects';
+    const unavailableBoard = await guestRequest.get(boardUrl);
+    assert.equal(unavailableBoard.status(), 503);
+    assert.match(await unavailableBoard.text(), /The project board is temporarily unavailable/);
+
+    await db('university_projects').insert({ project_title: 'Fictional private project', ...pillars[0] });
+    await db.raw(await readFile('sql/intex_university_board.sql', 'utf8'));
+    assert.equal((await guestPage.goto(boardUrl, { waitUntil: 'domcontentloaded' })).status(), 200);
+    const listedTitles = await db('university_projects').where({ public_listing: true })
+      .orderBy('university_project_id').pluck('project_title');
+    assert.deepEqual(await guestPage.locator('.project-board h3').allTextContents(), listedTitles);
+    assert.deepEqual([...listedTitles].sort(), [
+      'Community water maintenance tracker', 'Offline learning resource guide',
+    ]);
+    const educationProject = guestPage.locator('.open-project').filter({ hasText: 'Offline learning resource guide' });
+    assert.equal(await educationProject.locator('.tag').textContent(), 'Education');
+    assert.doesNotMatch(await guestPage.content(), /Fictional private project/);
+
+    await db('university_projects').where({ public_listing: true }).update({ public_listing: false });
+    const emptyBoard = await guestRequest.get(boardUrl);
+    assert.equal(emptyBoard.status(), 200);
+    assert.match(await emptyBoard.text(), /There are no university projects listed at the moment/);
+    console.log('PASS university project board shows listed projects in order and handles empty and unavailable states');
+
     assert.equal((await guestRequest.get(origin + '/admin/inquiries', { maxRedirects: 0 })).status(), 302);
     await guestPage.goto(origin + '/getinvolved?type=business#inquiry');
     assert.equal(await guestPage.inputValue('#inquiry-type'), 'business');
@@ -1033,9 +1057,17 @@ try {
   assert.equal(directPhoto.headers()['cache-control'], 'no-store');
   assert.equal((await context.request.head(origin + '/impact-map/photos/' + publishedReview.public_id)).status(), 200);
   assert.doesNotMatch(directPhoto.headers()['content-disposition'] || '', /Fictional adult|Fictional child|guardian/);
+  async function assertDetailOnlyPhoto(publicId) {
+    const photoUrl = new RegExp('/impact-map/photos/' + publicId);
+    const listing = await context.request.get(origin + '/impact-map');
+    const detail = await context.request.get(origin + '/project/1');
+    assert.equal(listing.status(), 200);
+    assert.equal(detail.status(), 200);
+    assert.doesNotMatch(await listing.text(), photoUrl);
+    assert.match(await detail.text(), photoUrl);
+  }
   const initialPublicId = publishedReview.public_id;
-  assert.match(await (await context.request.get(origin + '/impact-map')).text(),
-    new RegExp('/impact-map/photos/' + initialPublicId));
+  await assertDetailOnlyPhoto(initialPublicId);
   await consentAction('unpublish', { confirm: 'yes' });
   const unpublishedReview = await db('field_photo_reviews').where({ media_id: consentPhoto.media_id }).first();
   assert.equal(unpublishedReview.public_id, null);
@@ -1049,8 +1081,7 @@ try {
   assert.notEqual(republishedReview.public_id, initialPublicId);
   assert.equal((await context.request.get(origin + '/impact-map/photos/' + initialPublicId)).status(), 404);
   assert.equal((await context.request.get(origin + '/impact-map/photos/' + republishedReview.public_id)).status(), 200);
-  assert.match(await (await context.request.get(origin + '/impact-map')).text(),
-    new RegExp('/impact-map/photos/' + republishedReview.public_id));
+  await assertDetailOnlyPhoto(republishedReview.public_id);
   assert.equal((await db('field_photo_events').where({ media_id: consentPhoto.media_id, action: 'unpublish' })).length, 1);
   assert.equal((await context.request.get(origin + '/images/demo-business-training.webp')).status(), 404);
   assert.equal((await context.request.get(origin + '/images/%64emo-business-training.webp')).status(), 404);

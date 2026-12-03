@@ -101,9 +101,9 @@ deleted automatically. Historical Ohio validation evidence remains documented.
 
 ## Application routes and authentication
 
-`index.js` loads `.env`, configures PostgreSQL and Express, defines routes and
-authentication, and starts the server on port 5000 by default. Copy `.env.example`
-to `.env` for local configuration, then run `npm start`.
+`npm start` runs `src/index.js`. See [refactor.md](refactor.md) for the locations
+of server setup, routes, and authentication. Copy `.env.example` to `.env` for
+local configuration, then run `npm start`.
 The home route now renders `views/public/index.ejs`; `/health` retains its release JSON.
 Most public, admin, and field templates are still placeholders supplied for the team.
 Only login and the staff dashboard have basic working markup.
@@ -117,14 +117,17 @@ Staff can open the inquiry inbox at `/admin/inquiries` from the dashboard to rea
 submissions, assign an owner, and update follow-up status and notes.
 See [inquiry triage and email](docs/inquiry-triage.md) for the migration,
 environment configuration, evaluation, and staff approval workflow.
+Apply the [university board migration](sql/intex_university_board.sql) to a
+database with `public.university_projects` and `public.pillars` to enable the
+public project board. The board displays projects marked `public_listing`.
 
 Authentication follows the Simple project's session + bcrypt pattern:
 
-- GET/POST `/login` (also `/admin/login`) signs in an existing active user.
-- `/admin` redirects to `/admin/dashboard`. All `/admin/*` tools require the
-  `admin` or `staff` role. `/field/*` pages allow `admin`, `staff`, or `field_rep`.
-  These are the initial exact `roles.role_name` values; adjust the role lists in
-  `index.js` if the team chooses different names or finer permissions.
+- GET/POST `/login` signs in an existing active user. The staff dashboard is
+  available at `/dashboard`.
+- Staff tools enforce role and permission checks by route. Field pages allow
+  `admin`, `staff`, `field staff`, `field_staff`, and `field_rep`. The shared
+  role lists live in `src/const.js`.
 - POST `/logout` destroys the session. Protected templates receive `user` and
   `csrfToken`; include `views/partials/logout.ejs` for the logout form.
 - Login and logout require a hidden `_csrf` form field. Use the same CSRF middleware

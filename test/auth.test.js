@@ -36,6 +36,12 @@ function fixture(t, overrides = {}) {
       where(filter) { conditions = filter; return query; },
       join() { return query; },
       leftJoin() { includeEnrollment = true; return query; },
+      whereIn(column, ids) {
+        assert.equal(column, 'users.user_id');
+        assert.deepEqual(ids, [user.user_id, user.user_id]);
+        return query;
+      },
+      orderBy() { return query; },
       whereRaw() { return query; },
       whereNotNull() { return query; },
       count() { counting = true; return query; },
@@ -56,6 +62,15 @@ function fixture(t, overrides = {}) {
         assert.equal(conditions.user_id, mfa.user_id);
         save({ ...mfa, ...changes });
       },
+      async select() {
+        assert.equal(table, 'users');
+        return [structuredClone(user)];
+      },
+      async del() {
+        assert.equal(table, 'user_mfa');
+        assert.equal(conditions.user_id, mfa.user_id);
+        mfa = undefined;
+      },
     };
     return query;
   }
@@ -65,9 +80,10 @@ function fixture(t, overrides = {}) {
     queue = transaction.catch(() => {});
     return transaction;
   };
-  const app = createApp({ database, sessionStore: new session.MemoryStore(),
+  const store = new session.MemoryStore();
+  const app = createApp({ database, sessionStore: store,
     env: { SESSION_SECRET: 'test-only-session-secret', MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex') } });
-  return { app, user, row: () => mfa, advance: ms => { now += ms; } };
+  return { app, store, user, row: () => mfa, advance: ms => { now += ms; } };
 }
 
 async function passwordStep(agent, credentials = {}) {
@@ -117,6 +133,21 @@ test('enrollment requires an authenticator code and stores encrypted secrets and
   assert.notEqual(response.headers['set-cookie'][0].split(';')[0], signedIn.headers['set-cookie'][0].split(';')[0]);
   await agent.get('/dashboard').expect(200);
   await agent.get('/mfa').expect(302).expect('Location', '/login');
+});
+
+test('an administrator self-reset forwards an asynchronous session-store error after deleting MFA', async t => {
+  const { app, store, user, row } = fixture(t);
+  const agent = request.agent(app);
+  await enroll(agent);
+  const dashboard = await agent.get('/dashboard').expect(200);
+  const destroy = t.mock.method(store, 'destroy', (_id, callback) => {
+    setImmediate(callback, new Error('Test session store failure'));
+  });
+
+  await agent.post(`/staff/${user.user_id}/reset-mfa`).type('form').send({ _csrf: token(dashboard) })
+    .timeout(5000).expect(500, 'An error occurred. Please try again.');
+  assert.equal(destroy.mock.callCount(), 1);
+  assert.equal(row(), undefined);
 });
 
 test('a returning user must verify a new code and is redirected to the dashboard', async t => {
