@@ -45,8 +45,8 @@
     <% } %>
 
     <div class="field field-wide">
-      <label for="support">How would you like to help? <%- requiredMark %></label>
-      <select id="support" name="support" required>
+      <label for="support">How would you like to help? (optional)</label>
+      <select id="support" name="support">
         <option value="">Choose a type of support</option>
         <% for (const option of supportTypes) { %>
           <option <%= form.support === option ? 'selected' : '' %>><%= option %></option>
@@ -54,9 +54,8 @@
       </select>
     </div>
 
-    <fieldset class="field field-wide" data-required-checkbox-group aria-describedby="pillars-hint">
-      <legend>Pillars of interest <%- requiredMark %></legend>
-      <span class="field-hint" id="pillars-hint">Select at least one.</span>
+    <fieldset class="field field-wide">
+      <legend>Pillars of interest (optional)</legend>
       <% for (const pillar of pillars) { %>
         <label class="consent">
           <input type="checkbox" name="pillars" value="<%= pillar.pillar_id %>"

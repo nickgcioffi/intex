@@ -120,16 +120,6 @@
     if (selectedProject && [...projectSelect.options].some((option) => option.value === selectedProject)) projectSelect.value = selectedProject;
   }
 
-  document.querySelectorAll('[data-required-checkbox-group]').forEach((group) => {
-    const boxes = [...group.querySelectorAll('input[type="checkbox"]')];
-    // Native validation can require a single checkbox, so use the first to report a group error.
-    const validate = () => boxes[0].setCustomValidity(
-      boxes.some((box) => box.checked) ? '' : 'Select at least one pillar.');
-    group.addEventListener('change', validate);
-    window.addEventListener('pageshow', validate);
-    validate();
-  });
-
   // Keep preview-only forms local and show the demo confirmation on the page.
   document.querySelectorAll('[data-demo-form]').forEach((form) => {
     form.addEventListener('submit', (event) => {

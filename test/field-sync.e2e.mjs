@@ -171,7 +171,7 @@ try {
     assert.equal((await guestRequest.get(origin + '/admin/inquiries', { maxRedirects: 0 })).status(), 302);
     await guestPage.goto(origin + '/getinvolved?type=business#inquiry');
     assert.equal(await guestPage.inputValue('#inquiry-type'), 'business');
-    assert.equal(await guestPage.locator('.required-mark').count(), 9);
+    assert.equal(await guestPage.locator('.required-mark').count(), 7);
     const form = {
       _csrf: await guestPage.locator('[name="_csrf"]').inputValue(), inquiryType: 'business',
       first_name: 'Fictional', last_name: 'Partner', email: 'Fictional-Partner@example.invalid',
@@ -182,7 +182,7 @@ try {
     assert.equal((await postInquiry({ ...form, _csrf: '' })).status(), 403);
     const invalid = await postInquiry({ ...form, pillars: '9999', contactConsent: '' });
     assert.equal(invalid.status(), 400);
-    assert.match(await invalid.text(), /Select at least one listed pillar/);
+    assert.match(await invalid.text(), /Choose only listed pillars/);
     assert.equal(await db('inquiries').where({ first_name: form.first_name }).first(), undefined);
 
     await db.raw("ALTER TABLE crm ADD CONSTRAINT test_reject_inquiry CHECK (status <> 'New') NOT VALID");

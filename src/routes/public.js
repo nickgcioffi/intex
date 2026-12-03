@@ -251,8 +251,12 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                     consent_to_be_contacted: form.contactConsent, newsletter_opt_in: form.newsletter,
                     source_page: inquiryPage(req), submission_date: trx.raw(localDate),
                 }).returning('inquiry_id');
-                await trx('inquiry_pillars').insert(form.pillars.map(pillar_id => ({ inquiry_id, pillar_id })));
-                await trx('inquiry_support_types').insert({ inquiry_id, support_type: form.support });
+                if (form.pillars.length) {
+                    await trx('inquiry_pillars').insert(form.pillars.map(pillar_id => ({ inquiry_id, pillar_id })));
+                }
+                if (form.support) {
+                    await trx('inquiry_support_types').insert({ inquiry_id, support_type: form.support });
+                }
                 await trx('crm').insert({ inquiry_id, status: newStatus });
                 // Queue follow-up work in the same transaction so it exists only if the inquiry is saved.
                 await inquiryWorkflow.enqueueSubmission(trx, inquiry_id, form.email.toLowerCase());

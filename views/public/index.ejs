@@ -55,7 +55,11 @@
       <div class="section-head">
         <div>
           <h2 id="home-impact-title">Our impact at a glance</h2>
-          <a class="text-link" href="/impact-map">Explore the Impact Map</a>
+          <% if (report.empty) { %>
+            <a class="text-link" href="/ourwork">Explore our programs</a>
+          <% } else { %>
+            <a class="text-link" href="/impact-map">Explore the Impact Map</a>
+          <% } %>
         </div>
       </div>
 

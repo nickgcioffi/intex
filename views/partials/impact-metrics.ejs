@@ -1,6 +1,6 @@
 <%# Loop through the report's metrics and choose the value, date, or empty message each one displays. -%>
 <% if (report.empty) { %>
-  <p class="notice"><%= fieldResultsEmpty %></p>
+  <p>Results will appear here as the association verifies and publishes field reports.</p>
 <% } else { %>
 <%
   const number = new Intl.NumberFormat('en');
