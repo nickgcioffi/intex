@@ -688,11 +688,16 @@ function createApp({ database, env = process.env, version = release.version, ses
         res.redirect(303, `/admin/inquiries/${id}?result=${result}`);
     });
 
+    function canPublishContent(user) {
+        return ['admin', 'editor'].includes(user?.role_name?.toLowerCase());
+    }
+
     function contentPermissions(user) {
         const role = user.role_name.toLowerCase();
-        const canEdit = ['admin', 'editor'].includes(role)
+        const canPublish = canPublishContent(user);
+        const canEdit = canPublish
             || (fieldRoles.includes(role) && user.can_edit_content === true);
-        return { canEdit, canView: canEdit || role === 'viewer' };
+        return { canEdit, canPublish, canView: canEdit || role === 'viewer' };
     }
 
     function requireContentView(_req, res, next) {
@@ -752,10 +757,6 @@ function createApp({ database, env = process.env, version = release.version, ses
         return { draft, previous };
     }
 
-    function canPublishAbout(user) {
-        return ['admin', 'editor'].includes(user.role_name.toLowerCase());
-    }
-
     app.get('/admin/content-editor/about', requireLogin, requireContentView, async (req, res) => {
         const versions = () => database('public_content').where(aboutContentKey);
         const [draft, published, history] = await Promise.all([
@@ -767,14 +768,13 @@ function createApp({ database, env = process.env, version = release.version, ses
             draft, published, history,
             fields: JSON.parse((draft || published)?.content_body ?? '{}'),
             csrfToken: csrfToken(req),
-            canEdit: contentPermissions(res.locals.user).canEdit,
-            canPublish: canPublishAbout(res.locals.user),
+            ...contentPermissions(res.locals.user),
         });
     });
 
     app.post('/admin/content-editor/about', requireLogin, requireCsrf, async (req, res) => {
         const { action, draftId } = req.body;
-        const allowed = user => action === 'publish' ? canPublishAbout(user) : contentPermissions(user).canEdit;
+        const allowed = user => action === 'publish' ? canPublishContent(user) : contentPermissions(user).canEdit;
         if (!allowed(res.locals.user)) return res.sendStatus(403);
         if (action !== 'save' && action !== 'publish') return res.sendStatus(400);
         const { heading, intro, story } = req.body;
@@ -829,9 +829,10 @@ function createApp({ database, env = process.env, version = release.version, ses
     });
 
     app.post('/admin/content-editor/:id', requireLogin, requireCsrf, async (req, res) => {
-        if (!contentPermissions(res.locals.user).canEdit) return res.sendStatus(403);
-        if (!/^[1-9][0-9]{0,17}$/.test(req.params.id)) return res.sendStatus(404);
         const { action, draftId } = req.body;
+        const allowed = user => action === 'publish' ? canPublishContent(user) : contentPermissions(user).canEdit;
+        if (!allowed(res.locals.user)) return res.sendStatus(403);
+        if (!/^[1-9][0-9]{0,17}$/.test(req.params.id)) return res.sendStatus(404);
         const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
         if (action === 'save' ? !description || description.length > 2000
             : action !== 'publish' || !validDraftId(draftId)) {
@@ -841,7 +842,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         const status = await database.transaction(async trx => {
             // Check current authorization under lock before making any content or audit changes.
             const actor = await lockContentActor(trx, req.session.userID);
-            if (!actor || !contentPermissions(actor).canEdit) return 403;
+            if (!actor || !allowed(actor)) return 403;
             const business = await trx('business').where({ business_id: req.params.id }).forUpdate().first();
             if (!business) return 404;
 
