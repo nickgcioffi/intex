@@ -1,55 +1,77 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Business content editor | SRCA</title>
-  <link rel="stylesheet" href="/css/styles.css">
-</head>
-<body>
-  <main class="shell section-tight">
-    <h1>Business content editor</h1>
-    <p><a href="/dashboard">Back to your dashboard</a></p>
-    <nav aria-label="Businesses">
-      <ul>
+<%- include('../partials/staff-head', { title: 'Business content editor' }) %>
+<% const roleName = user.role_name.toLowerCase(); %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <% if (roleName === 'admin' || roleName === 'staff') { %>
+      <a class="text-link staff-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
+    <% } else if (!['editor', 'viewer'].includes(roleName)) { %>
+      <a class="text-link staff-back" href="/field/"><span aria-hidden="true">←</span> Field work</a>
+    <% } %>
+    <div class="staff-title-row">
+      <h1>Business content editor</h1>
+      <%- include('../partials/logout', { csrfToken }) %>
+    </div>
+    <% if (!canEdit) { %><p class="lead">You have read-only access to descriptions and version history.</p><% } %>
+  </div>
+  <div class="staff-grid staff-editor-layout">
+    <nav class="staff-panel" aria-label="Businesses">
+      <h2>Businesses</h2>
+      <% if (!businesses.length) { %><p>No businesses are available.</p><% } %>
+      <ul class="staff-business-links">
         <% businesses.forEach(item => { %>
-          <li><a href="?business=<%= item.business_id %>"><%= item.name %></a></li>
+          <li><a href="?business=<%= item.business_id %>"<% if (item.business_id === business?.business_id) { %> aria-current="page"<% } %>><%= item.name %></a></li>
         <% }); %>
       </ul>
     </nav>
     <% if (business) { %>
       <% const draft = history.find(item => item.publication_status === 'draft'); %>
-      <h2><%= business.name %></h2>
-      <h3>Current public description</h3>
-      <p><%= profile?.description || 'No description.' %></p>
-      <% if (canEdit) { %>
-        <form method="post" action="/admin/content-editor/<%= business.business_id %>">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <label for="description">Business description</label>
-          <textarea id="description" name="description" rows="5" maxlength="2000" required><%= draft?.content_body ?? profile?.description ?? '' %></textarea>
-          <button class="button" type="submit" name="action" value="save">Save draft</button>
-        </form>
-        <% if (draft) { %>
-          <h3>Saved draft</h3>
-          <p><%= draft.content_body %></p>
-          <form method="post" action="/admin/content-editor/<%= business.business_id %>">
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
-            <button class="button" type="submit" name="action" value="publish">Publish saved draft</button>
-          </form>
+      <div class="staff-stack">
+        <section class="staff-panel" aria-labelledby="business-title">
+          <h2 id="business-title"><%= business.name %></h2>
+          <h3>Current public description</h3>
+          <p class="staff-description"><%= profile?.description || 'No description.' %></p>
+        </section>
+        <% if (canEdit) { %>
+          <section class="staff-panel" aria-labelledby="edit-description-title">
+            <h2 id="edit-description-title">Edit the description</h2>
+            <form method="post" action="/admin/content-editor/<%= business.business_id %>" class="staff-form">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <div class="field">
+                <label for="description">Business description</label>
+                <textarea id="description" name="description" rows="5" maxlength="2000" required><%= draft?.content_body ?? profile?.description ?? '' %></textarea>
+              </div>
+              <button class="button" type="submit" name="action" value="save">Save draft</button>
+            </form>
+          </section>
+          <% if (draft) { %>
+            <section class="staff-panel" aria-labelledby="saved-draft-title">
+              <h2 id="saved-draft-title">Saved draft</h2>
+              <p class="staff-description"><%= draft.content_body %></p>
+              <form method="post" action="/admin/content-editor/<%= business.business_id %>">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
+                <button class="button button-quiet" type="submit" name="action" value="publish">Publish saved draft</button>
+              </form>
+            </section>
+          <% } %>
         <% } %>
-      <% } %>
-      <h3>Version history</h3>
-      <% if (!history.length) { %><p>No saved versions yet.</p><% } %>
-      <ol>
-        <% history.forEach(item => { %>
-          <li><strong>Version <%= item.content_version %> · <%= item.publication_status %></strong>
-            <p><%= item.content_body %></p>
-          </li>
-        <% }); %>
-      </ol>
+        <section class="staff-panel" aria-labelledby="history-title">
+          <h2 id="history-title">Version history</h2>
+          <% if (!history.length) { %><p>No saved versions yet.</p><% } %>
+          <ol class="staff-history">
+            <% history.forEach(item => { %>
+              <li><details>
+                <summary>Version <%= item.content_version %> · <%= item.publication_status %></summary>
+                <p class="staff-description"><%= item.content_body %></p>
+              </details></li>
+            <% }); %>
+          </ol>
+        </section>
+      </div>
+    <% } else if (businesses.length) { %>
+      <p class="staff-panel">Select a business to see its description and version history.</p>
     <% } %>
-    <%- include('../partials/logout', { csrfToken }) %>
-  </main>
+  </div>
+</main>
 </body>
 </html>

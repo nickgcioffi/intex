@@ -94,6 +94,22 @@ try {
   await launch();
   await login(undefined, adminName, password);
   await visit('/dashboard');
+  const inquiryCount = page.locator('#pending-inquiries-count');
+  const resetCount = () => page.locator('#pending-resets-count').textContent();
+  const fieldReviewCount = () => page.locator('#pending-field-count').textContent();
+  assert.equal(await fieldReviewCount(), '0');
+  assert.equal(await inquiryCount.textContent(), '0');
+  assert.equal(await resetCount(), '0');
+  const { rows: inquiries } = await db.raw('INSERT INTO inquiries (inquiry_id) VALUES (DEFAULT), (DEFAULT), (DEFAULT), (DEFAULT), (DEFAULT) RETURNING inquiry_id');
+  await db('crm').insert([
+    { ...inquiries[1], status: ' New ' }, { ...inquiries[2], status: 'Pending' },
+    { ...inquiries[3], status: 'Contacted' }, { ...inquiries[4], status: 'Closed' },
+  ]);
+  await visit('/dashboard');
+  assert.equal(await inquiryCount.textContent(), '3');
+  await db('crm').where(inquiries[1]).update({ status: 'In conversation' });
+  await visit('/dashboard');
+  assert.equal(await inquiryCount.textContent(), '2');
   await page.getByRole('link', { name: 'Staff accounts' }).click();
   assert.equal(page.url(), origin + '/staff');
   await page.getByRole('link', { name: 'Create staff account' }).click();
@@ -497,10 +513,17 @@ try {
 
   assert.doesNotMatch(await (await context.request.get(origin + '/impact-map')).text(), /Fictional River Orchard/);
   await db('users').where(user).update({ role_id: admin.role_id });
-  await visit('/admin/field-review');
+  // A legacy entry without a sync ID must stay out of both the metric and the queue.
+  const [legacy] = await db('field_entries').insert({ project_id: '1', review_status: 'pending' }).returning('field_entry_id');
+  await visit('/dashboard');
+  assert.equal(await fieldReviewCount(), '5');
+  await page.getByRole('link', { name: 'Open review queue' }).click();
   const article = page.locator('article').filter({ hasText: 'Fictional offline observation' }).first();
   await article.getByRole('button', { name: 'Approve entry' }).click();
   assert.equal((await db('field_entries').where({ review_status: 'approved' })).length, 1);
+  await visit('/dashboard');
+  assert.equal(await fieldReviewCount(), '4');
+  await db('field_entries').where(legacy).del();
   assert.match(await (await context.request.get(origin + '/impact-map')).text(), /Fictional River Orchard/);
   assert.equal((await context.request.get(origin + photo.file_location)).status(), 200);
   assert.equal((await db('media').first()).publication_status, 'unpublished');
@@ -602,6 +625,8 @@ try {
   assert.equal((await accountPost(secondID, 'send-password-reset', {})).status(), 403);
   await context.clearCookies();
   await context.addCookies(staffAdminCookies);
+  await visit('/dashboard');
+  assert.equal(await resetCount(), '1');
   await visit(`/staff?role=${role.role_id}`);
   const pendingRow = page.getByRole('row').filter({ hasText: 'fern@example.invalid' });
   await pendingRow.getByText('Password reset requested').waitFor();
@@ -622,6 +647,9 @@ try {
   assert.equal(emails.length, mailCount + 2);
   assert.deepEqual(emails.at(-1).to, ['fern@example.invalid']);
   const adminResetUrl = emails.at(-1).text.match(/https?:\/\/[^\s]+/)[0];
+  await visit('/dashboard');
+  assert.equal(await resetCount(), '0');
+  console.log('PASS dashboard metrics count pending inquiries and track password reset requests from zero to one and back');
 
   await context.clearCookies();
   await page.goto(adminResetUrl, { waitUntil: 'domcontentloaded' });
