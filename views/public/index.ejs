@@ -25,6 +25,7 @@
       photo: 'photo-1521737711867-e3b97375f902',
     },
   ];
+
 %>
 
 <main id="main" class="home-page">
@@ -57,28 +58,7 @@
         </div>
       </div>
 
-      <div class="metric-grid" aria-label="Illustrative sample results">
-        <div class="metric">
-          <strong>420</strong>
-          <span>Learners reached</span>
-          <small>Illustrative sample</small>
-        </div>
-        <div class="metric">
-          <strong>8</strong>
-          <span>Community projects</span>
-          <small>Illustrative sample</small>
-        </div>
-        <div class="metric">
-          <strong>1,200</strong>
-          <span>People with improved access to water</span>
-          <small>Illustrative sample</small>
-        </div>
-        <div class="metric">
-          <strong>34</strong>
-          <span>Local jobs supported</span>
-          <small>Illustrative sample</small>
-        </div>
-      </div>
+      <%- include('../partials/impact-metrics', { report }) %>
     </div>
   </section>
 

@@ -133,6 +133,7 @@ try {
   assert.equal(await inquiryCount.textContent(), '2');
   // Verify the public form is usable without signing in, then find the resulting inquiry in the staff inbox.
   const pillars = await db('pillars').insert([{ name: 'Education' }, { name: 'Job creation' }]).returning('pillar_id');
+  await db('projects').where({ project_name: 'Fictional River Orchard' }).update(pillars[0]);
   const guest = await chromium.launch({ headless: true, args: ['--no-proxy-server'] });
   try {
     const guestPage = await guest.newPage();
@@ -514,6 +515,9 @@ try {
   await unlock();
   await page.selectOption('#reference-id', { label: 'Fictional River Orchard' });
   await page.fill('#draft-note', 'Fictional offline observation');
+  const visitDate = '2026-11-01';
+  await page.fill('#draft-date', visitDate);
+  await page.fill('#people-served', '25');
   await page.fill('#latitude', '-9.5');
   await page.fill('#longitude', '160.1');
   await page.locator('[name=consent_recorded]').check();
@@ -764,6 +768,31 @@ try {
   await db('users').where(user).update({ role_id: viewer.role_id });
   assert.equal((await api('/field/api/references', 'GET')).status, 403);
 
+  async function checkMetrics(route, expected) {
+    const response = await fetch(origin + route);
+    assert.equal(response.status, 200, route);
+    const html = await response.text();
+    const cards = [...html.matchAll(/<div class="metric">\s*<strong>([^<]+)<\/strong>([\s\S]*?)<\/div>/g)];
+    assert.deepEqual(cards.map(([, value, details]) => [value, details.match(/datetime="([^"]+)"/)?.[1] ?? null]), expected, route);
+    assert.doesNotMatch(html, /Data unavailable/);
+    return html;
+  }
+  const checkHomeMetrics = expected => checkMetrics('/', expected);
+  const pillarDates = html => [...html.matchAll(/class="pillar-report-date">As of <time datetime="([^"]+)"/g)]
+    .map(([, date]) => date);
+  async function checkPillarMetrics(pillar, date, expected) {
+    const html = await checkMetrics('/pillar/' + pillar, expected);
+    assert.deepEqual(pillarDates(html), date ? [date] : [], pillar);
+    return html;
+  }
+  const noProjects = ['0', null];
+  const noBusinesses = [['0', null], ['—', null], ['0', null]];
+  const emptyHome = await checkHomeMetrics([noProjects, ...noBusinesses]);
+  assert.match(emptyHome, /No visits recorded/);
+  assert.match(emptyHome, /No dated headcounts recorded/);
+  const emptyOverview = await checkMetrics('/ourwork', [noProjects, noProjects, noProjects, ...noBusinesses]);
+  assert.deepEqual(pillarDates(emptyOverview), []);
+  assert.match(await checkPillarMetrics('education', null, [noProjects]), /No visits recorded/);
   assert.doesNotMatch(await (await context.request.get(origin + '/impact-map')).text(), /Fictional River Orchard/);
   await db('users').where(user).update({ role_id: admin.role_id });
   // A legacy entry without a sync ID must stay out of both the metric and the queue.
@@ -777,11 +806,116 @@ try {
   await visit('/dashboard');
   assert.equal(await fieldReviewCount(), '4');
   await db('field_entries').where(legacy).del();
+  await checkHomeMetrics([['1', visitDate], ...noBusinesses]);
+  assert.match(await checkPillarMetrics('education', visitDate, [['1', null]]), /Nov 1, 2026/);
+  await checkPillarMetrics('basic-needs', null, [noProjects]);
+  await checkPillarMetrics('job-creation', null, [noProjects, ...noBusinesses]);
   assert.match(await (await context.request.get(origin + '/impact-map')).text(), /Fictional River Orchard/);
   assert.equal((await context.request.get(origin + photo.file_location)).status(), 200);
   assert.equal((await db('media').first()).publication_status, 'unpublished');
   console.log('PASS revoked role and inactive profile denied, staff review and consent gated map, media remained private');
 
+  const { csrfToken: metricsCsrf } = (await api('/field/api/references', 'GET')).json;
+  async function reviewEntry(id, decision = 'approved') {
+    const response = await context.request.post(origin + '/admin/field-review/' + id, {
+      form: { _csrf: metricsCsrf, decision }, maxRedirects: 0,
+    });
+    assert.equal(response.status(), 302);
+    assert.equal(response.headers().location, '/admin/field-review');
+  }
+  async function submitEntry(entry) {
+    const id = randomUUID();
+    assert.equal((await api('/field/api/entries/' + id, 'PUT', { entry, photos: [] },
+      { 'X-CSRF-Token': metricsCsrf })).status, 201);
+    return id;
+  }
+  const repeatedVisitDate = '2026-11-02';
+  await reviewEntry(await submitEntry({ entry_type: 'field_visit', project_id: '1', consent_recorded: true,
+    date: repeatedVisitDate, people_served: 25 }));
+  const projects = ['1', repeatedVisitDate];
+  await checkHomeMetrics([projects, ...noBusinesses]);
+  await checkPillarMetrics('education', repeatedVisitDate, [['1', null]]);
+
+  const report = (date, employee_count, business_id = '1', consent_recorded = true) =>
+    submitEntry({ entry_type: 'business_report', business_id, date, employee_count, consent_recorded });
+  const zeroDate = '2026-11-10';
+  const zeroReport = await report(zeroDate, 0);
+  await checkHomeMetrics([projects, ...noBusinesses]);
+  await checkPillarMetrics('job-creation', null, [noProjects, ...noBusinesses]);
+  await reviewEntry(zeroReport);
+  await checkHomeMetrics([projects, ['1', zeroDate], ['0', zeroDate], ['1', zeroDate]]);
+  await checkPillarMetrics('job-creation', zeroDate, [noProjects, ['1', zeroDate], ['0', zeroDate], ['1', zeroDate]]);
+
+  const latestDate = '2026-11-12';
+  await reviewEntry(await report(latestDate, 6));
+  await checkHomeMetrics([projects, ['1', latestDate], ['6', latestDate], ['1', latestDate]]);
+  await reviewEntry(await report(latestDate, 8)); // Same date, later entry ID.
+  await reviewEntry(await report('2026-11-11', 90)); // Approved later, reported earlier.
+  const blankDate = '2026-11-15';
+  await reviewEntry(await report(blankDate, null));
+  const oneBusiness = [['1', blankDate], ['8', latestDate], ['1', latestDate]];
+  await checkHomeMetrics([projects, ...oneBusiness]);
+  await checkPillarMetrics('job-creation', blankDate, [noProjects, ...oneBusiness]);
+
+  const [{ business_id: otherBusiness }] = await db('business').insert({ name: 'Fictional Hill Farm' }).returning('business_id');
+  const excluded = await report('2026-11-18', 100, otherBusiness);
+  await checkHomeMetrics([projects, ...oneBusiness]);
+  await checkPillarMetrics('job-creation', blankDate, [noProjects, ...oneBusiness]);
+  await reviewEntry(excluded, 'rejected');
+  await reviewEntry(await report('2026-11-19', 200, otherBusiness, false));
+  await checkHomeMetrics([projects, ...oneBusiness]);
+  await checkPillarMetrics('job-creation', blankDate, [noProjects, ...oneBusiness]);
+
+  const otherDate = '2026-11-16';
+  await reviewEntry(await report(otherDate, 3, otherBusiness));
+  const twoBusinesses = [['2', otherDate], ['11', otherDate], ['2', otherDate]];
+  await checkHomeMetrics([projects, ...twoBusinesses]);
+  await checkPillarMetrics('job-creation', otherDate, [noProjects, ...twoBusinesses]);
+
+  const [basicNeeds] = await db('pillars').insert({ name: '  Basic Human Needs  ' }).returning('pillar_id');
+  const [{ project_id: waterProject }, { project_id: jobProject }, { project_id: unassignedProject }] = await db('projects').insert([
+    { project_name: 'Fictional Water Tank', ...basicNeeds },
+    { project_name: 'Fictional Work Center', ...pillars[1] },
+    { project_name: 'Fictional Unassigned Project' },
+  ]).returning('project_id');
+  const submitVisit = (project_id, date, consent_recorded = true) =>
+    submitEntry({ entry_type: 'field_visit', project_id, date, people_served: 25, consent_recorded });
+  const rejectedVisit = await submitVisit(waterProject, '2026-11-20');
+  await checkPillarMetrics('basic-needs', null, [noProjects]);
+  await reviewEntry(rejectedVisit, 'rejected');
+  await reviewEntry(await submitVisit(waterProject, '2026-11-21', false));
+  await checkPillarMetrics('basic-needs', null, [noProjects]);
+
+  const waterDate = '2026-11-03';
+  await reviewEntry(await submitVisit(waterProject, waterDate));
+  await checkPillarMetrics('basic-needs', waterDate, [['1', null]]);
+  await checkPillarMetrics('education', repeatedVisitDate, [['1', null]]);
+  await checkPillarMetrics('job-creation', otherDate, [noProjects, ...twoBusinesses]);
+
+  const jobVisitDate = '2026-11-17';
+  await reviewEntry(await submitVisit(jobProject, jobVisitDate));
+  const jobResults = [['1', jobVisitDate], ...twoBusinesses];
+  await checkPillarMetrics('job-creation', jobVisitDate, jobResults);
+  const unassignedVisitDate = '2026-11-18';
+  await reviewEntry(await submitVisit(unassignedProject, unassignedVisitDate));
+  await checkHomeMetrics([['4', unassignedVisitDate], ...twoBusinesses]);
+  const overview = await checkMetrics('/ourwork', [['1', null], ['1', null], ...jobResults]);
+  assert.deepEqual(pillarDates(overview), [repeatedVisitDate, waterDate, jobVisitDate]);
+
+  const mobileViewport = page.viewportSize();
+  for (const route of ['/', '/pillar/job-creation']) {
+    await visit(route);
+    const grid = page.locator('.metric-grid');
+    assert.equal(await grid.locator('.metric').count(), 4);
+    assert.match(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns), /^\S+ \S+$/);
+    assert.ok(await grid.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.setViewportSize({ width: 1280, height: 900 });
+    assert.match(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns), /^\S+ \S+ \S+ \S+$/);
+    await page.setViewportSize(mobileViewport);
+  }
+  console.log('PASS homepage and pillar metrics respond to approval, deduplicate visits and employment, and preserve responsive grids');
+
+  const { count: entriesBeforeAccountSwitch } = await db('field_entries').count('*').first();
   const second = 'fictional-fern';
   await db('users').insert({ username: second, first_name: 'Test', last_name: 'Fern', email: 'fern@example.invalid',
     password_hash: await bcrypt.hash(password, 4), role_id: role.role_id });
@@ -803,7 +937,7 @@ try {
   await visit('/field/offline/sync-status.html');
   await unlock(); // First vault + second user's real cookie.
   await page.getByRole('link', { name: 'Sign in again' }).waitFor();
-  assert.equal((await db('field_entries')).length, 5);
+  assert.equal((await db('field_entries').count('*').first()).count, entriesBeforeAccountSwitch);
   console.log('PASS second account saw an empty vault and could not sync the first account’s drafts');
 
   const { user_id: secondID } = await db('users').where({ username: second }).first('user_id');

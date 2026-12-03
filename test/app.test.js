@@ -14,8 +14,20 @@ test('health works without a database and identifies deployed version', async ()
 });
 test('root and missing routes have predictable responses', async () => {
   const app = createApp();
-  await request(app).get('/').expect(200).expect('Content-Type', /html/);
+  const home = await request(app).get('/').expect(200).expect('Content-Type', /html/);
+  assert.equal((home.text.match(/<strong>—<\/strong>/g) || []).length, 4);
+  assert.equal((home.text.match(/Data unavailable/g) || []).length, 4);
+  assert.doesNotMatch(home.text, /Illustrative sample|Learners reached|Local jobs supported/);
   await request(app).get('/missing').expect(404, { error: 'Not found' });
+});
+test('Our Work and pillar pages show unavailable impact when there is no database', async () => {
+  const client = request(createApp());
+  for (const [route, metricCount] of [['/ourwork', 6], ['/pillar/education', 1], ['/pillar/basic-needs', 1], ['/pillar/job-creation', 4]]) {
+    const page = await client.get(route).expect(200);
+    assert.equal((page.text.match(/<strong>—<\/strong>/g) || []).length, metricCount);
+    assert.equal((page.text.match(/Data unavailable/g) || []).length, metricCount);
+    assert.doesNotMatch(page.text, /No visits recorded|<time datetime=/);
+  }
 });
 test('database is opt-in and remote connections require verified TLS', () => {
   assert.equal(createDatabasePool({}), null);

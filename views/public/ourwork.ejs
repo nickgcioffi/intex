@@ -4,25 +4,25 @@
 <%
   const workPillars = [
     {
+      id: 'education',
       title: 'Education',
       description: 'Help learners build practical skills and find opportunities to learn close to home.',
-      href: '/pillar/education',
       linkText: 'Explore education',
       photo: 'photo-1509062522246-3755977927d7',
       alt: 'Students seated in a classroom',
     },
     {
+      id: 'basic-needs',
       title: 'Basic human needs',
       description: 'Support access to essentials such as clean water and safe shelter.',
-      href: '/pillar/basic-needs',
       linkText: 'Explore basic human needs',
       photo: 'photo-1518837695005-2083093ee35b',
       alt: 'Ocean water and coastline',
     },
     {
+      id: 'job-creation',
       title: 'Job creation',
       description: 'Help people gain work experience through local businesses.',
-      href: '/pillar/job-creation',
       linkText: 'Explore job creation',
       photo: 'photo-1521737711867-e3b97375f902',
       alt: 'A group working together',
@@ -61,7 +61,8 @@
 
         <h2><%= pillar.title %></h2>
         <p style="color: var(--muted);"><%= pillar.description %></p>
-        <a class="text-link" href="<%= pillar.href %>" style="text-decoration: underline;">
+        <%- include('../partials/impact-metrics', { report: reports[pillar.id] }) %>
+        <a class="text-link" href="/pillar/<%= pillar.id %>" style="text-decoration: underline;">
           <%= pillar.linkText %>
         </a>
       </article>
