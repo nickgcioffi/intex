@@ -556,6 +556,10 @@ function createApp({ database, env = process.env, version = release.version, ses
         return db(reviewTable).where({ inquiry_id: id }).orderBy('review_id', 'desc').first();
     }
 
+    app.get('/fih', async (req, res) => {
+        res.render('public/fih');
+    });
+
     app.get('/admin/inquiries', requireLogin, requireStaff, async (req, res) => {
         const page = Number(req.query.page || 1);
         if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return res.sendStatus(400);
