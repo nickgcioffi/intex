@@ -1882,9 +1882,20 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
-    app.get('/university-projects', (req, res) => {
-        res.render('public/university-projects', {
-        });
+    app.get('/university-projects', async (_req, res) => {
+        let projects = null;
+        if (database) {
+            try {
+                projects = await database('university_projects as project')
+                    .leftJoin('pillars as pillar', 'pillar.pillar_id', 'project.pillar_id')
+                    .where('project.public_listing', true)
+                    .orderBy('project.university_project_id')
+                    .select('project.project_title', 'project.description', 'pillar.name as pillar_name');
+            } catch (error) {
+                console.error('University project board unavailable:', error.name, error.code);
+            }
+        }
+        res.status(projects === null ? 503 : 200).render('public/university-projects', { projects });
     });
 
     app.get('/businesses', async (_req, res) => {
