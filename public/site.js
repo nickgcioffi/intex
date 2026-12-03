@@ -2,11 +2,14 @@
   const menuButton = document.querySelector('[data-nav-toggle]');
   const nav = document.getElementById('primary-nav');
   if (menuButton && nav) {
+    const dropdown = nav.querySelector('[data-nav-dropdown]');
+    const closeDropdown = () => dropdown?.removeAttribute('open');
     const isOpen = () => menuButton.getAttribute('aria-expanded') === 'true';
     const setOpen = (open) => {
       menuButton.setAttribute('aria-expanded', String(open));
       menuButton.querySelector('.sr-only').textContent = open ? 'Close navigation' : 'Open navigation';
       nav.classList.toggle('is-open', open);
+      if (!open) closeDropdown();
     };
 
     menuButton.addEventListener('click', () => {
@@ -25,18 +28,27 @@
       }
     });
     document.addEventListener('click', (event) => {
+      if (dropdown?.open && !dropdown.contains(event.target)) closeDropdown();
       if (!isOpen() || menuButton.contains(event.target) || nav.contains(event.target)) return;
       const restoreFocus = nav.contains(document.activeElement);
       setOpen(false);
       if (restoreFocus) menuButton.focus({ preventScroll: true });
     });
     document.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !isOpen()) return;
+      if (event.key !== 'Escape') return;
+      if (dropdown?.open) {
+        event.preventDefault();
+        closeDropdown();
+        dropdown.querySelector('summary').focus();
+        return;
+      }
+      if (!isOpen()) return;
       event.preventDefault();
       setOpen(false);
       menuButton.focus();
     });
     document.addEventListener('focusin', (event) => {
+      if (dropdown?.open && !dropdown.contains(event.target)) closeDropdown();
       if (isOpen() && !menuButton.contains(event.target) && !nav.contains(event.target)) setOpen(false);
     });
     window.matchMedia('(max-width: 1050px)').addEventListener('change', (event) => {
@@ -47,6 +59,42 @@
         menuButton.focus();
       }
     });
+  }
+
+  const pillarGrid = document.querySelector('.home-pillars .pillar-grid');
+  if (pillarGrid) {
+    const cards = [...pillarGrid.querySelectorAll('.pillar-card')];
+    const pageLinks = [...document.querySelectorAll('.home-pillar-pages a')];
+    const cardPosition = (card) => Math.min(
+      card.offsetLeft - cards[0].offsetLeft,
+      pillarGrid.scrollWidth - pillarGrid.clientWidth,
+    );
+    const updateCurrentPillar = () => {
+      let closest = 0;
+      let nearestDistance = Infinity;
+      cards.forEach((card, index) => {
+        const distance = Math.abs(cardPosition(card) - pillarGrid.scrollLeft);
+        if (distance < nearestDistance) {
+          closest = index;
+          nearestDistance = distance;
+        }
+      });
+      pageLinks.forEach((link, index) => {
+        if (index === closest) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+      });
+    };
+
+    pageLinks.forEach((link, index) => {
+      link.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        pillarGrid.scrollTo({ left: cardPosition(cards[index]) });
+      });
+    });
+    pillarGrid.addEventListener('scroll', updateCurrentPillar, { passive: true });
+    new ResizeObserver(updateCurrentPillar).observe(pillarGrid);
+    updateCurrentPillar();
   }
 
   const projectSelect = document.querySelector('[name="project"]');
