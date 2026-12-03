@@ -1,46 +1,48 @@
 <%- include('../partials/staff-head', { title: 'Edit staff account' }) %>
-    <main class="container py-5">
-      <a href="/staff">Back to staff accounts</a>
-      <h1 class="h2 mt-3 mb-3">Edit staff account</h1>
-      <% if (account.username) { %><p>Username <strong><%= account.username %></strong></p><% } %>
-      <% if (error) { %><p class="alert alert-danger" role="alert"><%= error %></p><% } %>
-      <form action="/staff/<%= account.user_id %>/edit" method="post" class="col-md-6 border rounded p-3 bg-white">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <div class="mb-3">
-          <label for="staff-first-name" class="form-label">First name</label>
-          <input id="staff-first-name" name="first_name" class="form-control" maxlength="50" value="<%= form.first_name %>" required>
-        </div>
-        <div class="mb-3">
-          <label for="staff-last-name" class="form-label">Last name</label>
-          <input id="staff-last-name" name="last_name" class="form-control" maxlength="50" value="<%= form.last_name %>" required>
-        </div>
-        <div class="mb-3">
-          <label for="staff-email" class="form-label">Email</label>
-          <input id="staff-email" name="email" type="email" class="form-control" maxlength="255" value="<%= form.email %>" required>
-        </div>
-        <% if (account.user_id === user.user_id) { %>
-          <input type="hidden" name="role_id" value="<%= account.role_id %>">
-          <input type="hidden" name="is_active" value="true">
-        <% } else { %>
-          <div class="mb-3">
-            <label for="staff-role" class="form-label">Staff type</label>
-            <select id="staff-role" name="role_id" class="form-select" aria-describedby="staff-role-hint" required>
-              <% for (const option of roles) { %>
-                <option value="<%= option.role_id %>" <%= String(form.role_id) === String(option.role_id) ? 'selected' : '' %>><%= staffRoleLabel(option.role_name) %></option>
-              <% } %>
-            </select>
-            <div id="staff-role-hint" class="form-text">The Administrator role gives full access to the site and its functions, including account management.</div>
-          </div>
-          <div class="mb-3">
-            <label for="staff-active" class="form-label">Account status</label>
-            <select id="staff-active" name="is_active" class="form-select" required>
-              <option value="true" <%= form.is_active === 'true' ? 'selected' : '' %>>Active</option>
-              <option value="false" <%= form.is_active === 'false' ? 'selected' : '' %>>Inactive</option>
-            </select>
-          </div>
-        <% } %>
-        <button class="btn btn-primary" type="submit">Save changes</button>
-      </form>
-    </main>
-  </body>
+<main id="main" class="shell staff-page staff-narrow">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/staff"><span aria-hidden="true">←</span> Back to staff accounts</a>
+    <h1>Edit staff account</h1>
+  </div>
+  <% if (account.username) { %><p>Username <strong><%= account.username %></strong></p><% } %>
+  <% if (error) { %><p class="staff-notice staff-notice-error" role="alert"><%= error %></p><% } %>
+  <form action="/staff/<%= account.user_id %>/edit" method="post" class="staff-panel staff-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="field">
+      <label for="staff-first-name">First name</label>
+      <input id="staff-first-name" name="first_name" maxlength="50" value="<%= form.first_name %>" required>
+    </div>
+    <div class="field">
+      <label for="staff-last-name">Last name</label>
+      <input id="staff-last-name" name="last_name" maxlength="50" value="<%= form.last_name %>" required>
+    </div>
+    <div class="field">
+      <label for="staff-email">Email</label>
+      <input id="staff-email" name="email" type="email" maxlength="255" value="<%= form.email %>" required>
+    </div>
+    <% if (account.user_id === user.user_id) { %>
+      <input type="hidden" name="role_id" value="<%= account.role_id %>">
+      <input type="hidden" name="is_active" value="true">
+    <% } else { %>
+      <div class="field">
+        <label for="staff-role">Staff type</label>
+        <select id="staff-role" name="role_id" aria-describedby="staff-role-hint" required>
+          <% for (const option of roles) { %>
+            <option value="<%= option.role_id %>" <%= String(form.role_id) === String(option.role_id) ? 'selected' : '' %>><%= staffRoleLabel(option.role_name) %></option>
+          <% } %>
+        </select>
+        <div id="staff-role-hint" class="field-hint">The Administrator role gives full access to the site and its functions, including account management.</div>
+      </div>
+      <div class="field">
+        <label for="staff-active">Account status</label>
+        <select id="staff-active" name="is_active" required>
+          <option value="true" <%= form.is_active === 'true' ? 'selected' : '' %>>Active</option>
+          <option value="false" <%= form.is_active === 'false' ? 'selected' : '' %>>Inactive</option>
+        </select>
+      </div>
+    <% } %>
+    <button class="button" type="submit">Save changes</button>
+  </form>
+</main>
+</body>
 </html>

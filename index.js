@@ -12,6 +12,12 @@ const { checkServerIdentity } = require('node:tls');
 const path = require('node:path');
 const release = require('./version.json');
 const { submission, problem, uuid } = require('./lib/field-submission');
+const { inquiryTypes, supportTypes, inquiryStatuses, newStatus, limits, formText, validBigintId,
+    inquiryForm, inquiryErrors, inquiryStatus } = require('./lib/inquiries');
+const { fields: triageFields, reviewValues } = require('./lib/inquiry-ai');
+const { createInquiryWorkflow, enqueueEmail, markContacted, isEmail, localDate, overdueSql, triageTable, reviewTable, emailTable } =
+    require('./lib/inquiry-workflow');
+const { sendEmail } = require('./lib/resend');
 
 const challengeLifetime = 5 * 60 * 1000;
 const attemptWindow = 15 * 60 * 1000;
@@ -112,33 +118,15 @@ function validStaffDetails({ first_name, last_name, email, role_id }) {
         /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+\.[^\s@\p{Cc}]+$/u.test(email) && validStaffId(role_id);
 }
 
-async function sendAccountEmail(emailFetch, apiKey, { email, subject, text }) {
-    try {
-        const response = await emailFetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                from: 'INTEX <admin@solomonrc.org>',
-                to: [email],
-                subject,
-                text,
-            }),
-            redirect: 'error',
-            signal: AbortSignal.timeout(5000),
-        });
-        if (response.ok) {
-            const receipt = await response.json();
-            if (typeof receipt?.id === 'string' && receipt.id) return true;
-        }
-        console.error('Resend did not accept account email:', response.status);
-    } catch {
-        console.error('Could not confirm acceptance of account email with Resend');
-    }
-    return false;
+async function sendAccountEmail(emailFetch, apiKey, message) {
+    const receipt = await sendEmail(emailFetch, apiKey, message);
+    if (!receipt.id) console.error('Resend did not confirm account email:', receipt.error);
+    return Boolean(receipt.id);
 }
 
 // Wrap setup so HTTP tests can supply a test database and email transport.
-function createApp({ database, env = process.env, version = release.version, sessionStore, emailFetch = globalThis.fetch } = {}) {
+function createApp({ database, env = process.env, version = release.version, sessionStore, emailFetch = globalThis.fetch,
+    openaiFetch = globalThis.fetch } = {}) {
     const app = express();
     const production = env.NODE_ENV === 'production';
     const keyHex = env.MFA_ENCRYPTION_KEY || '';
@@ -146,8 +134,10 @@ function createApp({ database, env = process.env, version = release.version, ses
         throw new Error('MFA_ENCRYPTION_KEY must contain exactly 64 hexadecimal characters.');
     }
     const encryptionKey = keyHex ? Buffer.from(keyHex, 'hex') : null;
-    const authReady = database && encryptionKey && (!production || env.SESSION_SECRET);
+    const sessionReady = database && (!production || env.SESSION_SECRET);
+    const authReady = sessionReady && encryptionKey;
     const sessionSecret = env.SESSION_SECRET || randomBytes(32).toString('hex');
+    const inquiryPages = ['/contact', '/getinvolved'];
     const cookieName = 'intex.sid';
     const cookieOptions = { httpOnly: true, sameSite: 'lax', secure: production };
 
@@ -165,14 +155,17 @@ function createApp({ database, env = process.env, version = release.version, ses
     app.get('/health', (_req, res) => res.json({ status: 'ok', version }));
     app.use('/css', express.static(path.join(__dirname, 'css')));
     app.use(express.static(path.join(__dirname, 'public'), { redirect: false }));
+    // Percent-encoded inquiry messages can use several bytes per character.
+    const inquiryUrlencoded = express.urlencoded({ extended: false, limit: '64kb' });
+    app.post([...inquiryPages, '/admin/inquiries/:id', '/admin/inquiries/:id/review'], inquiryUrlencoded);
     app.use(express.urlencoded({ extended: false, limit: '16kb' }));
     const smallJson = express.json({ limit: '16kb' });
     app.use((req, res, next) => req.path.startsWith('/field/api/') ? next() : smallJson(req, res, next));
 
-    const store = sessionStore || (authReady && production
+    const store = sessionStore || (sessionReady && production
         ? new PgStore({ conObject: databaseConfig(env), schemaName: 'public' })
         : undefined);
-    if (authReady) {
+    if (sessionReady) {
         app.use(session({
             name: cookieName,
             store,
@@ -500,8 +493,173 @@ function createApp({ database, env = process.env, version = release.version, ses
             return res.redirect('/admin/content-editor');
         }
         next();
-    }, requireStaff, (req, res) => {
-        res.render('admin/dashboard', { csrfToken: csrfToken(req) });
+    }, requireStaff, async (req, res) => {
+        const [fieldReviews, inquiries, passwordResets] = await Promise.all([
+            pendingFieldReviews().count('* as total').first(),
+            // An inquiry remains unreviewed until its CRM record moves past its initial status.
+            database('inquiries').leftJoin('crm', 'crm.inquiry_id', 'inquiries.inquiry_id')
+                .whereRaw("lower(btrim(coalesce(crm.status, ''))) in (?, ?, ?)", ['', 'new', 'pending'])
+                .count('* as total').first(),
+            database('users').where({ is_active: true }).whereNotNull('password_reset_requested_at')
+                .count('* as total').first(),
+        ]);
+        res.render('admin/dashboard', {
+            pendingFieldEntries: Number(fieldReviews.total),
+            pendingInquiries: Number(inquiries.total),
+            pendingPasswordResets: Number(passwordResets.total),
+            csrfToken: csrfToken(req),
+        });
+    });
+
+    function inquiriesWithCrm() {
+        return database('inquiries as i').leftJoin('crm as c', 'c.inquiry_id', 'i.inquiry_id');
+    }
+
+    function inquiryOwners(db = database) {
+        return db('staff as s').join('users as u', 'u.username', 's.username')
+            .join('roles as r', 'r.role_id', 'u.role_id')
+            .where({ 's.is_active': true, 'u.is_active': true })
+            .whereIn(db.raw('lower(r.role_name)'), staffRoles)
+            .select('s.username', 's.first_name', 's.last_name', 'u.email').orderBy('s.username');
+    }
+
+    const inquiryWorkflow = createInquiryWorkflow({ database, env, emailFetch, openaiFetch, ownerQuery: inquiryOwners });
+    app.locals.inquiryWorker = inquiryWorkflow.runOnce;
+
+    function latestInquiryReview(db, id) {
+        return db(reviewTable).where({ inquiry_id: id }).orderBy('review_id', 'desc').first();
+    }
+
+    app.get('/admin/inquiries', requireLogin, requireStaff, async (req, res) => {
+        const page = Number(req.query.page || 1);
+        if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return res.sendStatus(400);
+        const size = 50;
+        const rows = await inquiriesWithCrm()
+            .select('i.inquiry_id', 'i.inquiry_type', 'i.first_name', 'i.last_name', 'i.email',
+                database.raw('i.submission_date::text as submission_date'), 'c.status', 'c.assigned_staff_username', database.raw(overdueSql + ' as overdue'))
+            .orderBy('i.inquiry_id', 'desc').limit(size + 1).offset((page - 1) * size);
+        const { rows: [overrides] = [] } = await inquiryWorkflow.available() ? await database.raw(`
+            SELECT count(*) FILTER (WHERE decision.value IN ('modify', 'reject'))::integer AS changed,
+                   count(*)::integer AS reviewed
+            FROM (SELECT DISTINCT ON (inquiry_id) decisions FROM inquiry_triage_reviews
+                  WHERE compared_to_ai ORDER BY inquiry_id, review_id DESC) AS latest
+            CROSS JOIN LATERAL jsonb_each_text(latest.decisions) AS decision`) : {};
+        res.render('admin/inquiries', { inquiries: rows.slice(0, size), page, hasNext: rows.length > size,
+            inquiryStatus, inquiryTypes, overrides, csrfToken: csrfToken(req) });
+    });
+
+    app.get('/admin/inquiries/:id', requireLogin, requireStaff, async (req, res) => {
+        const id = req.params.id;
+        if (!validBigintId(id)) return res.sendStatus(404);
+        const inquiry = await inquiriesWithCrm().where('i.inquiry_id', id)
+            .first('i.*', database.raw('i.submission_date::text as received_date'), 'c.status', 'c.assigned_staff_username', 'c.internal_notes',
+                database.raw(overdueSql + ' as overdue'));
+        if (!inquiry) return res.sendStatus(404);
+        const [owners, pillars, support] = await Promise.all([
+            inquiryOwners(),
+            database('inquiry_pillars as ip').join('pillars as p', 'p.pillar_id', 'ip.pillar_id')
+                .where('ip.inquiry_id', id).orderBy('p.name').pluck('p.name'),
+            database('inquiry_support_types').where({ inquiry_id: id }).orderBy('support_type').pluck('support_type'),
+        ]);
+        const ready = await inquiryWorkflow.available();
+        const [triage, review, emails] = ready ? await Promise.all([
+            database(triageTable).where({ inquiry_id: id }).first(), latestInquiryReview(database, id),
+            database(emailTable).where({ inquiry_id: id }).orderBy('created_at', 'desc').limit(20)
+                .select('kind', 'state', 'provider_event', 'last_error', 'approved_by', 'created_at', 'review_id'),
+        ]) : [null, null, []];
+        res.render('admin/inquiry-detail', { inquiry, owners, pillars, support, inquiryTypes,
+            inquiryStatuses, inquiryStatus, result: req.query.result, csrfToken: csrfToken(req),
+            ready, triage, review, emails, triageFields,
+            aiConfigured: Boolean(inquiryWorkflow.settings().key && inquiryWorkflow.settings().valid),
+            emailConfigured: Boolean(inquiryWorkflow.apiKey() && isEmail(inquiry.email) && inquiry.consent_to_be_contacted),
+        });
+    });
+
+    app.post('/admin/inquiries/:id', requireLogin, requireStaff, requireCsrf, async (req, res) => {
+        const id = req.params.id;
+        if (!validBigintId(id)) return res.sendStatus(404);
+        const { status, owner, notes } = req.body || {};
+        const internalNotes = formText(notes, 4000);
+        if (!inquiryStatuses.includes(status) || typeof owner !== 'string' || owner.length > 50 ||
+            typeof notes !== 'string' || internalNotes.length > 4000 || /\p{Cc}/u.test(internalNotes.replace(/[\r\n\t]/g, ''))) {
+            return res.status(400).send('Choose a valid status and owner, and keep notes to 4,000 characters.');
+        }
+        const result = await database.transaction(async trx => {
+            const inquiry = await trx('inquiries').where({ inquiry_id: id }).forUpdate().first('inquiry_id');
+            if (!inquiry) return 404;
+            const current = await trx('crm').where({ inquiry_id: id }).first('assigned_staff_username');
+            const ownerChanged = owner !== (current?.assigned_staff_username || '');
+            const assignee = ownerChanged && owner ? await inquiryOwners(trx).where('s.username', owner).first() : null;
+            if (ownerChanged && owner && !assignee) return 400;
+            await trx('crm').insert({
+                inquiry_id: id, status, assigned_staff_username: owner || null, internal_notes: internalNotes || null,
+            }).onConflict('inquiry_id').merge(['status', 'assigned_staff_username', 'internal_notes']);
+            if (ownerChanged && await inquiryWorkflow.available(trx)) {
+                await trx(emailTable).where({ inquiry_id: id, state: 'queued' }).whereIn('kind', ['assignment', 'reminder'])
+                    .where('attempts', 0).update({ state: 'canceled', last_error: 'staff_assignment_changed' });
+                if (assignee) await inquiryWorkflow.notifyOwner(trx, id, assignee, 'assignment');
+            }
+            return 303;
+        });
+        if (result === 404) return res.sendStatus(404);
+        if (result === 400) return res.status(400).send('Choose an active staff account as the owner.');
+        return res.redirect(303, `/admin/inquiries/${id}?result=saved`);
+    });
+
+    app.post('/admin/inquiries/:id/:action', requireLogin, requireStaff, requireCsrf, async (req, res) => {
+        const { id, action } = req.params;
+        if (!validBigintId(id) || !['assess', 'review', 'send-response', 'record-response'].includes(action)) return res.sendStatus(404);
+        if (!await inquiryWorkflow.available()) return res.status(503).send('Inquiry triage tables are unavailable.');
+        const result = await database.transaction(async trx => {
+            const inquiry = await trx('inquiries').where({ inquiry_id: id }).forUpdate()
+                .first('email', 'consent_to_be_contacted');
+            if (!inquiry) return 404;
+            const actor = res.locals.user.username;
+            if (action === 'assess') {
+                const config = inquiryWorkflow.settings();
+                if (!config.key || !config.valid) return 503;
+                await trx(triageTable).insert({ inquiry_id: id }).onConflict('inquiry_id').ignore();
+                await trx(triageTable).where({ inquiry_id: id, state: 'failed' }).update({
+                    state: 'queued', attempts: 0, last_error: null, run_after: trx.fn.now(),
+                });
+                return 'assessment-queued';
+            }
+            if (action === 'record-response') {
+                await markContacted(trx, id);
+                return 'response-recorded';
+            }
+            const review = await latestInquiryReview(trx, id);
+            if ((review ? String(review.review_id) : '') !== req.body?.review_id) return 409;
+            if (action === 'review') {
+                const record = await trx(triageTable).where({ inquiry_id: id, state: 'complete' }).first('suggestion');
+                const recommendation = record?.suggestion || null;
+                if (String(Boolean(recommendation)) !== req.body?.has_suggestion) return 409;
+                const reviewed = reviewValues(req.body, recommendation);
+                if (!reviewed) return 400;
+                await trx(reviewTable).insert({
+                    inquiry_id: id, reviewed_by: actor, compared_to_ai: Boolean(recommendation),
+                    decisions: reviewed.decisions, approved_values: reviewed.values,
+                });
+                return req.body.review_mode === 'approve-all' ? 'recommendations-approved' : 'review-saved';
+            }
+            if (!inquiryWorkflow.apiKey()) return 503;
+            const draft = review?.approved_values?.draft;
+            if (!draft || req.body?.confirm !== 'yes' || inquiry.consent_to_be_contacted !== true || !isEmail(inquiry.email)) return 400;
+            const fingerprint = createHash('sha256').update(draft).digest('hex');
+            const sent = await enqueueEmail(trx, {
+                inquiryId: id, eventKey: `response:${id}:${fingerprint}`, kind: 'response', recipient: inquiry.email,
+                subject: 'Re: Your inquiry to Solomon Rise & Care Association', body: draft, approver: actor,
+                reviewId: review.review_id,
+            });
+            return sent ? 'email-queued' : 'email-already-queued';
+        });
+        if (typeof result === 'number') return res.status(result).send({
+            400: 'Check the review selections, edited values, and confirmation before submitting.',
+            404: 'Inquiry not found.',
+            409: 'The inquiry review has changed. Reload it before continuing.',
+            503: 'The required service is unavailable. You can still review this inquiry manually.',
+        }[result]);
+        res.redirect(303, `/admin/inquiries/${id}?result=${result}`);
     });
 
     function contentPermissions(user) {
@@ -1063,11 +1221,14 @@ function createApp({ database, env = process.env, version = release.version, ses
             res.status(result.status).json(result.receipt);
         });
 
+    function pendingFieldReviews() {
+        return database('field_entries as e').where({ 'e.review_status': 'pending' }).whereNotNull('e.client_uuid');
+    }
+
     app.get('/admin/field-review', requireLogin, requireStaff, async (req, res) => {
         await fieldAuthor(database, req.session.userID, staffRoles);
-        const entries = await database('field_entries as e').leftJoin('projects as p', 'p.project_id', 'e.project_id')
+        const entries = await pendingFieldReviews().leftJoin('projects as p', 'p.project_id', 'e.project_id')
             .leftJoin('business as b', 'b.business_id', 'e.business_id')
-            .where({ 'e.review_status': 'pending' }).whereNotNull('e.client_uuid')
             .orderBy('e.synced_at').limit(50)
             .select('e.*', 'p.project_name', 'b.name as business_name').column(database.raw('e.date::text as entry_date'));
         const photos = await database('field_entry_photos as f').join('media as m', 'm.media_id', 'f.media_id')
@@ -1141,11 +1302,6 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
-    app.get('/contact', (req, res) => {
-        res.render('public/contact', {
-        });
-    });
-
     app.get('/privacy', (req, res) => {
         res.render('public/privacy', {
         });
@@ -1156,9 +1312,62 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
-    app.get('/getinvolved', (req, res) => {
-        res.render('public/getinvolved', {
+    const inquiryPage = req => req.path.replace(/\/$/, '').toLowerCase();
+    const inquiryPillars = () => database('pillars').select('pillar_id', 'name').orderBy('name');
+    const inquiryLimiter = rateLimit({ windowMs: attemptWindow, limit: 10,
+        message: 'Too many inquiry attempts. Wait 15 minutes and try again.' });
+
+    function renderInquiryForm(req, res, { status = 200, form = inquiryForm(), pillars = [], errors = [], sent = false } = {}) {
+        const page = inquiryPage(req);
+        res.set('Cache-Control', 'no-store');
+        return res.status(status).render(`public${page}`, {
+            page, form, pillars, errors, sent, inquiryTypes, supportTypes, limits,
+            csrfToken: req.session && pillars.length ? csrfToken(req) : null,
         });
+    }
+
+    app.get(inquiryPages, async (req, res) => {
+        const form = inquiryForm({ inquiryType: req.query.type });
+        const sent = req.session?.inquiryReceipt === inquiryPage(req);
+        if (sent) delete req.session.inquiryReceipt;
+        let pillars = [];
+        if (req.session) {
+            try {
+                pillars = await inquiryPillars();
+            } catch (error) {
+                console.error('Inquiry form options unavailable:', error.name, error.code);
+            }
+        }
+        return renderInquiryForm(req, res, { form, pillars, sent });
+    });
+
+    app.post(inquiryPages, requireCsrf, inquiryLimiter, async (req, res) => {
+        const form = inquiryForm(req.body);
+        let pillars = [];
+        try {
+            pillars = await inquiryPillars();
+            const errors = inquiryErrors(form, new Set(pillars.map(pillar => String(pillar.pillar_id))));
+            if (errors.length) return renderInquiryForm(req, res, { status: 400, form, pillars, errors });
+
+            await database.transaction(async trx => {
+                const values = Object.fromEntries(Object.keys(limits).map(key => [key, form[key] || null]));
+                const [{ inquiry_id }] = await trx('inquiries').insert({
+                    ...values, email: form.email.toLowerCase(), inquiry_type: form.inquiryType,
+                    consent_to_be_contacted: form.contactConsent, newsletter_opt_in: form.newsletter,
+                    source_page: inquiryPage(req), submission_date: trx.raw(localDate),
+                }).returning('inquiry_id');
+                await trx('inquiry_pillars').insert(form.pillars.map(pillar_id => ({ inquiry_id, pillar_id })));
+                await trx('inquiry_support_types').insert({ inquiry_id, support_type: form.support });
+                await trx('crm').insert({ inquiry_id, status: newStatus });
+                await inquiryWorkflow.enqueueSubmission(trx, inquiry_id, form.email.toLowerCase());
+            });
+        } catch (error) {
+            console.error('Inquiry submission failed:', error.name, error.code);
+            return renderInquiryForm(req, res, { status: 503, form, pillars,
+                errors: ['We could not send your inquiry. Please try again.'] });
+        }
+        req.session.inquiryReceipt = inquiryPage(req);
+        return res.redirect(303, `${inquiryPage(req)}#inquiry`);
     });
 
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
@@ -1308,7 +1517,9 @@ if (require.main === module) {
     require('dotenv').config({ path: [path.join(__dirname, '.env'), path.join(__dirname, 'local.env')] });
     const port = Number(process.env.PORT || 3000);
     const database = createDatabasePool();
-    const server = createApp({ database }).listen(port, error => {
+    const app = createApp({ database });
+    let inquiryTimer;
+    const server = app.listen(port, error => {
         if (error) {
             console.error('Could not start server:', error.code || error.message);
             process.exitCode = 1;
@@ -1316,9 +1527,15 @@ if (require.main === module) {
             return;
         }
         console.log(`Server listening on port ${port} (PID ${process.pid})`);
+        if (database) {
+            app.locals.inquiryWorker();
+            inquiryTimer = setInterval(app.locals.inquiryWorker, 5000);
+            inquiryTimer.unref();
+        }
     });
     for (const signal of ['SIGTERM', 'SIGINT']) {
         process.once(signal, () => {
+            clearInterval(inquiryTimer);
             server.close(async () => {
                 await database?.destroy();
                 process.exit(0);

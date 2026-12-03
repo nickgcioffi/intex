@@ -1,26 +1,38 @@
-<%- include('../partials/field-head', { title: 'Field review' }) %>
-<main class="container py-4">
-  <a href="/dashboard">Staff dashboard</a>
-  <h1>Field review</h1>
-  <% if (!entries.length) { %><p>No field submissions are awaiting review.</p><% } %>
-  <% for (const entry of entries) { %>
-    <article class="border rounded p-3 mb-3">
-      <h2><%= entry.project_name || entry.business_name || 'Field entry' %></h2>
-      <p><%= entry.entry_type === 'field_visit' ? 'Field visit' : 'Business report' %> · <%= entry.entry_date %> · <%= entry.recorded_by_username %></p>
-      <dl>
-        <% for (const [key, label] of Object.entries({location:'Location', people_served:'People served', latitude:'Latitude', longitude:'Longitude', employee_count:'Employees', hours_worked:'Hours worked', monthly_revenue:'Revenue (SBD)', note:'Notes'})) { if (entry[key] != null) { %>
-          <dt><%= label %></dt><dd><%= entry[key] %></dd>
-        <% } } %>
-        <dt>Consent recorded</dt><dd><%= entry.consent_recorded ? 'Yes' : 'No' %></dd>
-      </dl>
-      <% for (const [index, photo] of photos.filter(p => p.field_entry_id === entry.field_entry_id).entries()) { %>
-        <a href="/admin/field-review/photos/<%= entry.client_uuid %>/<%= photo.file_name.slice(0,-4) %>">Review private photo <%= index + 1 %></a>
-      <% } %>
-      <form method="post" action="/admin/field-review/<%= entry.client_uuid %>">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button class="btn btn-primary" name="decision" value="approved">Approve entry</button>
-        <button class="btn btn-outline-secondary" name="decision" value="rejected">Reject entry</button>
-      </form>
-    </article>
-  <% } %>
-</main></body></html>
+<%- include('../partials/staff-head', { title: 'Field review' }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
+    <h1>Field review</h1>
+    <% if (entries.length) { %><p class="lead">Showing <%= entries.length %> <%= entries.length === 1 ? 'entry' : 'entries' %> awaiting review.</p><% } %>
+  </div>
+  <% if (!entries.length) { %><p class="staff-panel">No field submissions are awaiting review.</p><% } %>
+  <div class="staff-stack">
+    <% for (const entry of entries) { %>
+      <article class="staff-panel">
+        <h2><%= entry.project_name || entry.business_name || 'Field entry' %></h2>
+        <p class="staff-record-meta"><%= entry.entry_type === 'field_visit' ? 'Field visit' : 'Business report' %> · <%= entry.entry_date %> · <%= entry.recorded_by_username %></p>
+        <dl class="staff-details">
+          <% for (const [key, label] of Object.entries({ location: 'Location', people_served: 'People served', latitude: 'Latitude', longitude: 'Longitude', employee_count: 'Employees', hours_worked: 'Hours worked', monthly_revenue: 'Revenue (SBD)', note: 'Notes' })) { %>
+            <% if (entry[key] != null) { %><div><dt><%= label %></dt><dd><%= entry[key] %></dd></div><% } %>
+          <% } %>
+          <div><dt>Consent recorded</dt><dd><%= entry.consent_recorded ? 'Yes' : 'No' %></dd></div>
+        </dl>
+        <% const ownPhotos = photos.filter(photo => photo.field_entry_id === entry.field_entry_id); %>
+        <% if (ownPhotos.length) { %>
+          <div class="staff-actions staff-review-media">
+            <% for (const [index, photo] of ownPhotos.entries()) { %>
+              <a class="button button-quiet button-small" href="/admin/field-review/photos/<%= entry.client_uuid %>/<%= photo.file_name.slice(0,-4) %>">Review private photo <%= index + 1 %></a>
+            <% } %>
+          </div>
+        <% } %>
+        <form method="post" action="/admin/field-review/<%= entry.client_uuid %>" class="staff-actions">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="button" name="decision" value="approved">Approve entry</button>
+          <button class="button staff-danger" name="decision" value="rejected">Reject entry</button>
+        </form>
+      </article>
+    <% } %>
+  </div>
+</main>
+</body>
+</html>

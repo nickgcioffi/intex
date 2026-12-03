@@ -1,26 +1,28 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Editor access | SRCA</title>
-  <link rel="stylesheet" href="/css/styles.css">
-</head>
-<body>
-  <main class="shell section-tight">
-    <h1>Editor access</h1>
-    <p><a href="/dashboard">Back to staff dashboard</a></p>
-    <% if (!accounts.length) { %><p>No active field staff accounts.</p><% } %>
+<%- include('../partials/staff-head', { title: 'Editor access' }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
+    <div class="staff-title-row">
+      <h1>Editor access</h1>
+      <%- include('../partials/logout', { csrfToken }) %>
+    </div>
+    <p class="lead">Choose which active field staff can edit and publish business descriptions.</p>
+  </div>
+  <% if (!accounts.length) { %><p class="staff-panel">No active field staff accounts.</p><% } %>
+  <div class="staff-stack">
     <% accounts.forEach(account => { %>
-      <form method="post" action="/admin/editor-access/<%= account.user_id %>">
+      <form class="staff-panel staff-record" method="post" action="/admin/editor-access/<%= account.user_id %>">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <p><strong><%= account.username %></strong> · <%= account.can_edit_content ? 'Editor access enabled' : 'Field access only' %></p>
-        <button class="button" type="submit" name="action" value="<%= account.can_edit_content ? 'revoke' : 'grant' %>">
+        <div>
+          <strong><%= account.username %></strong>
+          <p class="staff-record-meta"><%= account.can_edit_content ? 'Editor access enabled' : 'Field access only' %></p>
+        </div>
+        <button class="button<%= account.can_edit_content ? ' staff-danger' : ' button-quiet' %>" type="submit" name="action" value="<%= account.can_edit_content ? 'revoke' : 'grant' %>">
           <%= account.can_edit_content ? 'Revoke editor access' : 'Grant editor access' %>
         </button>
       </form>
     <% }); %>
-    <%- include('../partials/logout', { csrfToken }) %>
-  </main>
+  </div>
+</main>
 </body>
 </html>

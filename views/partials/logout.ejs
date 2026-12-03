@@ -1,5 +1,5 @@
 <%# Protected routes supply csrfToken for both account actions. %>
-<div style="display: flex; flex-wrap: wrap; gap: .5rem;">
+<div class="account-actions" style="display: flex; flex-wrap: wrap; gap: .5rem;">
   <form method="post" action="/logout">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <button type="submit">Log out</button>

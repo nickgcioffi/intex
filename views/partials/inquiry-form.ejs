@@ -1,92 +1,92 @@
-<form class="contact-form" method="post" action="/contact" data-demo-form>
-  <p class="notice field-wide">Preview only. Use sample information to try the form.</p>
+<form class="contact-form" method="post" action="<%= page %>">
+  <% if (sent) { %>
+    <p class="notice field-wide" role="status">Thank you. Your inquiry has been sent.</p>
+  <% } %>
+  <% if (errors.length) { %>
+    <div class="notice field-wide" role="alert">
+      <ul>
+        <% for (const error of errors) { %><li><%= error %></li><% } %>
+      </ul>
+    </div>
+  <% } %>
+  <% if (!csrfToken) { %>
+    <p class="notice field-wide">The inquiry form is temporarily unavailable. Please try again later.</p>
+  <% } else { %>
+    <% const requiredMark = '<span class="required-mark" aria-hidden="true">*</span>'; %>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <p class="field-hint field-wide">Fields marked with an asterisk are required.</p>
 
-  <div class="field field-wide">
-    <label for="inquiry-type">I’m interested in <span class="field-status">(required)</span></label>
-    <select id="inquiry-type" name="inquiryType" required>
-      <option value="">Choose a topic</option>
-      <option value="donor">Individual donor</option>
-      <option value="funder">Institutional funder</option>
-      <option value="university">University team</option>
-      <option value="business">Business or organization</option>
-      <option value="volunteer/mentor">Volunteer or mentor</option>
-      <option value="other">Other</option>
-    </select>
-  </div>
+    <div class="field field-wide">
+      <label for="inquiry-type">I’m interested in <%- requiredMark %></label>
+      <select id="inquiry-type" name="inquiryType" required>
+        <option value="">Choose a topic</option>
+        <% for (const [value, label] of Object.entries(inquiryTypes)) { %>
+          <option value="<%= value %>" <%= form.inquiryType === value ? 'selected' : '' %>><%= label %></option>
+        <% } %>
+      </select>
+    </div>
 
-  <div class="field">
-    <label for="full-name">Your name <span class="field-status">(required)</span></label>
-    <input id="full-name" name="name" autocomplete="name" required>
-  </div>
+    <% for (const [name, label, autocomplete, required, type] of [
+      ['first_name', 'First name', 'given-name', true, 'text'],
+      ['last_name', 'Last name', 'family-name', true, 'text'],
+      ['email', 'Email address', 'email', true, 'email'],
+      ['phone', 'Phone number', 'tel', false, 'tel'],
+      ['organization', 'Organization', 'organization', false, 'text'],
+      ['role', 'Role', 'organization-title', false, 'text'],
+      ['country', 'Country', 'country-name', true, 'text'],
+      ['state', 'State or province', 'address-level1', false, 'text'],
+    ]) { %>
+      <div class="field">
+        <label for="inquiry-<%= name %>"><%= label %> <% if (required) { %><%- requiredMark %><% } %></label>
+        <input id="inquiry-<%= name %>" name="<%= name %>" type="<%= type %>" autocomplete="<%= autocomplete %>"
+          maxlength="<%= limits[name] %>" value="<%= form[name] %>" <%= required ? 'required' : '' %>>
+      </div>
+    <% } %>
 
-  <div class="field">
-    <label for="email">Email address <span class="field-status">(required)</span></label>
-    <input id="email" type="email" name="email" autocomplete="email" required>
-  </div>
+    <div class="field field-wide">
+      <label for="support">How would you like to help? <%- requiredMark %></label>
+      <select id="support" name="support" required>
+        <option value="">Choose a type of support</option>
+        <% for (const option of supportTypes) { %>
+          <option <%= form.support === option ? 'selected' : '' %>><%= option %></option>
+        <% } %>
+      </select>
+    </div>
 
-  <div class="field">
-    <label for="organization">Organization and role <span class="field-status">(optional)</span></label>
-    <input id="organization" name="organization" autocomplete="organization-title">
-  </div>
+    <fieldset class="field field-wide" data-required-checkbox-group aria-describedby="pillars-hint">
+      <legend>Pillars of interest <%- requiredMark %></legend>
+      <span class="field-hint" id="pillars-hint">Select at least one.</span>
+      <% for (const pillar of pillars) { %>
+        <label class="consent">
+          <input type="checkbox" name="pillars" value="<%= pillar.pillar_id %>"
+            <%= form.pillars.includes(String(pillar.pillar_id)) ? 'checked' : '' %>>
+          <span><%= pillar.name %></span>
+        </label>
+      <% } %>
+    </fieldset>
 
-  <div class="field">
-    <label for="country">Country / state <span class="field-status">(required)</span></label>
-    <input id="country" name="country" autocomplete="country-name" required>
-  </div>
+    <div class="field field-wide">
+      <label for="message">Your message <%- requiredMark %></label>
+      <textarea id="message" name="message" maxlength="<%= limits.message %>" required><%= form.message %></textarea>
+    </div>
 
-  <div class="field field-wide">
-    <label for="support">How would you like to help? <span class="field-status">(required)</span></label>
-    <select id="support" name="support" required>
-      <option value="">Choose a type of support</option>
-      <option>Funding</option>
-      <option>Student projects</option>
-      <option>Mentoring</option>
-      <option>Expertise</option>
-      <option>In-kind support</option>
-      <option>Partnership idea</option>
-    </select>
-  </div>
+    <div class="field field-wide">
+      <label class="consent">
+        <input type="checkbox" name="contactConsent" required <%= form.contactConsent ? 'checked' : '' %>>
+        <span>I agree to be contacted about this inquiry. <%- requiredMark %></span>
+      </label>
+    </div>
 
-  <fieldset class="field field-wide" data-required-checkbox-group aria-describedby="pillars-hint">
-    <legend>Pillars of interest <span class="field-status">(required)</span></legend>
-    <span class="field-hint" id="pillars-hint">Select at least one.</span>
+    <div class="field field-wide">
+      <label class="consent">
+        <input type="checkbox" name="newsletter" <%= form.newsletter ? 'checked' : '' %>>
+        <span>Send me occasional updates about SR&amp;C’s work.</span>
+      </label>
+    </div>
 
-    <label class="consent">
-      <input type="checkbox" name="pillars" value="Education">
-      <span>Education</span>
-    </label>
-    <label class="consent">
-      <input type="checkbox" name="pillars" value="Basic human needs">
-      <span>Basic human needs</span>
-    </label>
-    <label class="consent">
-      <input type="checkbox" name="pillars" value="Job creation">
-      <span>Job creation</span>
-    </label>
-  </fieldset>
-
-  <div class="field field-wide">
-    <label for="message">Your message <span class="field-status">(required)</span></label>
-    <textarea id="message" name="message" required></textarea>
-  </div>
-
-  <div class="field field-wide">
-    <label class="consent">
-      <input type="checkbox" name="contactConsent" required>
-      <span>I agree to be contacted about this inquiry. <span class="field-status">(required)</span></span>
-    </label>
-  </div>
-
-  <div class="field field-wide">
-    <label class="consent">
-      <input type="checkbox" name="newsletter">
-      <span>Send me occasional updates about SR&amp;C’s work. <span class="field-status">(optional)</span></span>
-    </label>
-  </div>
-
-  <p class="field-hint field-wide">
-    Read our <a href="/privacy">Privacy Policy</a> for details on how we handle personal information.
-  </p>
-  <p class="form-message field-wide" data-form-message tabindex="-1" aria-live="polite" hidden></p>
-  <button class="button field-wide" type="submit">Preview inquiry</button>
+    <p class="field-hint field-wide">
+      Read our <a href="/privacy">Privacy Policy</a> for details on how we handle personal information.
+    </p>
+    <button class="button field-wide" type="submit">Send inquiry</button>
+  <% } %>
 </form>

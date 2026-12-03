@@ -1,0 +1,120 @@
+<section class="staff-panel staff-section" aria-labelledby="triage-title">
+  <% const recommendation = triage?.suggestion; %>
+  <h2 id="triage-title"><%= recommendation ? 'Review recommendations' : 'Manual triage' %></h2>
+  <% if (recommendation) { %>
+    <p class="staff-notice">AI recommendations are ready for staff review. Suspected spam is advisory.</p>
+  <% } else if (!aiConfigured) { %>
+    <p class="staff-notice">AI triage is unavailable. You can classify this inquiry and draft a reply below.</p>
+  <% } else if (['queued', 'processing'].includes(triage?.state)) { %>
+    <p class="staff-notice">AI assessment in progress. Reload this page for the result, or continue manually.</p>
+  <% } else { %>
+    <% if (triage?.state === 'failed') { %>
+      <p class="staff-notice staff-notice-warning">AI assessment failed (<%= triage.last_error %>). You can retry or continue manually.</p>
+    <% } %>
+    <form method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/assess">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="button button-outline button-small"><%= triage ? 'Retry AI assessment' : 'Request AI assessment' %></button>
+    </form>
+  <% } %>
+  <form class="staff-form" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/review">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="review_id" value="<%= review?.review_id || '' %>">
+    <input type="hidden" name="has_suggestion" value="<%= Boolean(recommendation) %>">
+    <div class="inquiry-review-grid">
+      <% for (const [key, field] of Object.entries(triageFields)) {
+        const suggested = recommendation?.[key];
+        const edited = review?.approved_values?.[key] ?? suggested;
+      %>
+        <section class="inquiry-review-card field<%= field.choices ? '' : ' inquiry-review-draft' %>" aria-labelledby="review-field-<%= key %>">
+          <h3 id="review-field-<%= key %>"><%= field.label %></h3>
+          <% if (recommendation && field.choices) { %>
+            <p class="inquiry-review-source"><span>AI suggestion</span><strong><%= field.choices[String(suggested)] %></strong></p>
+          <% } else if (recommendation) { %>
+            <details class="inquiry-review-source">
+              <summary>View original AI draft</summary>
+              <p class="inquiry-message"><%= suggested %></p>
+            </details>
+          <% } %>
+          <label for="action-<%= key %>" id="review-decision-<%= key %>">Decision</label>
+          <select id="action-<%= key %>" name="action_<%= key %>" aria-labelledby="review-field-<%= key %> review-decision-<%= key %>" required>
+            <option value="">Choose a decision</option>
+            <% if (recommendation) { %>
+              <option value="accept">Accept suggestion</option>
+              <option value="modify">Use edited value</option>
+              <option value="reject">Reject suggestion</option>
+            <% } else { %>
+              <option value="manual">Use entered value</option>
+              <option value="reject">Skip this field</option>
+            <% } %>
+          </select>
+          <% if (field.choices) { %>
+            <label for="value-<%= key %>"><%= recommendation ? 'Edited value' : field.label %></label>
+            <select id="value-<%= key %>" name="value_<%= key %>">
+              <option value="">Choose a value</option>
+              <% for (const [value, label] of Object.entries(field.choices)) { %>
+                <option value="<%= value %>" <%= value === String(edited) ? 'selected' : '' %>><%= label %></option>
+              <% } %>
+            </select>
+          <% } else { %>
+            <label for="value-<%= key %>"><%= recommendation ? 'Edit reply draft' : 'Write reply draft' %></label>
+            <textarea id="value-<%= key %>" name="value_<%= key %>" maxlength="3000" rows="9"><%= edited || '' %></textarea>
+          <% } %>
+        </section>
+      <% } %>
+    </div>
+    <div class="inquiry-review-footer">
+      <div class="staff-actions">
+        <button type="submit" class="button">Save staff review</button>
+        <% if (recommendation) { %>
+          <button type="submit" class="button button-quiet" name="review_mode" value="approve-all" formnovalidate
+            aria-describedby="approve-all-help">Approve all AI suggestions</button>
+        <% } %>
+      </div>
+      <% if (recommendation) { %>
+        <p id="approve-all-help" class="field-hint">Approve all saves the original AI suggestions and draft. Sending the reply requires a separate confirmation.</p>
+      <% } %>
+    </div>
+  </form>
+</section>
+
+<% if (review) { %>
+  <section class="staff-panel staff-section">
+    <h2>Saved staff review</h2>
+    <p>Reviewed by <%= review.reviewed_by %> at <%= review.reviewed_at.toISOString().slice(0, 16).replace('T', ' ') %> UTC.</p>
+    <dl class="inquiry-details">
+      <% for (const [key, field] of Object.entries(triageFields)) {
+        const value = review.approved_values[key]; %>
+        <dt><%= field.label %></dt>
+        <dd class="inquiry-message"><%= value === null ? 'Skipped' : field.choices ? field.choices[String(value)] : value %></dd>
+      <% } %>
+    </dl>
+    <% if (review.approved_values.draft && emailConfigured) { %>
+      <form class="staff-form" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>/send-response">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="review_id" value="<%= review.review_id %>">
+        <label class="consent"><input type="checkbox" name="confirm" value="yes" required>
+          <span>I approve the response above for delivery to <%= inquiry.email %>.</span>
+        </label>
+        <button type="submit" class="button button-small">Approve and queue email</button>
+      </form>
+    <% } else if (review.approved_values.draft) { %>
+      <p>Email requires Resend, a valid recipient, and consent to contact.</p>
+    <% } %>
+  </section>
+<% } %>
+
+<section class="staff-panel staff-section">
+  <h2>Email activity</h2>
+  <% if (!emails.length) { %><p>No email activity recorded.</p><% } %>
+  <% if (emails.length) { %>
+    <% const names = { acknowledgment: 'Acknowledgment', assignment: 'Assignment', reminder: 'Overdue reminder', response: 'Staff-approved reply' }; %>
+    <ul>
+      <% for (const email of emails) { %>
+        <li><strong><%= names[email.kind] %></strong> · <%= (email.provider_event || email.state).replaceAll('_', ' ') %>
+          <% if (email.last_error) { %> · <%= email.last_error %><% } %>
+          <% if (email.approved_by) { %> · Approved by <%= email.approved_by %><% } %>
+        </li>
+      <% } %>
+    </ul>
+  <% } %>
+</section>

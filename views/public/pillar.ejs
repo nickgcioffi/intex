@@ -6,9 +6,12 @@
       title: 'Learning opens the door to possibility.',
       summary: 'Support for learning can help children, young people, and adults build skills, confidence, and new choices for the future.',
       focus: ['Learning access and participation', 'Practical and vocational skills', 'Support shaped with local educators'],
-      project: 'Community learning support',
-      image: 'photo-1509062522246-3755977927d7',
-      imageAlt: 'Sample classroom photo for a site concept'
+      story: {
+        title: 'Making time for learning after school',
+        summary: 'In this example, local educators organize an after-school study group. Students can bring questions from class, build a regular study routine, and get help close to home.',
+        image: 'photo-1509062522246-3755977927d7',
+        imageAlt: 'Sample photo of a classroom'
+      }
     },
     'basic-needs': {
       name: 'Basic human needs',
@@ -16,9 +19,12 @@
       title: 'The essentials make everything else possible.',
       summary: 'Reliable access to clean water, safe shelter, and other essentials gives families a stronger foundation for daily life and future plans.',
       focus: ['Clean water access', 'Safe shelter and practical support', 'Community-led priorities'],
-      project: 'Water access partnership',
-      image: 'photo-1518837695005-2083093ee35b',
-      imageAlt: 'Sample water and coastline image for a site concept'
+      story: {
+        title: 'Bringing clean water closer to home',
+        summary: 'In this example, families identify the long walk to collect water as a priority. Community members and local partners work together to plan a closer water collection point and agree on how to maintain it.',
+        image: 'photo-1518837695005-2083093ee35b',
+        imageAlt: 'Sample photo of a coastline'
+      }
     },
     'job-creation': {
       name: 'Job creation',
@@ -26,9 +32,12 @@
       title: 'A first job can be the start of something bigger.',
       summary: 'SR&C’s enterprise model starts small businesses and hires community members, helping people build work experience before running a business of their own.',
       focus: ['Local businesses with a community purpose', 'Paid work and practical experience', 'Progress toward self-sustaining enterprises'],
-      project: 'First-job enterprise pathway',
-      image: 'photo-1521737711867-e3b97375f902',
-      imageAlt: 'Sample team photo for a site concept'
+      story: {
+        title: 'Learning how to run a business through a first job',
+        summary: 'In this example, a new employee at a local business learns to track stock, serve customers, and record daily sales. Those responsibilities give them practical experience they can draw on when planning a business of their own.',
+        image: 'photo-1521737711867-e3b97375f902',
+        imageAlt: 'Sample photo of a team working together'
+      }
     }
   };
 
@@ -44,7 +53,6 @@
           <p class="eyebrow"><%= pillar.eyebrow %> · Our work</p>
           <h1><%= pillar.title %></h1>
           <p class="lead"><%= pillar.summary %></p>
-          <span class="demo-label">Pillar overview · sample project content</span>
         </div>
       </section>
 
@@ -53,44 +61,17 @@
           <p class="eyebrow">How we approach this</p>
           <h2><%= pillar.name %>, shaped by local priorities.</h2>
           <p class="muted">The work begins with the needs and ideas people identify for their community. SR&amp;C can bring together local knowledge, practical support, and partners who are ready to contribute over time.</p>
-          <p class="muted">The example below is placeholder content to show how an approved project story and results could appear on this page.</p>
           <a class="button" href="/getinvolved?type=donor">Support this pillar</a>
         </div>
+
         <div class="pillar-detail-card">
           <span class="demo-label">Focus areas to confirm</span>
           <h3 style="margin-top:13px">Where the work can make a difference</h3>
           <ul>
             <% pillar.focus.forEach(item => { %>
               <li><%= item %></li>
-            <% }) %>
+            <% }); %>
           </ul>
-        </div>
-      </section>
-
-      <section class="section-tight shell">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">Example project</p>
-            <h2><%= pillar.project %></h2>
-          </div>
-          <p>Replace this sample with a reviewed project description, location, and approved images.</p>
-        </div>
-        <div class="story-feature">
-          <div class="story-image">
-            <img
-              src="https://images.unsplash.com/<%= pillar.image %>?auto=format&amp;fit=crop&amp;w=900&amp;q=72"
-              alt="<%= pillar.imageAlt %>"
-              loading="lazy"
-              width="900"
-              height="650">
-          </div>
-          <div class="story-copy">
-            <span class="demo-label">Illustrative project</span>
-            <p class="eyebrow" style="margin-top:15px"><%= pillar.name %> · location to confirm</p>
-            <h2>Progress grows when people shape it together.</h2>
-            <p>This example profile is a layout placeholder. In the finished site, visitors will see the project’s goals, a story with consent, and approved results with an as-of date.</p>
-            <a class="text-link" href="/impact-map">View the impact map <span aria-hidden="true">→</span></a>
-          </div>
         </div>
       </section>
 
@@ -101,6 +82,32 @@
           <p>Explore how your organization, university, or business could support this work.</p>
           <a class="button" href="/getinvolved">Find a way to partner</a>
         </div>
+      </section>
+
+      <section class="section-tight shell" aria-labelledby="success-stories-title">
+        <div class="section-head">
+          <h2 id="success-stories-title">Success Stories</h2>
+        </div>
+
+        <article class="story-feature">
+          <div class="story-image">
+            <img
+              src="https://images.unsplash.com/<%= pillar.story.image %>?auto=format&amp;fit=crop&amp;w=900&amp;q=72"
+              alt="<%= pillar.story.imageAlt %>"
+              loading="lazy"
+              width="900"
+              height="650">
+          </div>
+
+          <div class="story-copy">
+            <span class="demo-label">Sample story</span>
+            <h3><%= pillar.story.title %></h3>
+            <p><%= pillar.story.summary %></p>
+            <a class="text-link" href="/impact-map">
+              View the impact map <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </article>
       </section>
     </main>
 

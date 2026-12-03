@@ -1,1 +1,94 @@
-<%# Staff open a CRM record from inquiries.ejs to view contact information, add notes or contacts, assign an owner, and update the inquiry status. %>
+<%- include('../partials/staff-head', { title: 'Inquiry details' }) %>
+<main id="main">
+  <div class="staff-overview">
+    <div class="shell staff-title-row">
+      <div>
+        <a class="text-link" href="/admin/inquiries">← Inquiry inbox</a>
+        <h1><%= [inquiry.first_name, inquiry.last_name].filter(Boolean).join(' ') || 'Inquiry ' + inquiry.inquiry_id %></h1>
+      </div>
+      <%- include('../partials/logout', { csrfToken }) %>
+    </div>
+  </div>
+  <div class="shell staff-workspace">
+    <% const resultMessages = {
+      saved: 'Inquiry updated.', 'assessment-queued': 'AI assessment requested.',
+      'response-recorded': 'Staff response recorded.', 'review-saved': 'Staff review saved.',
+      'recommendations-approved': 'All AI suggestions approved and saved.',
+      'email-queued': 'Approved response queued for email.', 'email-already-queued': 'This response already has an email record.',
+    }; %>
+    <% if (Object.hasOwn(resultMessages, result)) { %><p class="staff-notice" role="status"><%= resultMessages[result] %></p><% } %>
+    <% if (inquiry.overdue) { %>
+      <p class="staff-notice staff-notice-warning">Awaiting a staff response for at least five business days.</p>
+    <% } %>
+    <div class="staff-grid staff-grid-priority">
+      <section class="staff-panel">
+        <h2>Submission</h2>
+        <div class="inquiry-submission-message">
+          <h3>Original message</h3>
+          <p class="inquiry-message"><%= inquiry.message || '—' %></p>
+        </div>
+        <dl class="inquiry-details">
+          <% for (const [label, value] of [
+            ['Email', inquiry.email], ['Phone', inquiry.phone],
+            ['Topic', Object.hasOwn(inquiryTypes, inquiry.inquiry_type) ? inquiryTypes[inquiry.inquiry_type] : inquiry.inquiry_type],
+            ['Organization', [inquiry.organization, inquiry.role].filter(Boolean).join(' · ')],
+            ['Location', [inquiry.state, inquiry.country].filter(Boolean).join(', ')],
+            ['Pillars', pillars.join(', ')], ['Support', support.join(', ')],
+            ['Received', inquiry.received_date], ['Source page', inquiry.source_page],
+            ['Consent to contact', inquiry.consent_to_be_contacted ? 'Yes' : 'No'],
+            ['Newsletter opt-in', inquiry.newsletter_opt_in ? 'Yes' : 'No'],
+          ]) { %>
+            <dt><%= label %></dt><dd><%= value || '—' %></dd>
+          <% } %>
+        </dl>
+      </section>
+      <section class="staff-panel">
+        <h2>Follow-up</h2>
+        <form class="staff-form" method="post" action="/admin/inquiries/<%= inquiry.inquiry_id %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="field">
+            <label for="status">Status</label>
+            <select id="status" name="status" required>
+              <% const currentStatus = inquiryStatus(inquiry.status); %>
+              <% if (!inquiryStatuses.includes(currentStatus)) { %>
+                <option value="" selected disabled><%= currentStatus %> · choose a status</option>
+              <% } %>
+              <% for (const status of inquiryStatuses) { %>
+                <option <%= currentStatus === status ? 'selected' : '' %>><%= status %></option>
+              <% } %>
+            </select>
+          </div>
+          <div class="field">
+            <label for="owner">Owner</label>
+            <select id="owner" name="owner">
+              <option value="">Unassigned</option>
+              <% const currentOwner = inquiry.assigned_staff_username; %>
+              <% if (currentOwner && !owners.some(owner => owner.username === currentOwner)) { %>
+                <option value="<%= currentOwner %>" selected><%= currentOwner %> · unavailable for reassignment</option>
+              <% } %>
+              <% for (const owner of owners) { %>
+                <option value="<%= owner.username %>" <%= owner.username === currentOwner ? 'selected' : '' %>>
+                  <%= [owner.first_name, owner.last_name].filter(Boolean).join(' ') || owner.username %> (<%= owner.username %>)
+                </option>
+              <% } %>
+            </select>
+          </div>
+          <div class="field">
+            <label for="notes">Internal notes</label>
+            <textarea id="notes" name="notes" maxlength="4000"><%= inquiry.internal_notes || '' %></textarea>
+          </div>
+          <button class="button" type="submit">Save inquiry</button>
+        </form>
+        <% if (ready) { %>
+          <form method="post" class="staff-section" action="/admin/inquiries/<%= inquiry.inquiry_id %>/record-response">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="button button-outline button-small" type="submit">Record a response sent outside INTEX</button>
+          </form>
+        <% } %>
+      </section>
+    </div>
+    <% if (ready) { %><%- include('../partials/inquiry-triage') %><% } %>
+  </div>
+</main>
+</body>
+</html>
