@@ -29,6 +29,32 @@ const allowedFieldRoles = [...staffRoles, ...fieldRoles];
 const staffRoleLabels = new Map([
     ['admin', 'Administrator'], ['editor', 'Editor'], ['field_staff', 'Field staff'], ['viewer', 'Viewer'], ['staff', 'Staff'],
 ]);
+const pillarImpactScopes = {
+    education: 'education',
+    'basic-needs': 'basic human needs',
+    'job-creation': 'job creation',
+};
+const impactMetricDefinitions = [
+    { key: 'projects', dateKey: 'project_date', label: 'Projects with reported visits', empty: 'No visits recorded', emptyValue: 0 },
+    { key: 'businesses', dateKey: 'business_date', label: 'Businesses with reports', empty: 'No reports recorded', emptyValue: 0 },
+    { key: 'employees', dateKey: 'employment_date', label: 'Employees in latest reports', empty: 'No dated headcounts recorded', emptyValue: null },
+    { key: 'businesses_with_headcounts', dateKey: 'employment_date', label: 'Businesses with dated headcounts', empty: 'No dated headcounts recorded', emptyValue: 0 },
+];
+
+function impactReport(results, scope) {
+    const row = results?.get(scope);
+    const isPillar = scope !== 'all';
+    const definitions = !isPillar || scope === pillarImpactScopes['job-creation']
+        ? impactMetricDefinitions : impactMetricDefinitions.slice(0, 1);
+    return {
+        available: results !== null,
+        isPillar,
+        asOf: [row?.project_date, row?.business_date].filter(Boolean).sort().at(-1),
+        metrics: definitions.map(({ key, dateKey, label, empty, emptyValue }) => ({
+            label, empty, value: results ? (row?.[key] ?? emptyValue) : null, date: row?.[dateKey],
+        })),
+    };
+}
 
 function databaseConfig(env = process.env) {
     if (!env.DATABASE_URL && !env.DB_NAME) return null;
@@ -1186,9 +1212,65 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
-    app.get('/', (req, res) => {
-        res.render('public/index', {
-        });
+    function publicFieldEntries() {
+        return database('field_entries as entry')
+            .where({ 'entry.review_status': 'approved', 'entry.consent_recorded': true });
+    }
+
+    async function loadImpactMetrics(byPillar = false) {
+        if (!database) return null;
+
+        const reportedEntries = publicFieldEntries()
+            .select('entry.field_entry_id', 'entry.entry_type', 'entry.date', 'entry.project_id', 'entry.business_id', 'entry.employee_count');
+
+        if (byPillar) {
+            // A project's current pillar applies to all its visits. The business report
+            // workflow has no pillar assignment, so its enterprise metrics belong to Job Creation.
+            reportedEntries.leftJoin('projects as project', 'project.project_id', 'entry.project_id')
+                .leftJoin('pillars as pillar', 'pillar.pillar_id', 'project.pillar_id')
+                .select(database.raw(`
+                    case when entry.entry_type = ? then ? else lower(btrim(pillar.name)) end as scope
+                `, ['business_report', pillarImpactScopes['job-creation']]));
+        } else {
+            reportedEntries.select(database.raw('?::text as scope', ['all']));
+        }
+
+        const scopes = byPillar ? Object.values(pillarImpactScopes) : ['all'];
+        const activity = database('reported_entries').whereIn('scope', scopes).groupBy('scope').select('scope', database.raw(`
+            count(distinct project_id) filter (where entry_type = ?) as projects,
+            to_char(max(date) filter (where entry_type = ? and project_id is not null), 'YYYY-MM-DD') as project_date,
+            count(distinct business_id) filter (where entry_type = ?) as businesses,
+            to_char(max(date) filter (where entry_type = ? and business_id is not null), 'YYYY-MM-DD') as business_date
+        `, ['field_visit', 'field_visit', 'business_report', 'business_report']));
+
+        // A report without a headcount does not replace the latest recorded count.
+        // Use the entry ID to break ties between reports dated the same day.
+        const latestHeadcounts = database('reported_entries')
+            .distinctOn('business_id')
+            .select('scope', 'employee_count', 'date')
+            .where({ entry_type: 'business_report' })
+            .whereNotNull('business_id').whereNotNull('date').where('employee_count', '>=', 0)
+            .orderBy('business_id').orderBy('date', 'desc').orderBy('field_entry_id', 'desc');
+        const employment = database('latest_headcounts').groupBy('scope').select('scope', database.raw(`
+            sum(employee_count) as employees,
+            count(*) as businesses_with_headcounts,
+            to_char(max(date), 'YYYY-MM-DD') as employment_date
+        `));
+
+        try {
+            const rows = await database.with('reported_entries', reportedEntries)
+                .with('latest_headcounts', latestHeadcounts)
+                .from(activity.as('activity')).leftJoin(employment.as('employment'), 'employment.scope', 'activity.scope')
+                .select('activity.*', 'employment.employees', 'employment.businesses_with_headcounts', 'employment.employment_date');
+            return new Map(rows.map(row => [row.scope, row]));
+        } catch (error) {
+            console.error('Public impact metrics unavailable:', error.name, error.code);
+            return null;
+        }
+    }
+
+    app.get('/', async (_req, res) => {
+        res.render('public/index', { report: impactReport(await loadImpactMetrics(), 'all') });
     });
 
     app.get('/about', (req, res) => {
@@ -1289,11 +1371,10 @@ function createApp({ database, env = process.env, version = release.version, ses
         let mapUnavailable = false;
         if (database) {
             try {
-                const entries = await database('field_entries as entry')
+                const entries = await publicFieldEntries()
                     .leftJoin('projects as project', 'project.project_id', 'entry.project_id')
                     .leftJoin('business', 'business.business_id', 'entry.business_id')
                     .leftJoin('pillars as pillar', 'pillar.pillar_id', 'entry.pillar_id')
-                    .where({ 'entry.review_status': 'approved', 'entry.consent_recorded': true })
                     .whereBetween('entry.latitude', [-90, 90])
                     .whereBetween('entry.longitude', [-180, 180])
                     .orderByRaw('entry.date DESC NULLS LAST')
@@ -1381,16 +1462,17 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
-    app.get('/ourwork', (req, res) => {
-        res.render('public/ourwork', {
-        });
+    app.get('/ourwork', async (_req, res) => {
+        const results = await loadImpactMetrics(true);
+        const reports = Object.fromEntries(Object.entries(pillarImpactScopes)
+            .map(([id, scope]) => [id, impactReport(results, scope)]));
+        res.render('public/ourwork', { reports });
     });
 
-    app.get('/pillar/:id', (req, res) => {
-        const pillarId = req.params.id;
-        res.render('public/pillar', {
-            pillarId: pillarId
-        });
+    app.get('/pillar/:id', async (req, res) => {
+        const pillarId = Object.hasOwn(pillarImpactScopes, req.params.id) ? req.params.id : 'education';
+        const report = impactReport(await loadImpactMetrics(true), pillarImpactScopes[pillarId]);
+        res.render('public/pillar', { pillarId, report });
     });
 
     app.get('/university-application', (req, res) => {
