@@ -10,7 +10,7 @@ trap 'rm -rf "$stage"' EXIT
 cp index.js package.json package-lock.json Procfile "$stage/"
 cp -R src views css lib "$stage/"
 if [[ -d public ]]; then cp -R public "$stage/public"; fi
-cp -R .ebextensions "$stage/.ebextensions"
+cp -R .ebextensions .platform "$stage/"
 printf '{"version":"%s"}\n' "$version" > "$stage/version.json"
 output="$PWD/dist/application.zip"
 rm -f "$output"

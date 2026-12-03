@@ -5,7 +5,7 @@
     <h1>Application received</h1>
     <p>Thank you for applying for <strong><%= receipt.title %></strong>. A staff member will review your application and reach out using the email address you provided.</p>
     <p>Bookmark your private link to check your application and submit progress reports if approved.</p>
-    <a class="button" href="/university-progress/<%= receipt.token %>">View your application status</a>
+    <a class="button" href="<%= receipt.statusPath %>">View your application status</a>
   <% } else { %>
     <h1><%= application.project_title %></h1>
     <p>Status: <strong><%= application.application_status %></strong></p>
