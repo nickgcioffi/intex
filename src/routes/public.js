@@ -1,6 +1,7 @@
 const { rateLimit } = require('express-rate-limit');
 const { attemptWindow, inquiryPages, pillarImpactScopes, impactMetricDefinitions, aboutContentKey,
     businessContentKey } = require('../const');
+const { documents, formatPublicationDate, renderDocument } = require('../content-documents');
 const { publicFieldEntries } = require('../database');
 const { addCuratedDetailPhoto, publicFieldPhotos } = require('../field-photos');
 const { csrfToken, requireCsrf } = require('../middleware/auth');
@@ -16,7 +17,7 @@ const demoLocations = [
     ...location,
     key: `project-demo-${location.id}`,
     category: location.pillar,
-    detailUrl: `/project/demo-${location.id}?demo=1`,
+    detailUrl: `/projtect/demo-${location.id}?demo=1`,
 }));
 
 // Turn a database result for one scope into the metrics and dates the page displays.
@@ -116,10 +117,18 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         });
     });
 
-    // Show the annual report page.
-    app.get('/annual-report', (_req, res) => {
-        res.render('public/annual-report');
-    });
+    for (const document of documents) {
+        app.get(document.key.page_url, async (_req, res) => {
+            const published = database ? await database('public_content')
+                .where({ ...document.key, publication_status: 'published' })
+                .orderBy('content_version', 'desc')
+                .first('content_body', database.raw("to_char(published_date, 'YYYY-MM-DD') AS published_date")) : null;
+            res.render('public/document-page', {
+                document, bodyHtml: renderDocument(published?.content_body ?? document.defaultBody),
+                publishedDate: published?.published_date, formatPublicationDate,
+            });
+        });
+    }
 
     // Show the governance overview page.
     app.get('/governance-overview', (_req, res) => {
@@ -193,18 +202,6 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
             console.error('Public business profile unavailable:', error.name, error.code);
             return renderProfile(503);
         }
-    });
-
-    // Show the public privacy policy.
-    app.get('/privacy', (req, res) => {
-        res.render('public/privacy', {
-        });
-    });
-
-    // Show the public terms of use.
-    app.get('/usage', (req, res) => {
-        res.render('public/usage', {
-        });
     });
 
     const inquiryPage = req => req.path.replace(/\/$/, '').toLowerCase();

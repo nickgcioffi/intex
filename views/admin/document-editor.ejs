@@ -1,0 +1,60 @@
+<%# Preview the saved draft with the same Markdown renderer as the public page. -%>
+<%- include('../partials/staff-head', { title: `${document.title} editor` }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/admin/content-editor"><span aria-hidden="true">←</span> Content editor</a>
+    <div class="staff-title-row">
+      <h1><%= document.title %> editor</h1>
+      <%- include('../partials/logout', { csrfToken }) %>
+    </div>
+    <p><a href="<%= document.key.page_url %>">View public page</a></p>
+  </div>
+
+  <div class="staff-stack">
+    <% if (canEdit) { %>
+      <section class="staff-panel" aria-labelledby="document-edit-title">
+        <h2 id="document-edit-title">Edit page content</h2>
+        <form method="post" action="<%= document.editorPath %>" class="staff-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="field">
+            <label for="body">Page content</label>
+            <p class="field-hint" id="document-format">Use Markdown. Start a section with <code>## Heading</code>, a bullet with <code>-</code>, or add a link with <code>[link text](https://example.org)</code>.</p>
+            <textarea id="body" name="body" rows="16" maxlength="<%= documentLengthLimit %>" aria-describedby="document-format" required><%= body %></textarea>
+          </div>
+          <button class="button" type="submit" name="action" value="save">Save draft</button>
+        </form>
+      </section>
+    <% } %>
+
+    <section class="staff-panel" aria-labelledby="document-preview-title">
+      <h2 id="document-preview-title"><%= draft ? 'Saved draft preview' : 'Current public copy' %></h2>
+      <div class="policy-copy document-copy"><%- previewHtml %></div>
+      <% if (draft && canPublish) { %>
+        <form class="staff-form" method="post" action="<%= document.editorPath %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
+          <button class="button button-quiet" type="submit" name="action" value="publish">Publish saved draft</button>
+        </form>
+      <% } else if (draft) { %>
+        <p>An editor or admin can publish your saved draft.</p>
+      <% } %>
+    </section>
+
+    <section class="staff-panel" aria-labelledby="document-history-title">
+      <h2 id="document-history-title">Published version history</h2>
+      <% if (!history.length) { %><p>No published versions yet.</p><% } %>
+      <% if (history.length) { %>
+        <ol class="staff-history">
+          <% history.forEach(version => { %>
+            <li><details>
+              <summary>Version <%= version.content_version %><%= version.publication_status === 'published' ? ' (current)' : '' %> · <time datetime="<%= version.published_date %>"><%= formatPublicationDate(version.published_date) %></time></summary>
+              <p class="staff-description"><%= version.content_body %></p>
+            </details></li>
+          <% }); %>
+        </ol>
+      <% } %>
+    </section>
+  </div>
+</main>
+</body>
+</html>
