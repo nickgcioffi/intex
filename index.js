@@ -1496,7 +1496,6 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         const points = [];
-        const pointsByEntry = new Map();
         let mapUnavailable = false;
         if (database) {
             try {
@@ -1534,23 +1533,6 @@ function createApp({ database, env = process.env, version = release.version, ses
                         longitude: Number(Number(entry.longitude).toFixed(2)),
                     };
                     points.push(point);
-                    if (entry.field_entry_id != null) pointsByEntry.set(entry.field_entry_id, point);
-                }
-
-                if (pointsByEntry.size) {
-                    const photos = await database('field_entry_photos as photo')
-                        .join('media as media', 'media.media_id', 'photo.media_id')
-                        .whereIn('photo.field_entry_id', [...pointsByEntry.keys()])
-                        .where({ 'media.consent_status': 'approved', 'media.publication_status': 'published' })
-                        .orderBy('media.media_id')
-                        .select('photo.field_entry_id', 'media.file_location', 'media.caption');
-
-                    for (const photo of photos) {
-                        const point = pointsByEntry.get(photo.field_entry_id);
-                        if (point.photoUrl || !/^\/images\/[a-z0-9-]+\.webp$/i.test(photo.file_location)) continue;
-                        point.photoUrl = photo.file_location;
-                        point.photoCaption = photo.caption;
-                    }
                 }
             } catch (error) {
                 console.error('Impact map unavailable:', error.name, error.code);
