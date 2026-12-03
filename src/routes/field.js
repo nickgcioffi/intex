@@ -5,24 +5,30 @@ const { pendingFieldReviews } = require('../database');
 const { csrfToken, requireCsrf, requireStaff, requireFieldAccess, canPublishContent } = require('../middleware/auth');
 const { submission, problem, uuid } = require('../../lib/field-submission');
 
+// Register the field app screens, sync API, and staff review routes.
 function registerFieldRoutes(app, database, requireLogin) {
+    // Open the field app at its canonical URL and supply a form token for this session.
     app.get('/field', requireLogin, requireFieldAccess, (req, res) => {
         if (req.path !== '/field/') return res.redirect('/field/');
         res.render('field/index', { csrfToken: csrfToken(req) });
     });
 
+    // Open the editor for a new field visit.
     app.get('/field/new-visit', requireLogin, requireFieldAccess, (_req, res) => {
         res.render('field/new-visit');
     });
 
+    // Open the editor for a business report.
     app.get('/field/business-report', requireLogin, requireFieldAccess, (_req, res) => {
         res.render('field/business-report');
     });
 
+    // Open the screen that lists local drafts and their sync status.
     app.get('/field/sync-status', requireLogin, requireFieldAccess, (_req, res) => {
         res.render('field/sync-status');
     });
 
+    // Open the screen for comparing a local draft with the server's saved version.
     app.get('/field/sync-conflict', requireLogin, requireFieldAccess, (_req, res) => {
         res.render('field/sync-conflict');
     });
@@ -40,6 +46,7 @@ function registerFieldRoutes(app, database, requireLogin) {
         return user;
     }
 
+    // Compare the offline vault's account ID with the signed-in account before accepting API requests.
     function requireVaultOwner(req, res, next) {
         if (req.get('X-Field-Account') !== String(res.locals.user.user_id)) {
             return res.status(403).json({ error: 'Sign in with the account that owns this offline vault.', signIn: true });
@@ -47,6 +54,7 @@ function registerFieldRoutes(app, database, requireLogin) {
         next();
     }
 
+    // Return the project and business choices that the field app can cache for offline use.
     app.get('/field/api/references', requireLogin, requireFieldAccess, requireVaultOwner, async (req, res) => {
         const references = await database.transaction(async trx => {
             await fieldAuthor(trx, req.session.userID, allowedFieldRoles);
@@ -63,6 +71,7 @@ function registerFieldRoutes(app, database, requireLogin) {
     const syncLimiter = rateLimit({ windowMs: 60000, limit: 120,
         keyGenerator: req => String(req.session.userID), standardHeaders: 'draft-8', legacyHeaders: false,
         message: { error: 'Too many submissions. Wait a minute and retry.' } });
+    // Receive a draft using its browser-generated ID. Check session ownership and request headers before reading the JSON body.
     app.put('/field/api/entries/:id', requireLogin, requireFieldAccess, requireVaultOwner, syncLimiter,
         (req, res, next) => {
             if (!req.session.csrfToken || req.get('X-CSRF-Token') !== req.session.csrfToken) {
@@ -76,6 +85,7 @@ function registerFieldRoutes(app, database, requireLogin) {
             const id = req.params.id;
             const result = await database.transaction(async trx => {
                 const author = await fieldAuthor(trx, req.session.userID, allowedFieldRoles);
+                // Look for this draft ID in the database. An identical retry gets the original receipt.
                 async function previousReceipt() {
                     const saved = await trx('field_entries').where({ client_uuid: id }).first('*', trx.raw('date::text as date'));
                     if (!saved) return null;
@@ -88,6 +98,7 @@ function registerFieldRoutes(app, database, requireLogin) {
                         'consent_recorded', 'review_status']) stored[key] = saved[key];
                     const links = await trx('field_entry_photos').where({ field_entry_id: saved.field_entry_id })
                         .join('media', 'media.media_id', 'field_entry_photos.media_id').orderBy('file_name').pluck('file_name');
+                    // If the same ID has different content, send back the saved version for comparison.
                     return { status: 409, receipt: { error: 'A different version of this entry is already saved.',
                         saved: { ...receipt, entry: stored, photos: links } } };
                 }
@@ -120,6 +131,7 @@ function registerFieldRoutes(app, database, requireLogin) {
             res.status(result.status).json(result.receipt);
         });
 
+    // List uploaded entries waiting for staff review, along with their linked photos.
     app.get('/admin/field-review', requireLogin, requireStaff, async (req, res) => {
         await fieldAuthor(database, req.session.userID, staffRoles);
         const entries = await pendingFieldReviews(database).leftJoin('projects as p', 'p.project_id', 'e.project_id')
@@ -134,6 +146,7 @@ function registerFieldRoutes(app, database, requireLogin) {
         });
     });
 
+    // Serve a photo linked to the specified field entry to signed-in staff.
     app.get('/admin/field-review/photos/:entry/:photo', requireLogin, requireStaff, async (req, res) => {
         if (!uuid.test(req.params.entry) || !uuid.test(req.params.photo)) return res.sendStatus(404);
         await fieldAuthor(database, req.session.userID, staffRoles);
@@ -145,6 +158,7 @@ function registerFieldRoutes(app, database, requireLogin) {
         res.set('X-Content-Type-Options', 'nosniff').type('image/jpeg').send(photo.photo_bytes);
     });
 
+    // Apply the requested review decision after checking the reviewer's current role.
     app.post('/admin/field-review/:id', requireLogin, requireStaff, requireCsrf, async (req, res) => {
         if (!uuid.test(req.params.id) || !['approved', 'rejected'].includes(req.body.decision)) return res.sendStatus(400);
         const changed = await database.transaction(async trx => {

@@ -1,3 +1,4 @@
+/* Style staff dashboards, forms, inbox tables, and review screens. */
 .staff-header { background: var(--white); border-bottom: 1px solid var(--line); }
 .staff-header-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 74px; padding-block: 10px; }
 .staff-header .brand-logo { width: clamp(132px, 24vw, 180px); }
@@ -89,6 +90,7 @@
 .staff-history summary { cursor: pointer; font-weight: 700; }
 .staff-history details p { margin: 8px 0 0; }
 
+/* Stack staff layouts as available screen width gets smaller. */
 @media (max-width: 850px) {
   .staff-table, .staff-table tbody { display: block; }
   .staff-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

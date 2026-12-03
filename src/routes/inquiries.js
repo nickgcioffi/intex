@@ -6,11 +6,14 @@ const { fields: triageFields, reviewValues } = require('../../lib/inquiry-ai');
 const { createInquiryWorkflow, enqueueEmail, markContacted, isEmail, overdueSql, triageTable, reviewTable, emailTable } =
     require('../../lib/inquiry-workflow');
 
+// Register the staff inquiry inbox and create the worker used by the public submission routes.
 function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, requireLogin }) {
+    // Join each inquiry to any CRM record so the inbox includes its owner and status.
     function inquiriesWithCrm() {
         return database('inquiries as i').leftJoin('crm as c', 'c.inquiry_id', 'i.inquiry_id');
     }
 
+    // Build the list of active staff accounts eligible to own an inquiry.
     function inquiryOwners(db = database) {
         return db('staff as s').join('users as u', 'u.username', 's.username')
             .join('roles as r', 'r.role_id', 'u.role_id')
@@ -22,14 +25,17 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
     const inquiryWorkflow = createInquiryWorkflow({ database, env, emailFetch, openaiFetch, ownerQuery: inquiryOwners });
     app.locals.inquiryWorker = inquiryWorkflow.runOnce;
 
+    // Read the newest saved review so the page and update route use the same version.
     function latestInquiryReview(db, id) {
         return db(reviewTable).where({ inquiry_id: id }).orderBy('review_id', 'desc').first();
     }
 
+    // Render the public FIH page.
     app.get('/fih', async (req, res) => {
         res.render('public/fih');
     });
 
+    // Show a page of inquiries. Fetch one extra row to tell whether there is a next page.
     app.get('/admin/inquiries', requireLogin, requireStaff, async (req, res) => {
         const page = Number(req.query.page || 1);
         if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return res.sendStatus(400);
@@ -48,6 +54,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
             inquiryStatus, inquiryTypes, overrides, csrfToken: csrfToken(req) });
     });
 
+    // Load the inquiry, its assignments and categories, and any available triage or email history.
     app.get('/admin/inquiries/:id', requireLogin, requireStaff, async (req, res) => {
         const id = req.params.id;
         if (!validBigintId(id)) return res.sendStatus(404);
@@ -75,6 +82,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
         });
     });
 
+    // Save the staff owner's assignment, status, and private notes.
     app.post('/admin/inquiries/:id', requireLogin, requireStaff, requireCsrf, async (req, res) => {
         const id = req.params.id;
         if (!validBigintId(id)) return res.sendStatus(404);
@@ -94,6 +102,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
             await trx('crm').insert({
                 inquiry_id: id, status, assigned_staff_username: owner || null, internal_notes: internalNotes || null,
             }).onConflict('inquiry_id').merge(['status', 'assigned_staff_username', 'internal_notes']);
+            // Cancel unsent notifications for the old owner before queuing one for the new owner.
             if (ownerChanged && await inquiryWorkflow.available(trx)) {
                 await trx(emailTable).where({ inquiry_id: id, state: 'queued' }).whereIn('kind', ['assignment', 'reminder'])
                     .where('attempts', 0).update({ state: 'canceled', last_error: 'staff_assignment_changed' });
@@ -106,6 +115,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
         return res.redirect(303, `/admin/inquiries/${id}?result=saved`);
     });
 
+    // Handle the four follow-up actions submitted from an inquiry detail page.
     app.post('/admin/inquiries/:id/:action', requireLogin, requireStaff, requireCsrf, async (req, res) => {
         const { id, action } = req.params;
         if (!validBigintId(id) || !['assess', 'review', 'send-response', 'record-response'].includes(action)) return res.sendStatus(404);
@@ -116,6 +126,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
             if (!inquiry) return 404;
             const actor = res.locals.user.username;
             if (action === 'assess') {
+                // Queue an assessment for the worker or reset a failed assessment for another attempt.
                 const config = inquiryWorkflow.settings();
                 if (!config.key || !config.valid) return 503;
                 await trx(triageTable).insert({ inquiry_id: id }).onConflict('inquiry_id').ignore();
@@ -128,6 +139,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
                 await markContacted(trx, id);
                 return 'response-recorded';
             }
+            // Compare the submitted review ID to the newest one before accepting changes or sending a response.
             const review = await latestInquiryReview(trx, id);
             if ((review ? String(review.review_id) : '') !== req.body?.review_id) return 409;
             if (action === 'review') {
@@ -145,6 +157,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, re
             if (!inquiryWorkflow.apiKey()) return 503;
             const draft = review?.approved_values?.draft;
             if (!draft || req.body?.confirm !== 'yes' || inquiry.consent_to_be_contacted !== true || !isEmail(inquiry.email)) return 400;
+            // Use a hash of the approved draft to recognize repeated requests to queue the same response.
             const fingerprint = createHash('sha256').update(draft).digest('hex');
             const sent = await enqueueEmail(trx, {
                 inquiryId: id, eventKey: `response:${id}:${fingerprint}`, kind: 'response', recipient: inquiry.email,

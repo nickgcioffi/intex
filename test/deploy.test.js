@@ -1,3 +1,4 @@
+// Run the deployment script against test doubles so its outcomes can be checked without changing AWS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, copyFile, rm } from 'node:fs/promises';
@@ -9,6 +10,7 @@ import { createApp } from '../index.js';
 const exec = promisify(execFile);
 const deploy = path.resolve('scripts/deploy.sh');
 
+// Provide fake command responses and capture which commands the script tries to run.
 async function fixture(mode, t) {
   const dir = await mkdtemp(path.join(tmpdir(), 'intex-deploy-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

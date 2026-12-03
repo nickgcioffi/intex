@@ -1,6 +1,7 @@
 -- Apply after intex_field_sync_migration.sql. This migration grants no consent.
 BEGIN;
 
+-- Track review and publication for each uploaded photo.
 CREATE TABLE public.field_photo_reviews (
     media_id bigint PRIMARY KEY REFERENCES public.media(media_id),
     version integer NOT NULL DEFAULT 0 CHECK (version >= 0),
@@ -14,6 +15,7 @@ CREATE TABLE public.field_photo_reviews (
     CHECK (published_at IS NULL OR verified_at IS NOT NULL)
 );
 
+-- Keep each depicted subject's consent details in its own row.
 CREATE TABLE public.field_photo_subjects (
     photo_subject_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     media_id bigint NOT NULL REFERENCES public.field_photo_reviews(media_id),
@@ -36,6 +38,7 @@ CREATE TABLE public.field_photo_subjects (
 CREATE UNIQUE INDEX field_photo_subject_reference
     ON public.field_photo_subjects (media_id, lower(subject_reference));
 
+-- Record the history of consent and publishing actions.
 CREATE TABLE public.field_photo_events (
     photo_event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     media_id bigint NOT NULL REFERENCES public.field_photo_reviews(media_id),

@@ -1,3 +1,4 @@
+// Use HTTP requests against the Express app to check public responses and database settings.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';

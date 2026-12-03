@@ -1,3 +1,4 @@
+// Poll the deployed health endpoint until it reports the expected release.
 import { setTimeout as sleep } from 'node:timers/promises';
 const [endpoint, expected] = process.argv.slice(2);
 if (!endpoint || !expected) throw new Error('Usage: node scripts/verify-health.mjs ENDPOINT EXPECTED_VERSION');

@@ -1,7 +1,9 @@
+// Build PostgreSQL connections and share query filters used by several routes.
 const knex = require('knex');
 const { readFileSync } = require('node:fs');
 const { checkServerIdentity } = require('node:tls');
 
+// Read either a complete database URL or individual environment settings.
 function databaseConfig(env = process.env) {
     if (!env.DATABASE_URL && !env.DB_NAME) return null;
     let connection;
@@ -19,6 +21,7 @@ function databaseConfig(env = process.env) {
             database: env.DB_NAME || 'INTEX',
         };
     }
+    // Require certificate verification for remote PostgreSQL connections.
     const local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(connection.host);
     const useTLS = !local || env.DB_SSL === 'true';
     const caFile = env.DB_SSL_CA_FILE || env.DB_SSL_CA;
@@ -33,17 +36,20 @@ function databaseConfig(env = process.env) {
     return connection;
 }
 
+// Create a reusable Knex connection pool when the environment has database settings.
 function createDatabasePool(env = process.env) {
     const connection = databaseConfig(env);
     return connection ? knex({ client: 'pg', connection, searchPath: ['public'] }) : null;
 }
 
+// Verify the active administrator and hold a shared row lock during a write transaction.
 function lockActiveAdmin(trx, userID) {
     return trx('users').join('roles', 'roles.role_id', 'users.role_id')
         .where({ 'users.user_id': userID, 'users.is_active': true })
         .whereRaw("lower(roles.role_name) = 'admin'").forShare().first('users.user_id');
 }
 
+// Look up the current role and editing permission for an active staff account.
 function lockContentActor(trx, userID) {
     return trx('users').join('roles', 'roles.role_id', 'users.role_id')
         .join('staff', 'staff.username', 'users.username')
@@ -51,10 +57,12 @@ function lockContentActor(trx, userID) {
         .forShare().first('users.username', 'roles.role_name', 'users.can_edit_content');
 }
 
+// Select uploaded entries that still need staff review.
 function pendingFieldReviews(database) {
     return database('field_entries as e').where({ 'e.review_status': 'pending' }).whereNotNull('e.client_uuid');
 }
 
+// Public views share the same approval and consent requirements.
 function publicFieldEntries(database) {
     return database('field_entries as entry')
         .where({ 'entry.review_status': 'approved', 'entry.consent_recorded': true });

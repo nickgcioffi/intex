@@ -1,3 +1,4 @@
+<%# Choose the confirmation text and form action from the requested operation. -%>
 <% const deleting = action === 'delete'; const title = deleting ? 'Delete login' : 'Reset MFA'; %>
 <%- include('../partials/staff-head', { title }) %>
 <main id="main" class="shell staff-page staff-narrow">

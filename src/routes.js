@@ -1,3 +1,4 @@
+// Wire route groups into Express in the order requests should encounter them.
 const express = require('express');
 const path = require('node:path');
 const { projectRoot, cookieName, inquiryPages } = require('./const');
@@ -20,12 +21,14 @@ function registerBeforeSession(app, version) {
     const inquiryUrlencoded = express.urlencoded({ extended: false, limit: '64kb' });
     app.post([...inquiryPages, '/admin/inquiries/:id', '/admin/inquiries/:id/review'], inquiryUrlencoded);
     app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+    // Field sync has a larger body limit and handles its own parsing after authentication.
     const smallJson = express.json({ limit: '16kb' });
     app.use((req, res, next) => req.path.startsWith('/field/api/') ? next() : smallJson(req, res, next));
 }
 
 function registerRoutes(app, { database, env, emailFetch, openaiFetch, production, encryptionKey, authReady,
     sessionSecret, cookieOptions }) {
+    // Supply the same session check to each group of protected routes.
     const requireLogin = createRequireLogin(database);
     // Staff uses the same password reset mail function as authentication.
     const queuePasswordResetEmail = registerAuthRoutes(app, {
@@ -39,6 +42,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
     registerFieldRoutes(app, database, requireLogin);
     registerPhotoRoutes(app, database, requireLogin);
 
+    // Delete the session on the server and clear its browser cookie before going home.
     app.post('/logout', requireCsrf, (req, res, next) => {
         req.session.destroy(error => {
             if (error) return next(error);
@@ -49,7 +53,9 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, productio
 
     registerPublicRoutes(app, database, inquiryWorkflow);
 
+    // Express reaches this fallback when no route has sent a response.
     app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+    // Express sends errors to this handler, which formats the response for the requesting client.
     app.use((error, _req, res, next) => {
         if (error.fieldStatus) return res.status(error.fieldStatus).json({ error: error.message });
         // Database errors can include query values. Log only the type and error code.

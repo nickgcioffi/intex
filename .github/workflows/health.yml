@@ -1,3 +1,4 @@
+# Check the live app on a schedule when deployment monitoring is enabled.
 name: Scheduled health check
 on:
   schedule:

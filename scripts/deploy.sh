@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Upload the versioned bundle, update Elastic Beanstalk, and check the deployed release.
 set -euo pipefail
 : "${ARTIFACT_BUCKET:?Set ARTIFACT_BUCKET}"
 : "${VERSION:?Set VERSION}"

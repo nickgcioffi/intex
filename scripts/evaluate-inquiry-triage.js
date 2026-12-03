@@ -1,3 +1,4 @@
+// Run inquiry triage against labeled examples and report how the suggestions compare.
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const examples = require('../test/fixtures/inquiry-evaluation.json');
@@ -6,6 +7,7 @@ const { assess, config, fields: triageFields, privateInput } = require('../lib/i
 
 const fields = ['type', 'pillar', 'value', 'spam', 'owner_category'];
 
+// Check that the evaluation rows agree with their expected data shape and labels.
 function checkedCases() {
     assert.deepEqual(Object.keys(sanitizedReference).sort(), examples.map(([id]) => id).sort(),
         'Sanitized labels must cover exactly the original fixture cases.');
@@ -31,6 +33,7 @@ function checkedCases() {
     return { cases, distinctPayloads: labelsByPayload.size };
 }
 
+// Evaluate the checked examples using the configured model and summarize the results.
 async function main() {
     const { cases, distinctPayloads } = checkedCases();
     if (process.argv.includes('--check-fixture')) {

@@ -1,3 +1,4 @@
+// Register the service worker so field screens can use cached fallback pages offline.
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/field/sw.js', {
         scope: '/field/'

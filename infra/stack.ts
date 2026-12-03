@@ -1,3 +1,4 @@
+// Define the AWS resources and permissions needed to deploy and monitor the INTEX app.
 import {
   Stack, StackProps, CfnOutput, CfnParameter, CfnCondition, Fn,
   BootstraplessSynthesizer, RemovalPolicy, Duration, Tags,
@@ -14,6 +15,7 @@ export class IntexStack extends Stack {
     super(scope, id, { ...props, synthesizer: new BootstraplessSynthesizer() });
     this.templateOptions.description = 'INTEX ALB-backed Node.js deployment. No database or NAT gateway.';
     Tags.of(this).add('Project', 'intex');
+    // Use deployment parameters for resources and settings that differ between AWS environments.
     const albSecurityGroupId = new CfnParameter(this, 'AlbSecurityGroupId', {
       type: 'AWS::EC2::SecurityGroup::Id', default: 'sg-08a0fc48325fe0ba2',
       description: 'Existing intex-alb-sg in the INTEX VPC; referenced, never recreated.',
@@ -45,6 +47,7 @@ export class IntexStack extends Stack {
     oidc.applyRemovalPolicy(RemovalPolicy.RETAIN);
     const providerArn = Fn.conditionIf(providerCondition.logicalId, oidc.ref,
       `arn:${this.partition}:iam::${this.account}:oidc-provider/token.actions.githubusercontent.com`).toString();
+    // Create the network and decide which traffic can reach application resources.
     const vpc = new ec2.Vpc(this, 'Vpc', {
       ipAddresses: ec2.IpAddresses.cidr('10.42.0.0/16'), maxAzs: 2, natGateways: 0,
       subnetConfiguration: [
@@ -66,6 +69,7 @@ export class IntexStack extends Stack {
     });
     const dbSg = new ec2.SecurityGroup(this, 'FutureDatabaseSecurityGroup', { vpc, description: 'Reserved for future approved RDS; no database provisioned' });
     dbSg.addIngressRule(appSg, ec2.Port.tcp(5432), 'PostgreSQL from application only');
+    // Store versioned application bundles for Elastic Beanstalk deployments.
     const artifacts = new s3.Bucket(this, 'Artifacts', {
       encryption: s3.BucketEncryption.S3_MANAGED, enforceSSL: true,
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, versioned: true,
@@ -82,6 +86,7 @@ export class IntexStack extends Stack {
       assumedBy: new iam.ServicePrincipal('elasticbeanstalk.amazonaws.com', { conditions: { StringEquals: { 'sts:ExternalId': 'elasticbeanstalk' } } }),
       managedPolicies: [iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSElasticBeanstalkEnhancedHealth')],
     });
+    // Define the Elastic Beanstalk app and its optional running environment.
     const application = new eb.CfnApplication(this, 'Application', { applicationName: 'intex', description: 'BYU IS INTEX placeholder and future application' });
     const option = (namespace: string, optionName: string, value: string) => ({ namespace, optionName, value });
     const environment = new eb.CfnEnvironment(this, 'Environment', {
@@ -131,6 +136,7 @@ export class IntexStack extends Stack {
     environment.node.addDependency(albHttpsIngress, albHttpEgress);
     // The instance's source-bundle permission must exist before EC2 bootstraps.
     environment.node.addDependency(instanceRole.node.findChild('DefaultPolicy'));
+    // Allow the GitHub workflow to assume a role with permissions for this deployment.
     const deployRole = new iam.Role(this, 'GitHubDeployRole', {
       assumedBy: new iam.FederatedPrincipal(providerArn, { StringEquals: {
         'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
@@ -211,6 +217,7 @@ export class IntexStack extends Stack {
         'autoscaling:ResourceTag/elasticbeanstalk:environment-name': 'intex-dev',
       } },
     }));
+    // Send application health alerts through the same notification topic used by the stack.
     const topic = new sns.Topic(this, 'Alerts');
     topic.addSubscription(new subscriptions.EmailSubscription(email.valueAsString));
     const alarm = new cw.Alarm(this, 'HealthAlarm', {

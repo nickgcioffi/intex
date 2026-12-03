@@ -1,3 +1,4 @@
+# Tell Dependabot which dependency sources to check for updates.
 version: 2
 updates:
   - package-ecosystem: npm

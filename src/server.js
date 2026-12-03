@@ -1,3 +1,4 @@
+// Start the HTTP listener and manage the background inquiry worker.
 const path = require('node:path');
 const { projectRoot } = require('./const');
 const { createApp } = require('./app');
@@ -18,12 +19,14 @@ function startServer() {
             return;
         }
         console.log(`Server listening on port ${port} (PID ${process.pid})`);
+        // Process queued inquiries once at startup, then every five seconds.
         if (database) {
             app.locals.inquiryWorker();
             inquiryTimer = setInterval(app.locals.inquiryWorker, 5000);
             inquiryTimer.unref();
         }
     });
+    // On shutdown, stop polling, close the listener, and release the database connections.
     for (const signal of ['SIGTERM', 'SIGINT']) {
         process.once(signal, () => {
             clearInterval(inquiryTimer);
