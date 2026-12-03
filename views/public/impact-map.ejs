@@ -46,7 +46,7 @@
       <% if (mapUnavailable) { %>
         <p class="notice">Locations are temporarily unavailable. Please try again later.</p>
       <% } else if (!cards.length) { %>
-        <p class="notice">There are no approved locations to show yet.</p>
+        <p class="notice"><%= fieldResultsEmpty %></p>
       <% } else { %>
         <% const firstResult = points.findIndex(point => point.key === cards[0].key) + 1; %>
         <p class="impact-result-count">

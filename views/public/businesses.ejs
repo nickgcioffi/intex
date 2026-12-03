@@ -1,29 +1,6 @@
 <%- include('../partials/public-head', { title: 'Our businesses' }) %>
 <%- include('../partials/site-header') %>
 
-<%
-  const businesses = [
-    {
-      name: 'Solomon Stitchworks',
-      category: 'Craft & textiles',
-      description: 'A sample sewing and repair workshop offering clothing alterations, school uniforms, and practical training.',
-      href: '/business/solomon-stitchworks',
-    },
-    {
-      name: 'Island Harvest',
-      category: 'Food & agriculture',
-      description: 'A fictional community enterprise connecting local growers with reliable buyers and basic processing support.',
-      href: '/business/island-harvest',
-    },
-    {
-      name: 'Coastline Works',
-      category: 'Services',
-      description: 'A fictional small services team providing maintenance, repairs, and hands-on job experience.',
-      href: '/business/coastline-works',
-    },
-  ];
-%>
-
 <main id="main">
   <section class="page-hero" aria-labelledby="businesses-title">
     <div class="shell page-hero-inner">
@@ -35,21 +12,7 @@
 
   <section class="section shell" aria-labelledby="directory-title">
     <h2 id="directory-title">Business directory</h2>
-    <p style="color: var(--muted);">These profiles are illustrative examples.</p>
-
-    <% businesses.forEach(business => { %>
-      <article style="padding-block: 20px; border-top: 1px solid var(--line);">
-        <p class="eyebrow"><%= business.category %></p>
-        <h3 style="margin-bottom: 8px;">
-          <a href="<%= business.href %>"><%= business.name %></a>
-        </h3>
-        <p style="color: var(--muted);"><%= business.description %></p>
-        <div class="card-footer">
-          <span>Started: example only</span>
-          <span>Progress: sample</span>
-        </div>
-      </article>
-    <% }); %>
+    <p class="notice"><%= fieldResultsEmpty %></p>
   </section>
 
   <section class="section-tight shell" aria-labelledby="business-partnership-title">

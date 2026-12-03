@@ -48,6 +48,7 @@ function impactReport(results, scope) {
         ? impactMetricDefinitions : impactMetricDefinitions.slice(0, 1);
     return {
         available: results !== null,
+        empty: results !== null && (!row || (!Number(row.projects) && !Number(row.businesses))),
         isPillar,
         asOf: [row?.project_date, row?.business_date].filter(Boolean).sort().at(-1),
         metrics: definitions.map(({ key, dateKey, label, empty, emptyValue }) => ({
@@ -1295,12 +1296,17 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
+    // Enable public reporting only after approved entries in the database are cleared for release.
+    const publishFieldResults = env.PUBLIC_FIELD_RESULTS === 'true';
+    app.locals.fieldResultsEmpty = 'No approved field results have been published yet.';
+
     function publicFieldEntries() {
         return database('field_entries as entry')
             .where({ 'entry.review_status': 'approved', 'entry.consent_recorded': true });
     }
 
     async function loadImpactMetrics(byPillar = false) {
+        if (!publishFieldResults) return new Map();
         if (!database) return null;
 
         const reportedEntries = publicFieldEntries()
@@ -1378,11 +1384,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         res.render('public/governance-overview');
     });
 
-    app.get(['/business', '/business/:id'], (req, res) => {
-        res.render('public/business', {
-            businessId: req.params.id || 'solomon-stitchworks',
-        });
-    });
+    app.get(['/business', '/business/:id'], (_req, res) => res.redirect('/businesses'));
 
     app.get('/privacy', (req, res) => {
         res.render('public/privacy', {
@@ -1456,7 +1458,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         const points = [];
         const pointsByEntry = new Map();
         let mapUnavailable = false;
-        if (database) {
+        if (publishFieldResults && database) {
             try {
                 const entries = await publicFieldEntries()
                     .leftJoin('projects as project', 'project.project_id', 'entry.project_id')

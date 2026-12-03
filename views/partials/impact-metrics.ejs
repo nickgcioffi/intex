@@ -1,3 +1,6 @@
+<% if (report.empty) { %>
+  <p class="notice"><%= fieldResultsEmpty %></p>
+<% } else { %>
 <%
   const number = new Intl.NumberFormat('en');
   const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -28,3 +31,4 @@
     </div>
   <% } %>
 </div>
+<% } %>
