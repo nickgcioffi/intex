@@ -656,7 +656,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
   #main > .page-hero ~ .section h2,
   #main > .page-hero ~ .section-tight h2 {
-    font-family: Georgia, "Times New Roman", serif;
     font-weight: 700;
     color: var(--ink);
   }
@@ -721,7 +720,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
 .home-pillars h2,
 .home-pillars h3 {
-  font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
 }
 
@@ -848,7 +846,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
 .impact-page .map-results h2 {
   margin-bottom: 8px;
-  font-family: Georgia, "Times New Roman", serif;
   font-weight: 700;
 }
 
@@ -884,7 +881,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 
 .impact-page .impact-card-copy h3 {
   margin: 0 0 4px;
-  font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(19px, 4.8vw, 24px);
   font-weight: 700;
   line-height: 1.15;
@@ -998,8 +994,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   font-weight: 700;
   cursor: pointer;
 }
-/* Keep the Get Involved headings in the site's sans-serif stack on mobile. */
-#main.get-involved-page h2 { font-family: var(--sans); }
 
 .university-application {
   max-width: 760px;
