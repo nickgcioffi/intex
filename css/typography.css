@@ -1,0 +1,7 @@
+:root {
+  --sans: "Segoe UI", Arial, sans-serif;
+}
+
+html, body, body *, body *::before, body *::after, input::file-selector-button {
+  font-family: var(--sans) !important;
+}
