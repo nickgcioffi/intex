@@ -400,7 +400,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   .section { padding-block: 61px; }.section-tight { padding-block: 38px; }
   .section-head { align-items: flex-start; flex-direction: column; gap: 13px; margin-bottom: 24px; }
   .header-inner { min-height: 69px; }
-  .site-header .brand-logo { width: 44px; height: 44px; }
+  .site-header .brand-logo { width: clamp(112px, 38vw, 170px); }
   .hero-grid { min-height: initial; grid-template-columns: 1fr; gap: 23px; padding-block: 49px 40px; }
   .hero-copy { padding: 0; }.hero-copy h1 { max-width: 540px; }.hero-copy .lead { font-size: 16px; }
   .hero-proof { gap: 17px; margin-top: 27px; }.proof-item strong { font-size: 18px; }.proof-item span { font-size: 9px; }
