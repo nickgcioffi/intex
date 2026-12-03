@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About page editor | SRCA</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <main class="shell section-tight">
+    <h1>About page editor</h1>
+    <p><a href="/admin/content-editor">Business content editor</a></p>
+    <% if (canEdit) { %>
+      <form method="post" action="/admin/content-editor/about">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <p><label for="heading">Heading</label><br>
+        <input id="heading" name="heading" maxlength="2000" required value="<%= fields.heading ?? '' %>"></p>
+        <p><label for="intro">Introduction</label><br>
+        <textarea id="intro" name="intro" rows="4" maxlength="2000" required><%= fields.intro ?? '' %></textarea></p>
+        <p><label for="story">Our story</label><br>
+        <textarea id="story" name="story" rows="5" maxlength="2000" required><%= fields.story ?? '' %></textarea></p>
+        <button class="button" type="submit" name="action" value="save">Save draft</button>
+      </form>
+    <% } %>
+    <% if (canPublish && draft) { %>
+      <form method="post" action="/admin/content-editor/about">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
+        <button class="button" type="submit" name="action" value="publish">Publish saved draft</button>
+      </form>
+    <% } %>
+    <h2>Published version history</h2>
+    <% if (!history.length) { %><p>No published versions yet.</p><% } %>
+    <% history.forEach(version => { %>
+      <% const copy = JSON.parse(version.content_body); %>
+      <details <%= version.public_content_id === published?.public_content_id ? 'open' : '' %>>
+        <summary>Version <%= version.content_version %><%= version.publication_status === 'published' ? ' (current)' : '' %></summary>
+        <h3><%= copy.heading %></h3>
+        <p><%= copy.intro %></p>
+        <p><%= copy.story %></p>
+      </details>
+    <% }); %>
+    <%- include('../partials/logout', { csrfToken }) %>
+  </main>
+</body>
+</html>

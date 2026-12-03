@@ -532,6 +532,103 @@ function createApp({ database, env = process.env, version = release.version, ses
         content_section: 'business_description',
     });
 
+    const aboutContentKey = { page_url: '/about', content_section: 'about_page' };
+
+    function lockContentActor(trx, userID) {
+        return trx('users').join('roles', 'roles.role_id', 'users.role_id')
+            .join('staff', 'staff.username', 'users.username')
+            .where({ 'users.user_id': userID, 'users.is_active': true, 'staff.is_active': true })
+            .forShare().first('users.username', 'roles.role_name', 'users.can_edit_content');
+    }
+
+    function validDraftId(id) {
+        return typeof id === 'string' && /^[1-9][0-9]{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+    }
+
+    async function saveContentDraft(trx, key, pageName, body, username) {
+        const versions = () => trx('public_content').where(key);
+        const latest = await versions().orderBy('content_version', 'desc', 'last').first('content_version');
+        await versions().where('publication_status', 'draft').update({ publication_status: 'archived' });
+        await trx('public_content').insert({
+            ...key, page_name: pageName, content_body: body,
+            content_version: (latest?.content_version || 0) + 1, publication_status: 'draft',
+            last_edited_by_username: username, last_edited_at: trx.fn.now(),
+        });
+    }
+
+    async function publishContentDraft(trx, key, draftId) {
+        const versions = () => trx('public_content').where(key);
+        const draft = await versions().where({ public_content_id: draftId, publication_status: 'draft' }).first();
+        if (!draft) return null;
+        const previous = await versions().where('publication_status', 'published').first('content_body');
+        await versions().where('publication_status', 'published').update({ publication_status: 'archived' });
+        await versions().where({ public_content_id: draftId }).update({
+            publication_status: 'published', published_date: trx.raw('CURRENT_DATE'),
+        });
+        return { draft, previous };
+    }
+
+    function canPublishAbout(user) {
+        return ['admin', 'editor'].includes(user.role_name.toLowerCase());
+    }
+
+    app.get('/admin/content-editor/about', requireLogin, requireContentView, async (req, res) => {
+        const versions = () => database('public_content').where(aboutContentKey);
+        const [draft, published, history] = await Promise.all([
+            versions().where('publication_status', 'draft').first(),
+            versions().where('publication_status', 'published').first(),
+            versions().whereNotNull('published_date').orderBy('content_version', 'desc').limit(20),
+        ]);
+        res.render('admin/about-content-editor', {
+            draft, published, history,
+            fields: JSON.parse((draft || published)?.content_body ?? '{}'),
+            csrfToken: csrfToken(req),
+            canEdit: contentPermissions(res.locals.user).canEdit,
+            canPublish: canPublishAbout(res.locals.user),
+        });
+    });
+
+    app.post('/admin/content-editor/about', requireLogin, requireCsrf, async (req, res) => {
+        const { action, draftId } = req.body;
+        const allowed = user => action === 'publish' ? canPublishAbout(user) : contentPermissions(user).canEdit;
+        if (!allowed(res.locals.user)) return res.sendStatus(403);
+        if (action !== 'save' && action !== 'publish') return res.sendStatus(400);
+        const { heading, intro, story } = req.body;
+        const fields = [heading, intro, story];
+        if (action === 'save' && !fields.every(field =>
+            typeof field === 'string' && field.trim().length > 0 && field.trim().length <= 2000)) {
+            return res.status(400).send('Enter a heading, introduction, and story of up to 2000 characters each.');
+        }
+        if (action === 'publish' && !validDraftId(draftId)) return res.status(400).send('Invalid draft.');
+
+        const status = await database.transaction(async trx => {
+            const actor = await lockContentActor(trx, req.session.userID);
+            if (!actor || !allowed(actor)) return 403;
+            await trx.raw('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))', [
+                aboutContentKey.page_url, aboutContentKey.content_section,
+            ]);
+
+            if (action === 'save') {
+                const body = JSON.stringify({ heading: heading.trim(), intro: intro.trim(), story: story.trim() });
+                await saveContentDraft(trx, aboutContentKey, 'About', body, actor.username);
+                return 303;
+            }
+
+            const result = await publishContentDraft(trx, aboutContentKey, draftId);
+            if (!result) return 409;
+            await trx('audit_history').insert({
+                staff_username: actor.username, action: 'publish', affected_table: 'public_content',
+                affected_record_key: String(result.draft.public_content_id), affected_field: 'content_body',
+                previous_value: result.previous?.content_body ?? null, new_value: result.draft.content_body,
+                timestamp: trx.fn.now(),
+            });
+            return 303;
+        });
+
+        if (status !== 303) return res.sendStatus(status);
+        res.redirect(303, '/admin/content-editor/about');
+    });
+
     app.get('/admin/content-editor', requireLogin, requireContentView, async (req, res) => {
         const businesses = await database('business').orderBy('name').select('business_id', 'name');
         const selectedId = req.query.business || String(businesses[0]?.business_id || '');
@@ -553,40 +650,26 @@ function createApp({ database, env = process.env, version = release.version, ses
         const { action, draftId } = req.body;
         const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
         if (action === 'save' ? !description || description.length > 2000
-            : action !== 'publish' || typeof draftId !== 'string' || !/^[1-9][0-9]{0,18}$/.test(draftId) || BigInt(draftId) > 9223372036854775807n) {
+            : action !== 'publish' || !validDraftId(draftId)) {
             return res.status(400).send('Invalid description or draft.');
         }
 
         const status = await database.transaction(async trx => {
             // Check current authorization under lock before making any content or audit changes.
-            const actor = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
-                .join('staff', 'staff.username', 'users.username')
-                .where({ 'users.user_id': req.session.userID, 'users.is_active': true, 'staff.is_active': true })
-                .forShare().first('users.username', 'roles.role_name',
-                    'users.can_edit_content');
+            const actor = await lockContentActor(trx, req.session.userID);
             if (!actor || !contentPermissions(actor).canEdit) return 403;
             const business = await trx('business').where({ business_id: req.params.id }).forUpdate().first();
             if (!business) return 404;
 
             const key = businessContentKey(business.business_id);
-            const versions = () => trx('public_content').where(key);
             if (action === 'save') {
-                const latest = await versions().orderBy('content_version', 'desc', 'last').first('content_version');
-                await versions().where('publication_status', 'draft').update({ publication_status: 'archived' });
-                await trx('public_content').insert({
-                    ...key, page_name: business.name, content_body: description,
-                    content_version: (latest?.content_version || 0) + 1, publication_status: 'draft',
-                    last_edited_by_username: actor.username, last_edited_at: trx.fn.now(),
-                });
+                await saveContentDraft(trx, key, business.name, description, actor.username);
                 return 303;
             }
 
-            const draft = await versions().where({ public_content_id: draftId, publication_status: 'draft' }).first();
-            if (!draft) return 409;
-            await versions().where('publication_status', 'published').update({ publication_status: 'archived' });
-            await versions().where({ public_content_id: draftId }).update({
-                publication_status: 'published', published_date: trx.raw('CURRENT_DATE'),
-            });
+            const result = await publishContentDraft(trx, key, draftId);
+            if (!result) return 409;
+            const { draft } = result;
             await trx('business').where({ business_id: business.business_id }).update({ description: draft.content_body });
             await trx('audit_history').insert({
                 staff_username: actor.username, action: 'publish', affected_table: 'business',
@@ -1030,9 +1113,13 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
-    app.get('/about', (req, res) => {
-        res.render('public/about', {
-        });
+    app.get('/about', async (_req, res) => {
+        const published = database ? await database('public_content')
+            .where(aboutContentKey)
+            .where('publication_status', 'published')
+            .first('content_body') : null;
+        const copy = published ? JSON.parse(published.content_body) : {};
+        res.render('public/about', { copy });
     });
 
     app.get('/accountability', (req, res) => {
