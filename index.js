@@ -1379,10 +1379,51 @@ function createApp({ database, env = process.env, version = release.version, ses
         res.render('public/governance-overview');
     });
 
-    app.get(['/business', '/business/:id'], (req, res) => {
-        res.render('public/business', {
-            businessId: req.params.id || 'solomon-stitchworks',
-        });
+    function publicBusinessReports() {
+        return publicFieldEntries().where('entry.entry_type', 'business_report');
+    }
+
+    function publicBusinesses() {
+        const contentKey = businessContentKey('');
+        const publishedDescription = database('public_content')
+            .where({ content_section: contentKey.content_section, publication_status: 'published' })
+            .whereRaw('page_url = ? || business.business_id::text', [contentKey.page_url])
+            .orderBy('content_version', 'desc', 'last').limit(1).select('content_body');
+
+        // Publishing a description controls the copy. A business still needs an approved, consented report to appear.
+        return database('business')
+            .whereExists(publicBusinessReports().whereColumn('entry.business_id', 'business.business_id'))
+            .select('business.business_id', 'business.name', 'business.community', publishedDescription.as('description'));
+    }
+
+    app.get('/business', (_req, res) => res.redirect('/businesses'));
+
+    app.get('/business/:id', async (req, res) => {
+        const renderProfile = (status, business = null) => res.status(status)
+            .render('public/business', { business, unavailable: status === 503 });
+        const id = req.params.id;
+        if (!validBigintId(id)) return renderProfile(404);
+        if (!database) return renderProfile(503);
+
+        try {
+            const reports = () => publicBusinessReports().where('entry.business_id', id);
+            const latestHeadcount = reports().whereNotNull('entry.date').where('entry.employee_count', '>=', 0)
+                .orderBy('entry.date', 'desc').orderBy('entry.field_entry_id', 'desc').limit(1)
+                .select('entry.business_id', 'entry.employee_count',
+                    database.raw("to_char(entry.date, 'YYYY-MM-DD') as employment_date"));
+            const reportDate = reports().select(database.raw("to_char(max(entry.date), 'YYYY-MM-DD')"));
+            const mapLocation = reports().whereBetween('entry.latitude', [-90, 90])
+                .whereBetween('entry.longitude', [-180, 180]).select(database.raw('true')).limit(1);
+
+            const business = await publicBusinesses().where('business.business_id', id)
+                .leftJoin(latestHeadcount.as('headcount'), 'headcount.business_id', 'business.business_id')
+                .first('headcount.employee_count', 'headcount.employment_date', reportDate.as('report_date'),
+                    mapLocation.as('has_map_location'));
+            return business ? renderProfile(200, business) : renderProfile(404);
+        } catch (error) {
+            console.error('Public business profile unavailable:', error.name, error.code);
+            return renderProfile(503);
+        }
     });
 
     app.get('/privacy', (req, res) => {
@@ -1573,8 +1614,16 @@ function createApp({ database, env = process.env, version = release.version, ses
         });
     });
 
-    app.get('/businesses', (_req, res) => {
-        res.render('public/businesses');
+    app.get('/businesses', async (_req, res) => {
+        let businesses = null;
+        if (database) {
+            try {
+                businesses = await publicBusinesses().orderBy('business.name').orderBy('business.business_id');
+            } catch (error) {
+                console.error('Public business directory unavailable:', error.name, error.code);
+            }
+        }
+        res.status(businesses === null ? 503 : 200).render('public/businesses', { businesses });
     });
 
     app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
