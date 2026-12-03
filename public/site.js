@@ -3,15 +3,19 @@
   const menuButton = document.querySelector('[data-nav-toggle]');
   const nav = document.getElementById('primary-nav');
   if (menuButton && nav) {
-    const dropdown = nav.querySelector('[data-nav-dropdown]');
-    const closeDropdown = () => dropdown?.removeAttribute('open');
+    const dropdowns = [...nav.querySelectorAll('[data-nav-dropdown]')];
+    const closeDropdowns = (target = null) => {
+      dropdowns.forEach((dropdown) => {
+        if (dropdown.open && !dropdown.contains(target)) dropdown.open = false;
+      });
+    };
     const isOpen = () => menuButton.getAttribute('aria-expanded') === 'true';
     // Update the menu's visual state and the aria-expanded state used by assistive technology.
     const setOpen = (open) => {
       menuButton.setAttribute('aria-expanded', String(open));
       menuButton.querySelector('.sr-only').textContent = open ? 'Close navigation' : 'Open navigation';
       nav.classList.toggle('is-open', open);
-      if (!open) closeDropdown();
+      if (!open) closeDropdowns();
     };
 
     menuButton.addEventListener('click', () => {
@@ -30,7 +34,7 @@
       }
     });
     document.addEventListener('click', (event) => {
-      if (dropdown?.open && !dropdown.contains(event.target)) closeDropdown();
+      closeDropdowns(event.target);
       if (!isOpen() || menuButton.contains(event.target) || nav.contains(event.target)) return;
       const restoreFocus = nav.contains(document.activeElement);
       setOpen(false);
@@ -38,9 +42,10 @@
     });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
-      if (dropdown?.open) {
+      const dropdown = dropdowns.find((item) => item.open);
+      if (dropdown) {
         event.preventDefault();
-        closeDropdown();
+        dropdown.open = false;
         dropdown.querySelector('summary').focus();
         return;
       }
@@ -50,7 +55,7 @@
       menuButton.focus();
     });
     document.addEventListener('focusin', (event) => {
-      if (dropdown?.open && !dropdown.contains(event.target)) closeDropdown();
+      closeDropdowns(event.target);
       if (isOpen() && !menuButton.contains(event.target) && !nav.contains(event.target)) setOpen(false);
     });
     window.matchMedia('(max-width: 1050px)').addEventListener('change', (event) => {

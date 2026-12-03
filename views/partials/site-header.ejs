@@ -25,7 +25,13 @@
 
     <nav class="primary-nav" id="primary-nav" aria-label="Main navigation">
       <a href="/">Home</a>
-      <a href="/about">About</a>
+      <details class="nav-dropdown" data-nav-dropdown>
+        <summary>About Us<span class="nav-dropdown-arrow" aria-hidden="true"></span></summary>
+        <div class="nav-dropdown-links">
+          <a href="/about">About</a>
+          <a href="/accountability">Accountability</a>
+        </div>
+      </details>
       <details class="nav-dropdown" data-nav-dropdown>
         <summary>Our Work &amp; Pillars<span class="nav-dropdown-arrow" aria-hidden="true"></span></summary>
         <div class="nav-dropdown-links">
