@@ -24,6 +24,12 @@
         menuButton.focus();
       }
     });
+    document.addEventListener('click', (event) => {
+      if (!isOpen() || menuButton.contains(event.target) || nav.contains(event.target)) return;
+      const restoreFocus = nav.contains(document.activeElement);
+      setOpen(false);
+      if (restoreFocus) menuButton.focus({ preventScroll: true });
+    });
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || !isOpen()) return;
       event.preventDefault();
