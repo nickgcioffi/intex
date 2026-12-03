@@ -3,6 +3,7 @@
   <div class="staff-hero">
     <a class="text-link staff-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
     <h1>Field review</h1>
+    <% if (canManagePhotoConsent) { %><a class="text-link" href="/admin/photo-consent">Photo consent</a><% } %>
     <% if (entries.length) { %><p class="lead">Showing <%= entries.length %> <%= entries.length === 1 ? 'entry' : 'entries' %> awaiting review.</p><% } %>
   </div>
   <% if (!entries.length) { %><p class="staff-panel">No field submissions are awaiting review.</p><% } %>
@@ -22,6 +23,7 @@
           <div class="staff-actions staff-review-media">
             <% for (const [index, photo] of ownPhotos.entries()) { %>
               <a class="button button-quiet button-small" href="/admin/field-review/photos/<%= entry.client_uuid %>/<%= photo.file_name.slice(0,-4) %>">Review private photo <%= index + 1 %></a>
+              <% if (canManagePhotoConsent) { %><a class="text-link" href="/admin/photo-consent/<%= photo.media_id %>">Manage consent for photo <%= index + 1 %></a><% } %>
             <% } %>
           </div>
         <% } %>
