@@ -129,6 +129,51 @@ try {
   await database('users').where(user).update({ role_id: field.role_id, can_edit_content: false });
   await post('privacy', { action: 'save', body }).expect(403);
   console.log('PASS grant, viewer and publisher boundaries, version replacement, dated history, and permission revocation');
+
+  // Install the catalog twice and verify that each presentation surface uses the same eight records.
+  const seed = await readFile('sql/intex_presentation_catalog_seed.sql', 'utf8');
+  await database.raw(seed);
+  await database.raw(seed);
+  const demoProfiles = await database('public_content').where('content_section', 'presentation_profile');
+  assert.equal(demoProfiles.length, 8);
+  const countCards = response => (response.text.match(/class="presentation-card"/g) || []).length;
+  assert.equal(countCards(await visitor.get('/presentation').expect(200)), 8);
+  for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 4]]) {
+    assert.equal(countCards(await visitor.get('/pillar/' + pillar + '?demo=1').expect(200)), count);
+  }
+  assert.equal(countCards(await visitor.get('/businesses?demo=1').expect(200)), 2);
+  assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /of 8 locations/);
+  assert.doesNotMatch((await visitor.get('/impact-map').expect(200)).text, /School Fee Assistance/);
+  assert.doesNotMatch((await visitor.get('/pillar/education').expect(200)).text, /School Fee Assistance/);
+
+  // Staff can save, but only editors or admins may publish a profile across all demo surfaces.
+  const [staffRole] = await database('roles').insert({ role_name: 'staff' }).returning('role_id');
+  await database('users').where(user).update({ role_id: staffRole.role_id });
+  const profilePath = '/presentation/school-fee-assistance';
+  const profileEditor = '/admin/content-editor' + profilePath;
+  await visitor.get('/admin/content-editor/presentation').expect(302);
+  await staff.get('/admin/content-editor/presentation').expect(200);
+  const base = await database('public_content').where({ page_url: profilePath, publication_status: 'published' }).first();
+  const profile = JSON.parse(base.content_body);
+  const edited = { ...profile, name: 'Practice revised education profile', result: 45, photo: 'srca-students' };
+  const submitProfile = values => staff.post(profileEditor).type('form').send({ _csrf: csrf, ...values });
+  await submitProfile({ ...edited, action: 'save', photo: '../unapproved' }).expect(400);
+  await submitProfile({ ...edited, action: 'save' }).expect(303);
+  assert.match((await visitor.get(profilePath).expect(200)).text, /School Fee Assistance/);
+  const profileDraft = await database('public_content').where({ page_url: profilePath, publication_status: 'draft' }).first();
+  await submitProfile({ action: 'publish', draftId: profileDraft.public_content_id }).expect(403);
+  await database('users').where(user).update({ role_id: editor.role_id });
+  await submitProfile({ action: 'publish', draftId: profileDraft.public_content_id }).expect(303);
+  const updated = await visitor.get(profilePath).expect(200).expect('X-Robots-Tag', 'noindex');
+  assert.match(updated.text, /Practice revised education profile/);
+  assert.match(updated.text, /srca-students\.webp/);
+  assert.match(updated.text, /<strong>45<\/strong>/);
+  assert.match((await visitor.get('/pillar/education?demo=1').expect(200)).text, /Practice revised education profile/);
+  assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /Practice revised education profile/);
+  assert.ok(await database('audit_history').where({ action: 'publish', affected_field: 'presentation_profile',
+    affected_record_key: 'school-fee-assistance', staff_username: username }).first());
+  console.log('PASS catalog seed, map/pillar/profile consistency, separate live data, photo selection, staff drafts and editor publication');
+
 } finally {
   if (database) await database.destroy();
   if (started) pg('pg_ctl', ['-D', cluster, '-m', 'immediate', '-w', 'stop']);

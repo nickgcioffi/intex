@@ -1,0 +1,69 @@
+<%# Staff edit a draft while the preview continues to show the published version. %>
+<%- include('../partials/staff-head', { title: 'Presentation profiles' }) %>
+<main id="main" class="shell staff-page">
+  <h1>Presentation profiles</h1>
+  <p>These records appear in the presentation preview. Live field results use the approved reporting workflow.</p>
+  <p><a href="/presentation">Open presentation preview</a></p>
+  <% if (result === 'saved' || result === 'published') { %>
+    <p role="status" class="staff-notice"><%= result === 'saved' ? 'Draft saved.' : 'Profile published.' %></p>
+  <% } %>
+  <% if (!selected) { %>
+    <p>No profiles have been installed. Apply the presentation catalog seed first.</p>
+  <% } else { %>
+    <div class="staff-grid staff-editor-layout">
+      <nav class="staff-panel" aria-label="Project and business profiles">
+        <h2>Profiles</h2>
+        <ul class="staff-business-links">
+          <% for (const profile of profiles) { %>
+            <li><a href="?profile=<%= profile.slug %>" <% if (profile.slug === selected.slug) { %>aria-current="page"<% } %>><%= profile.name %></a></li>
+          <% } %>
+        </ul>
+      </nav>
+      <section class="staff-panel">
+        <h2><%= selected.name %></h2>
+        <% if (canEdit) { %>
+          <form class="staff-form" method="post" action="/admin/content-editor/presentation/<%= selected.slug %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <% for (const [field, label, max] of [['name', 'Name', 120], ['community', 'Community', 100], ['summary', 'Short description', 240]]) { %>
+              <label class="field"><%= label %><input name="<%= field %>" maxlength="<%= max %>" value="<%= values[field] %>" required></label>
+            <% } %>
+            <label class="field">Full description<textarea name="description" maxlength="2000" rows="5" required><%= values.description %></textarea></label>
+            <label class="field"><%= selected.kind === 'business' ? 'Progress toward self-sustaining operations' : 'Next steps' %><textarea name="nextStep" maxlength="500" rows="3" required><%= values.nextStep %></textarea></label>
+            <label class="field"><%= selected.kind === 'business' ? 'Opening date' : 'Start date' %><input type="date" name="startDate" value="<%= values.startDate %>" required></label>
+            <label class="field"><%= selected.metric %><input type="number" name="result" value="<%= values.result %>" min="0" max="1000000" step="1" required></label>
+            <label class="field">Result as-of date<input type="date" name="resultDate" value="<%= values.resultDate %>" required></label>
+            <label class="field">Map latitude<input type="number" name="latitude" value="<%= values.latitude %>" min="-90" max="90" step="any" required></label>
+            <label class="field">Map longitude<input type="number" name="longitude" value="<%= values.longitude %>" min="-180" max="180" step="any" required></label>
+            <label class="field">Featured photo
+              <select name="photo" required>
+                <% for (const [key, photo] of Object.entries(photos)) { %>
+                  <option value="<%= key %>" <%= values.photo === key ? 'selected' : '' %>><%= photo.label %></option>
+                <% } %>
+              </select>
+            </label>
+            <img src="/images/<%= values.photo %>.webp" alt="<%= photos[values.photo].alt %>" width="200" style="height: auto">
+            <button class="button" type="submit" name="action" value="save">Save draft</button>
+          </form>
+        <% } else { %>
+          <p><%= values.summary %></p>
+        <% } %>
+        <% if (draft && canPublish) { %>
+          <form class="staff-section" method="post" action="/admin/content-editor/presentation/<%= selected.slug %>">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
+            <button class="button button-outline" type="submit" name="action" value="publish">Publish saved draft</button>
+          </form>
+        <% } %>
+        <h3>Version history</h3>
+        <ul>
+          <% for (const version of history) { %>
+            <li>Version <%= version.content_version %> · <%= version.publication_status %>
+              <%= version.last_edited_by_username ? ' · ' + version.last_edited_by_username : '' %></li>
+          <% } %>
+        </ul>
+      </section>
+    </div>
+  <% } %>
+</main>
+</body>
+</html>
