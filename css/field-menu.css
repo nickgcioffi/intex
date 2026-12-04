@@ -16,7 +16,7 @@
   display: grid;
   justify-items: start;
   gap: .75rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: clamp(1.25rem, 3vw, 2rem);
 }
 
 .field-menu-heading img { height: auto; }
@@ -24,12 +24,12 @@
 .field-return-links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
 .field-return-links a { display: inline-flex; align-items: center; min-height: 44px; }
 .field-menu-back { color: var(--field-green); font-weight: 650; }
-.field-menu-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
+.field-menu-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: clamp(1rem, 2vw, 1.5rem); }
 .field-menu-tool, .field-menu-offline {
   border: 1px solid var(--field-line);
   border-radius: 1rem;
   background: var(--field-surface);
-  padding: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
 }
 .field-menu-tool {
   display: grid;

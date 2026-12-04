@@ -1,4 +1,5 @@
 /* Style staff dashboards, forms, inbox tables, and review screens. */
+.staff-site { --staff-gap: clamp(16px, 2vw, 24px); }
 .staff-header { background: var(--white); border-bottom: 1px solid var(--line); }
 .staff-header-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 74px; padding-block: 10px; }
 .staff-header .brand-logo { width: clamp(132px, 24vw, 180px); }
@@ -11,7 +12,7 @@
 }
 .staff-identity { min-width: 0; display: grid; text-align: end; color: var(--ink-soft); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .staff-identity span { color: var(--muted); }
-.staff-overview { background: var(--green-pale); border-bottom: 1px solid var(--line); padding-block: clamp(30px, 6vw, 64px); }
+.staff-overview { background: var(--green-pale); border-bottom: 1px solid var(--line); padding-block: clamp(24px, 4vw, 48px); }
 .staff-hero { padding-block: clamp(16px, 3vw, 30px) 24px; }
 .staff-site h1 { font-size: clamp(36px, 5.7vw, 60px); line-height: 1.05; margin: 0; overflow-wrap: anywhere; }
 .staff-site h2 { font-size: clamp(22px, 3vw, 30px); line-height: 1.2; margin-bottom: 16px; }
@@ -19,9 +20,11 @@
 .staff-title-row { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; }
 .staff-back { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; margin-block: 0 8px; }
 .staff-workspace { padding-block: clamp(24px, 5vw, 48px) 64px; }
-.staff-page { padding-bottom: 64px; }
-.staff-section + .staff-section { margin-top: clamp(25px, 5vw, 44px); }
-.staff-grid { display: grid; gap: clamp(12px, 2vw, 20px); align-items: start; }
+.staff-page { padding-block: clamp(20px, 3vw, 36px) 64px; }
+.staff-page > .staff-hero { padding-top: 0; }
+.staff-section > p { margin-block: 0 var(--staff-gap); }
+.staff-section + .staff-section { margin-top: clamp(32px, 5vw, 56px); }
+.staff-grid { display: grid; gap: var(--staff-gap); align-items: start; }
 .staff-grid > * { min-width: 0; }
 .staff-grid-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
 .staff-metric h3 { margin: 0; font-size: 15px; }
@@ -31,7 +34,7 @@
 .consent-links a { display: flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 .staff-grid-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
 .staff-grid-forms { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-.staff-panel { padding: clamp(16px, 3vw, 26px); border: 1px solid var(--line); border-radius: 16px; background: var(--white); overflow-wrap: anywhere; }
+.staff-panel { padding: clamp(18px, 2.3vw, 28px); border: 1px solid var(--line); border-radius: 16px; background: var(--white); overflow-wrap: anywhere; }
 .staff-panel > :last-child { margin-bottom: 0; }
 .staff-tool, .staff-panel-featured { display: grid; align-content: start; gap: 8px; }
 .staff-tool h3, .staff-panel-featured h3 { margin: 0; }
@@ -52,7 +55,7 @@
 .staff-danger-solid:hover { background: #6f2523; }
 .staff-narrow { max-width: 680px; }
 .staff-page .lead { margin: 12px 0 0; overflow-wrap: anywhere; }
-.staff-form { display: grid; gap: 15px; }
+.staff-form { display: grid; gap: var(--staff-gap); }
 .staff-form[hidden] { display: none; }
 .staff-form .button { justify-self: start; }
 .staff-form-pair { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -79,7 +82,7 @@
 .staff-status { display: inline-block; padding: 3px 9px; border-radius: 999px; color: var(--green-deep); background: var(--green-pale); font-weight: 700; line-height: 1.5; font-size: 12px; }
 .staff-status-muted { background: var(--paper); color: var(--ink-soft); }
 .staff-status-pending { color: #67492f; background: #fbf0de; }
-.staff-stack { display: grid; gap: 14px; }
+.staff-stack { display: grid; gap: var(--staff-gap); }
 .staff-record { align-items: center; }
 .staff-record p { margin: 0; }
 .staff-record-meta { color: var(--muted); font-size: 14px; }
