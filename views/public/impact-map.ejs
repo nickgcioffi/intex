@@ -6,7 +6,7 @@
 <% const viewQuery = demo ? (profileView || presentation ? 'view=profiles' : 'demo=1') : ''; %>
 <% const pillarQuery = (selectedPillar ? '&pillar=' + encodeURIComponent(selectedPillar) : '') + (viewQuery ? '&' + viewQuery : ''); %>
 
-<main id="main" class="impact-page">
+<main id="main" class="impact-page" tabindex="-1">
   <section class="page-hero" aria-labelledby="impact-title">
     <div class="shell page-hero-inner">
       <p class="eyebrow">Impact Map</p>
@@ -14,11 +14,13 @@
       <% if (demo || presentation) { %>
         <% if (presentation) { %>
           <p class="lead">Explore project and business profiles. Profile pins show approximate community locations.</p>
-          <a class="text-link" href="/presentation">Browse all profiles</a>
         <% } else { %>
           <p class="lead">These fictional projects and locations are available for exploring the map.</p>
         <% } %>
-        <% if (demo) { %><a class="text-link" href="/impact-map">See all map locations</a><% } %>
+        <div class="map-hero-links">
+          <% if (presentation) { %><a class="text-link" href="/presentation">Browse all profiles</a><% } %>
+          <% if (demo) { %><a class="text-link" href="/impact-map">See all map locations</a><% } %>
+        </div>
       <% } else if (!mapUnavailable && !selectedPillar && !cards.length) { %>
         <p class="lead">Project and business locations will appear here as the association publishes verified updates.</p>
         <a class="text-link" href="/impact-map?view=profiles">Explore project and business locations</a>
@@ -42,23 +44,45 @@
               </option>
             <% }); %>
           </select>
-          <button class="button" type="submit">Apply</button>
+          <button class="button" type="submit" aria-label="Apply pillar filter">Apply</button>
         </form>
       <% } %>
 
+      <div class="map-toolbar">
+        <div class="map-controls" hidden>
+          <div class="map-control-group" role="group" aria-label="Pan map">
+            <span aria-hidden="true">Pan</span>
+            <div class="map-control-buttons">
+              <button type="button" data-map-pan="north" aria-label="Pan map north"><span aria-hidden="true">↑</span></button>
+              <button type="button" data-map-pan="west" aria-label="Pan map west"><span aria-hidden="true">←</span></button>
+              <button type="button" data-map-pan="east" aria-label="Pan map east"><span aria-hidden="true">→</span></button>
+              <button type="button" data-map-pan="south" aria-label="Pan map south"><span aria-hidden="true">↓</span></button>
+            </div>
+          </div>
+          <div class="map-control-group" role="group" aria-label="Zoom map">
+            <span aria-hidden="true">Zoom</span>
+            <div class="map-control-buttons">
+              <button type="button" id="map-zoom-in" aria-label="Zoom in"><span aria-hidden="true">+</span></button>
+              <button type="button" id="map-zoom-out" aria-label="Zoom out"><span aria-hidden="true">−</span></button>
+            </div>
+          </div>
+        </div>
+        <a class="text-link" href="#impact-results-title">Skip to locations</a>
+      </div>
       <div
         class="map-panel"
         id="impact-map"
         role="region"
         aria-label="Interactive impact map"
-        data-points="<%= JSON.stringify(points) %>">
-        <p class="map-fallback" role="status">The interactive map needs JavaScript. The location list below is still available.</p>
-      </div>
-      <p class="map-note">Pin locations are approximate.</p>
+        aria-describedby="impact-map-note"
+        data-points="<%= JSON.stringify(points) %>"
+        hidden></div>
+      <p class="map-fallback" role="status">The interactive map couldn’t load. You can still browse the location list.</p>
+      <p class="map-note" id="impact-map-note" hidden>Pin locations are approximate.</p>
     </div>
 
     <section class="map-results" id="impact-projects" aria-labelledby="impact-results-title">
-      <h2 id="impact-results-title">Projects and businesses</h2>
+      <h2 id="impact-results-title" tabindex="-1">Projects and businesses</h2>
 
       <% if (mapUnavailable) { %>
         <p class="notice">Locations are temporarily unavailable. Please try again later.</p>
@@ -73,25 +97,24 @@
           Showing <%= firstResult %>–<%= firstResult + cards.length - 1 %> of <%= points.length %> locations
         </p>
 
-        <div class="map-list">
-          <% cards.forEach((point, index) => { %>
-            <article class="map-list-card">
-              <span class="impact-card-number" aria-hidden="true"><%= firstResult + index %></span>
+        <ul class="map-list" role="list">
+          <% cards.forEach(point => { %>
+            <li class="map-list-card">
               <div class="impact-card-copy">
                 <h3><a href="<%= point.detailUrl %>"><%= point.name %></a></h3>
                 <p><%= point.community %> · <%= point.category %></p>
               </div>
               <button
-              class="map-show"
-              type="button"
-              data-map-show="<%= point.key %>"
-              aria-label="Show on map: <%= point.name %>"
-              hidden>
-              Show on map
-            </button>
-            </article>
+                class="map-show"
+                type="button"
+                data-map-show="<%= point.key %>"
+                aria-label="Show on map: <%= point.name %>"
+                hidden>
+                Show on map
+              </button>
+            </li>
           <% }); %>
-        </div>
+        </ul>
 
         <% if (lastPage > 1) { %>
           <nav class="map-pagination" aria-label="Impact map pages">
@@ -101,7 +124,7 @@
               <% } %>
 
               <% if (number === page) { %>
-                <span aria-current="page" aria-label="Page <%= number %>"><%= number %></span>
+                <span aria-current="page"><span class="sr-only">Page </span><%= number %></span>
               <% } else { %>
                 <a
                   href="/impact-map?page=<%= number %><%= pillarQuery %>#impact-projects"
