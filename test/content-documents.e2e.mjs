@@ -130,7 +130,7 @@ try {
   await post('privacy', { action: 'save', body }).expect(403);
   console.log('PASS grant, viewer and publisher boundaries, version replacement, dated history, and permission revocation');
 
-  // Install the catalog twice and verify that each presentation surface uses the same eight records.
+  // Install the catalog twice and verify that each presentation surface uses the same nine records.
   const seed = await readFile('sql/intex_presentation_catalog_seed.sql', 'utf8');
   await database.raw(seed);
   await database.raw(seed);
@@ -138,7 +138,7 @@ try {
   assert.equal(demoProfiles.length, 9);
   const countCards = response => (response.text.match(/class="presentation-card"/g) || []).length;
   assert.equal(countCards(await visitor.get('/presentation').expect(200)), 9);
-  for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 5]]) {
+  for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 2]]) {
     assert.equal(countCards(await visitor.get('/pillar/' + pillar + '?demo=1').expect(200)), count);
   }
   const directory = await visitor.get('/businesses?view=profiles').expect(200);
@@ -209,6 +209,36 @@ try {
   assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /Practice revised education profile/);
   assert.ok(await database('audit_history').where({ action: 'publish', affected_field: 'presentation_profile',
     affected_record_key: 'school-fee-assistance', staff_username: username }).first());
+  // An editor can change a business photo and description without exposing the draft publicly.
+  const cafePath = '/presentation/cafe-shave-ice';
+  const cafeEditor = '/admin/content-editor' + cafePath;
+  const cafeEditorPage = '/admin/content-editor/presentation?profile=cafe-shave-ice';
+  const cafeVersions = () => database('public_content').where({ page_url: cafePath, content_section: 'presentation_profile' });
+  const cafeOriginal = JSON.parse((await cafeVersions().where({ publication_status: 'published' }).first()).content_body);
+  const cafeDescription = 'Updated café description for the profile editor test.';
+  const newPhoto = 'srca-construction';
+  const editorForm = await staff.get(cafeEditorPage).expect(200);
+  assert.match(editorForm.text, /<select name="photo"/);
+  assert.match(editorForm.text, /href="\/presentation\/cafe-shave-ice">View published profile/);
+  const submitCafe = values => staff.post(cafeEditor).type('form').send({ _csrf: token(editorForm), ...values });
+  await submitCafe({ ...cafeOriginal, description: cafeDescription, photo: newPhoto, action: 'save' }).expect(303);
+  const saved = await staff.get(cafeEditorPage + '&result=saved').expect(200);
+  assert.match(saved.text, /Draft saved/);
+  assert.match(saved.text, /src="\/images\/srca-construction\.webp"/);
+  const draftCafe = await cafeVersions().where({ publication_status: 'draft' }).first();
+  assert.equal(JSON.parse(draftCafe.content_body).photo, newPhoto);
+  assert.doesNotMatch((await visitor.get(cafePath)).text, /Updated café description|srca-construction\.webp/);
+  await submitCafe({ action: 'publish', draftId: draftCafe.public_content_id }).expect(303);
+  const publicCafe = await visitor.get(cafePath).expect(200);
+  assert.match(publicCafe.text, /Updated café description/);
+  assert.match(publicCafe.text, /src="\/images\/srca-construction\.webp"/);
+  assert.match((await visitor.get('/businesses').expect(200)).text, /src="\/images\/srca-construction\.webp"/);
+  const history = await staff.get(cafeEditorPage + '&result=published').expect(200);
+  assert.match(history.text, /Version 1 · archived/);
+  assert.match(history.text, /Version 2 · published/);
+  assert.equal((await cafeVersions().where({ publication_status: 'published' })).length, 1);
+  assert.ok(await database('audit_history').where({ action: 'publish', affected_record_key: 'cafe-shave-ice',
+    staff_username: username }).first());
   console.log('PASS catalog seed, map/pillar/profile consistency, separate live data, photo selection, staff drafts and editor publication');
 
 } finally {

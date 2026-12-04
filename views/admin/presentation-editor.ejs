@@ -2,8 +2,8 @@
 <%- include('../partials/staff-head', { title: 'Presentation profiles' }) %>
 <main id="main" class="shell staff-page">
   <h1>Presentation profiles</h1>
-  <p>These records appear in the presentation preview. Live field results use the approved reporting workflow.</p>
-  <p><a href="/presentation">Open presentation preview</a></p>
+  <p>Published profiles appear in the public project and business listings.</p>
+  <p><a href="/presentation">Browse public profiles</a></p>
   <% if (result === 'saved' || result === 'published') { %>
     <p role="status" class="staff-notice"><%= result === 'saved' ? 'Draft saved.' : 'Profile published.' %></p>
   <% } %>
@@ -21,6 +21,7 @@
       </nav>
       <section class="staff-panel">
         <h2><%= selected.name %></h2>
+        <p><a href="/presentation/<%= selected.slug %>">View published profile</a></p>
         <% if (canEdit) { %>
           <form class="staff-form" method="post" action="/admin/content-editor/presentation/<%= selected.slug %>">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -35,13 +36,17 @@
             <label class="field">Map latitude<input type="number" name="latitude" value="<%= values.latitude %>" min="-90" max="90" step="any" required></label>
             <label class="field">Map longitude<input type="number" name="longitude" value="<%= values.longitude %>" min="-180" max="180" step="any" required></label>
             <label class="field">Featured photo
-              <select name="photo" required>
+              <select name="photo" aria-describedby="profile-photo-help" required>
                 <% for (const [key, photo] of Object.entries(photos)) { %>
                   <option value="<%= key %>" <%= values.photo === key ? 'selected' : '' %>><%= photo.label %></option>
                 <% } %>
               </select>
             </label>
-            <img src="/images/<%= values.photo %>.webp" alt="<%= photos[values.photo].alt %>" width="200" style="height: auto">
+            <p id="profile-photo-help">Choose a photo from the existing library. Save the draft to preview your choice here.</p>
+            <%# Preview the saved photo from the same library used by the published profile. %>
+            <% if (Object.hasOwn(photos, values.photo)) { %>
+              <img src="/images/<%= values.photo %>.webp" alt="<%= photos[values.photo].alt %>" width="200" style="height: auto">
+            <% } %>
             <button class="button" type="submit" name="action" value="save">Save draft</button>
           </form>
         <% } else { %>
