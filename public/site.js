@@ -95,36 +95,45 @@
     window.history.back();
   });
 
-  // Count up once as each live metric comes into view.
+  // Observe a stable block so a changing digit width cannot retrigger the count.
   const impactCounts = document.querySelectorAll('[data-impact-count]');
   if (impactCounts.length && 'IntersectionObserver' in window) {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mobile = window.matchMedia('(max-width: 760px), (pointer: coarse)');
     const number = new Intl.NumberFormat('en');
-    const duration = 1100;
+    const animations = new Map();
 
     const observer = new IntersectionObserver((entries) => {
-      entries.forEach(({ intersectionRatio, target }) => {
-        if (intersectionRatio < 0.5) return;
-        observer.unobserve(target);
-        if (reducedMotion.matches) return;
+      for (const { target, isIntersecting, intersectionRatio } of entries) {
+        const total = Number(target.dataset.impactCount);
+        if (!isIntersecting || reducedMotion.matches) {
+          cancelAnimationFrame(animations.get(target));
+          animations.delete(target);
+          target.textContent = number.format(total);
+          continue;
+        }
+        if (intersectionRatio < 0.5 || animations.has(target)) continue;
 
-        const finalText = target.textContent;
-        const value = Number(target.dataset.impactCount);
-        const start = performance.now();
+        const duration = mobile.matches ? 1500 : 1100;
+        let start;
         const tick = (now) => {
-          const progress = Math.max(0, (now - start) / duration);
-          if (progress >= 1 || reducedMotion.matches) {
-            target.textContent = finalText;
+          start ??= now;
+          const progress = Math.min(1, (now - start) / duration);
+          if (progress === 1 || reducedMotion.matches) {
+            target.textContent = number.format(total);
+            if (!mobile.matches) {
+              observer.unobserve(target);
+              animations.delete(target);
+            }
             return;
           }
-
-          const eased = 1 - (1 - progress) ** 3;
-          target.textContent = number.format(Math.floor(value * eased));
-          requestAnimationFrame(tick);
+          const current = number.format(Math.floor(total * (1 - (1 - progress) ** 2)));
+          if (target.textContent !== current) target.textContent = current;
+          animations.set(target, requestAnimationFrame(tick));
         };
-        requestAnimationFrame(tick);
-      });
-    }, { threshold: 0.5 });
+        animations.set(target, requestAnimationFrame(tick));
+      }
+    }, { threshold: [0, 0.5] });
 
     impactCounts.forEach((count) => observer.observe(count));
   }

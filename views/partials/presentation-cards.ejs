@@ -11,7 +11,7 @@
         <h3><%= profile.name %></h3>
         <p><%= profile.summary %></p>
         <div class="presentation-stat">
-          <strong><%= profile.result.toLocaleString('en-GB') %></strong>
+          <%- include('../partials/impact-value', { value: profile.result }) %>
           <span><%= profile.metric %></span>
           <small>As of <time datetime="<%= profile.resultDate %>"><%= profileDate(profile.resultDate) %></time></small>
         </div>
