@@ -28,6 +28,7 @@
 .staff-metric-value { margin: 6px 0 0; color: var(--green-deep); font-size: clamp(34px, 5vw, 48px); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .staff-metric .text-link { min-height: 44px; }
 .staff-grid-priority { grid-template-columns: 1.35fr 1fr; align-items: stretch; }
+.consent-links a { display: flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 .staff-grid-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
 .staff-grid-forms { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 .staff-panel { padding: clamp(16px, 3vw, 26px); border: 1px solid var(--line); border-radius: 16px; background: var(--white); overflow-wrap: anywhere; }

@@ -35,7 +35,7 @@
     <section aria-labelledby="field-work-title" class="staff-section">
       <h2 id="field-work-title">Field operations</h2>
       <p><a href="/admin/content-editor/presentation">Project and business profiles</a></p>
-      <div class="staff-grid staff-grid-priority">
+      <div class="staff-grid staff-grid-tools">
         <article class="staff-panel staff-panel-featured">
           <h3><a href="/admin/field-review">Field review <span aria-hidden="true">→</span></a></h3>
           <p>Review submitted visits, business reports, and private photographs before approving an entry.</p>
@@ -43,6 +43,17 @@
         <article class="staff-panel staff-tool">
           <h3><a href="/field/">Field work <span aria-hidden="true">→</span></a></h3>
           <p>Record visits and business reports, manage drafts, and check sync status.</p>
+        </article>
+        <article class="staff-panel staff-tool">
+          <h3>Photo consent</h3>
+          <nav class="consent-links" aria-label="Consent management">
+            <% if (user.role_name.toLowerCase() === 'admin') { %>
+              <a href="/admin/photo-consent">Field photo consent</a>
+              <a href="/admin/content-editor/profile-photos">Profile photo consent</a>
+            <% } else { %>
+              <p>Ask an administrator or editor to manage photo consent.</p>
+            <% } %>
+          </nav>
         </article>
       </div>
     </section>

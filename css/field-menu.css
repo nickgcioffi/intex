@@ -21,6 +21,8 @@
 
 .field-menu-heading img { height: auto; }
 .field-menu-heading h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.25rem); }
+.field-return-links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.field-return-links a { display: inline-flex; align-items: center; min-height: 44px; }
 .field-menu-back { color: var(--field-green); font-weight: 650; }
 .field-menu-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
 .field-menu-tool, .field-menu-offline {

@@ -2,7 +2,10 @@
     <main class="field-menu field-tool">
       <header class="field-menu-heading">
         <img src="/brand/island-sunrise-icon.png" alt="Solomon Rise &amp; Care Association" width="56" height="56">
-        <a class="field-menu-back" href="/field/">Back to field menu</a>
+        <nav class="field-return-links" aria-label="Field navigation">
+          <a class="field-menu-back" href="/field/">Back to field menu</a>
+          <% if (canOpenDashboard) { %><a class="field-menu-back" href="/dashboard">Staff dashboard</a><% } %>
+        </nav>
         <h1><%= title %></h1>
         <p class="field-tool-summary"><%= summary %></p>
       </header>
