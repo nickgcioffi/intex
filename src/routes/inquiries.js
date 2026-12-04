@@ -11,10 +11,10 @@ const { createInquiryWorkflow, enqueueEmail, markContacted, auditStatusChange, i
 const exportInquiryFields = [
     'inquiry_id', 'inquiry_type', 'first_name', 'last_name', 'email', 'phone',
     'organization', 'role', 'country', 'state', 'message', 'consent_to_be_contacted', 'newsletter_opt_in',
-    'source_page',
+    'source_page', 'giving_range', 'university', 'university_program',
 ];
 const exportCrmFields = ['status', 'assigned_staff_username', 'internal_notes'];
-const exportHeaders = [...exportInquiryFields, 'submission_date', ...exportCrmFields, 'last_contacted'];
+const exportHeaders = [...exportInquiryFields, 'pillars', 'support_types', 'submission_date', ...exportCrmFields, 'last_contacted'];
 
 function csvRow(values) {
     return values.map(value => {
@@ -87,6 +87,11 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
 
             const rows = await inquiriesWithCrm(trx)
                 .select(...exportInquiryFields.map(field => 'i.' + field), ...exportCrmFields.map(field => 'c.' + field),
+                    trx.raw(`(select string_agg(p.name, ', ' order by p.name)
+                        from inquiry_pillars ip join pillars p on p.pillar_id = ip.pillar_id
+                        where ip.inquiry_id = i.inquiry_id) as pillars`),
+                    trx.raw(`(select string_agg(s.support_type, ', ' order by s.support_type)
+                        from inquiry_support_types s where s.inquiry_id = i.inquiry_id) as support_types`),
                     trx.raw("to_char(i.submission_date, 'YYYY-MM-DD') AS submission_date"),
                     trx.raw("to_char(c.last_contacted, 'YYYY-MM-DD') AS last_contacted"))
                 .orderBy('i.inquiry_id', 'desc');
