@@ -3,7 +3,7 @@
 <%- include('../partials/site-header') %>
 <main id="main" class="shell section-tight">
   <% if (profile.kind === 'business') { %>
-    <a class="button button-outline business-directory-back" href="/businesses?demo=1">See all businesses and jobs</a>
+    <a class="button button-outline business-directory-back" href="/businesses?view=profiles">See all businesses and jobs</a>
   <% } %>
   <div class="presentation-profile">
     <div>
@@ -30,9 +30,10 @@
     <p><%= profile.description %></p>
     <h2><%= profile.kind === 'business' ? 'Toward self-sustaining operations' : 'What’s next' %></h2>
     <p><%= profile.nextStep %></p>
-    <a class="text-link" href="/pillar/<%= profile.pillar %>?demo=1"><%= presentationPillars[profile.pillar] %></a>
+    <p class="muted"><small>Location, dates, and figures are illustrative.</small></p>
+    <a class="text-link" href="/pillar/<%= profile.pillar %>?view=profiles"><%= presentationPillars[profile.pillar] %></a>
     <span aria-hidden="true"> · </span>
-    <a class="text-link" href="/impact-map?demo=1&amp;pillar=<%= encodeURIComponent(presentationPillars[profile.pillar]) %>#impact-projects">Find it on the map</a>
+    <a class="text-link" href="/impact-map?view=profiles&amp;pillar=<%= encodeURIComponent(presentationPillars[profile.pillar]) %>#impact-projects">Find it on the map</a>
   </div>
 </main>
 <%- include('../partials/site-footer') %>

@@ -40,6 +40,9 @@ function impactReport(results, scope) {
     };
 }
 
+// Accept old bookmarked walkthrough URLs while generating readable catalog links.
+const wantsProfiles = query => query.view === 'profiles' || query.demo === '1';
+
 // Register pages and forms that visitors can use without signing in.
 function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResults) {
     app.locals.fieldResultsEmpty = 'No approved field results have been published yet.';
@@ -296,10 +299,10 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         });
     });
 
-    // Use approved locations for the live map and sample locations for the demo.
+    // Keep approved reporting locations distinct from the profile catalog.
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         res.set('Cache-Control', 'no-store');
-        const demo = req.query.demo === '1';
+        const demo = wantsProfiles(req.query);
         const catalog = demo && req.params.id === undefined ? await presentationProfiles(database) : [];
         const points = demo ? (catalog.length ? catalog.map(presentationPoint) : [...demoLocations]) : [];
         if (demo) res.set('X-Robots-Tag', 'noindex');
@@ -400,7 +403,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.status(mapUnavailable ? 503 : 200).render('public/impact-map', {
             points: filteredPoints,
             cards: filteredPoints.slice((page - 1) * pageSize, page * pageSize),
-            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar, demo, presentation: Boolean(catalog.length),
+            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar, demo, presentation: Boolean(catalog.length), profileView: req.query.view === 'profiles',
         });
     });
 
@@ -415,7 +418,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     // Select a recognized pillar or fall back to Education.
     app.get('/pillar/:id', async (req, res) => {
         const pillarId = Object.hasOwn(pillarImpactScopes, req.params.id) ? req.params.id : 'education';
-        const demo = req.query.demo === '1';
+        const demo = wantsProfiles(req.query);
         const profiles = demo ? (await presentationProfiles(database)).filter(profile => profile.pillar === pillarId) : [];
         const report = demo ? null : impactReport(await loadImpactMetrics(true), pillarImpactScopes[pillarId]);
         if (demo) res.set('X-Robots-Tag', 'noindex');
@@ -441,7 +444,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
 
     // Render the public business directory or report that it is temporarily unavailable.
     app.get('/businesses', async (req, res) => {
-        if (req.query.demo === '1') {
+        if (wantsProfiles(req.query)) {
             const profiles = (await presentationProfiles(database)).filter(profile => profile.kind === 'business');
             // Use the same directory layout for the presentation without mixing sample and live records.
             return res.set('X-Robots-Tag', 'noindex').render('public/businesses', {

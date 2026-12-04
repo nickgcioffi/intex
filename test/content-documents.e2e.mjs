@@ -141,15 +141,20 @@ try {
   for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 4]]) {
     assert.equal(countCards(await visitor.get('/pillar/' + pillar + '?demo=1').expect(200)), count);
   }
-  const directory = await visitor.get('/businesses?demo=1').expect(200);
+  const directory = await visitor.get('/businesses?view=profiles').expect(200);
   assert.equal(countCards(directory), 2);
   assert.match(directory.text, /Local businesses and jobs/);
   assert.match(directory.text, /View business profile/);
   assert.doesNotMatch(directory.text, /School Fee Assistance/);
   const cafe = await visitor.get('/presentation/cafe-shave-ice').expect(200);
-  assert.match(cafe.text, /href="\/businesses\?demo=1">See all businesses and jobs/);
+  assert.match(cafe.text, /href="\/businesses\?view=profiles">See all businesses and jobs/);
+  const profileMap = await visitor.get('/impact-map?view=profiles').expect(200);
+  assert.match(profileMap.text, /of 8 locations/);
+  assert.match(profileMap.text, /name="view" value="profiles"/);
   assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /of 8 locations/);
-  assert.doesNotMatch((await visitor.get('/impact-map').expect(200)).text, /School Fee Assistance/);
+  const publicMap = await visitor.get('/impact-map').expect(200);
+  assert.doesNotMatch(publicMap.text, /School Fee Assistance/);
+  assert.match(publicMap.text, /href="\/impact-map\?view=profiles"/);
   assert.doesNotMatch((await visitor.get('/pillar/education').expect(200)).text, /School Fee Assistance/);
 
   // Staff can save, but only editors or admins may publish a profile across all demo surfaces.

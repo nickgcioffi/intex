@@ -1,6 +1,6 @@
 # Presentation catalog
 
-The walkthrough starts at `/presentation`. Use `/impact-map?demo=1` for the eight locations and `/businesses?demo=1` for the two business profiles. Pillar links from the catalog select the same records. The presentation is opt-in, uses a no-index response for its pages, and does not add any records to live field reporting. Sample dates, locations and figures belong to the presentation scenario. Town-level map coordinates are based on [GeoNames](https://www.geonames.org/SB/largest-cities-in-solomon-islands.html); they do not identify actual project sites.
+The walkthrough starts at `/presentation`. Use `/impact-map?view=profiles` for the eight locations and `/businesses?view=profiles` for the two business profiles. Pillar links from the catalog select the same records. The presentation is opt-in, uses a no-index response for its pages, and does not add any records to live field reporting. Sample dates, locations and figures belong to the presentation scenario. Town-level map coordinates are based on [GeoNames](https://www.geonames.org/SB/largest-cities-in-solomon-islands.html); they do not identify actual project sites.
 
 Apply `sql/intex_presentation_catalog_seed.sql` to a presentation database to create the initial profiles in the existing versioned `public_content` table. The SQL is optional for the ordinary release and can run again without replacing published edits. It is not applied by the deployment workflow.
 

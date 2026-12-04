@@ -14,7 +14,7 @@
   <section class="section shell" aria-labelledby="directory-title">
     <h2 id="directory-title">Business directory</h2>
     <% if (presentation) { %>
-      <p class="muted">Presentation scenario with sample business records.</p>
+      <p class="muted">Business profiles with illustrative locations, dates, and staffing figures.</p>
       <% if (profiles.length) { %>
         <%- include('../partials/presentation-cards') %>
       <% } else { %>
@@ -24,6 +24,7 @@
       <p>The business directory is temporarily unavailable.</p>
     <% } else if (!businesses.length) { %>
       <p><%= fieldResultsEmpty %></p>
+      <a class="text-link" href="/businesses?view=profiles">Explore business profiles</a>
     <% } else { %>
       <%# Keep the directory scannable. The profile contains the full published description. %>
       <div class="presentation-grid">
