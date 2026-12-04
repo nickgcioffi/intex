@@ -16,6 +16,7 @@ function createApp({ database, env = process.env, version = release.version, ses
 
     // Configure EJS templates and expose a shared role label helper to the views.
     app.disable('x-powered-by');
+    app.locals.assetVersion = encodeURIComponent(version);
     app.locals.staffRoleLabel = name => staffRoleLabels.get(name.toLowerCase()) || name;
     app.set('view engine', 'ejs');
     app.set('views', path.join(projectRoot, 'views'));

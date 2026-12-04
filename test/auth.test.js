@@ -283,7 +283,7 @@ test('field staff can open the field menu after MFA without access to the staff 
   await agent.get('/dashboard').expect(200);
   const staffMenu = await agent.get('/field/').expect(200);
   assert.match(staffMenu.text, /href="\/dashboard"[^>]*>.*Staff dashboard/);
-  assert.match(staffMenu.text, /href="\/css\/field-menu\.css"/);
+  assert.match(staffMenu.text, /href="\/css\/field-workspace\.css"/);
   user.is_active = false;
   await agent.get('/dashboard').expect(302).expect('Location', '/login');
   await agent.get('/field').expect(302).expect('Location', '/login');

@@ -759,7 +759,7 @@ try {
   assert.ok(storage.rows.every(row => row.ciphertext));
   assert.doesNotMatch(JSON.stringify(storage.rows), /fictional|Fictional|csrfToken|data:image|passphrase/);
   assert.deepEqual(storage.paths.sort(), [
-    '/brand/island-sunrise-icon.png', '/css/field-menu.css', '/css/typography.css',
+    '/brand/island-sunrise-icon.png', '/css/field-workspace.css', '/css/typography.css',
     '/field/field-app.mjs', '/field/field-db.mjs', '/field/field-sync.mjs',
     '/field/offline/business-report.html', '/field/offline/new-visit.html', '/field/offline/offline.html',
     '/field/offline/styles.css', '/field/offline/sync-conflict.html', '/field/offline/sync-status.html',
