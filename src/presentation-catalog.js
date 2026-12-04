@@ -43,6 +43,7 @@ async function presentationProfiles(database) {
 function presentationPoint(profile) {
     return {
         key: 'presentation-' + profile.slug,
+        profile: true,
         name: profile.name,
         community: profile.community,
         latitude: profile.latitude,

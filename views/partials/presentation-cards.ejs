@@ -7,7 +7,7 @@
           width="480" height="300" loading="lazy">
       <% } %>
       <div class="presentation-card-copy">
-        <p class="presentation-location"><%= profile.community %></p>
+        <p class="presentation-location"><% if (profile.kind === 'business') { %>Business · <% } %><%= profile.community %></p>
         <h3><%= profile.name %></h3>
         <p><%= profile.summary %></p>
         <div class="presentation-stat">

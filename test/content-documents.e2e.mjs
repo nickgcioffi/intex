@@ -135,31 +135,52 @@ try {
   await database.raw(seed);
   await database.raw(seed);
   const demoProfiles = await database('public_content').where('content_section', 'presentation_profile');
-  assert.equal(demoProfiles.length, 8);
+  assert.equal(demoProfiles.length, 9);
   const countCards = response => (response.text.match(/class="presentation-card"/g) || []).length;
-  assert.equal(countCards(await visitor.get('/presentation').expect(200)), 8);
-  for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 4]]) {
+  assert.equal(countCards(await visitor.get('/presentation').expect(200)), 9);
+  for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 5]]) {
     assert.equal(countCards(await visitor.get('/pillar/' + pillar + '?demo=1').expect(200)), count);
   }
   const directory = await visitor.get('/businesses?view=profiles').expect(200);
-  assert.equal(countCards(directory), 2);
+  assert.equal(countCards(directory), 3);
   assert.match(directory.text, /Local businesses and jobs/);
   assert.match(directory.text, /View business profile/);
   assert.doesNotMatch(directory.text, /School Fee Assistance/);
   const cafe = await visitor.get('/presentation/cafe-shave-ice').expect(200);
   assert.match(cafe.text, /href="\/businesses">See all businesses and jobs/);
   const profileMap = await visitor.get('/impact-map?view=profiles').expect(200);
-  assert.match(profileMap.text, /of 8 locations/);
+  assert.match(profileMap.text, /of 9 locations/);
   assert.match(profileMap.text, /name="view" value="profiles"/);
-  assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /of 8 locations/);
+  assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /of 9 locations/);
   const publicMap = await visitor.get('/impact-map').expect(200);
   assert.match(publicMap.text, /School Fee Assistance/);
-  assert.match(publicMap.text, /illustrative community locations/);
+  assert.match(publicMap.text, /approximate community locations/);
   assert.match(publicMap.text, /href="\/presentation">Browse all profiles/);
   const publicPillar = await visitor.get('/pillar/education').expect(200);
   assert.match(publicPillar.text, /School Fee Assistance/);
   assert.match(publicPillar.text, /Reported impact/);
-  assert.equal(countCards(await visitor.get('/businesses').expect(200)), 2);
+  assert.equal(countCards(await visitor.get('/businesses').expect(200)), 3);
+
+  // One eligible field record must not hide the catalog. Old labeled records stay out of public listings.
+  const [legacy, operating] = await database('business').insert([
+    { name: 'Demo Sewing Workshop', community: 'Honiara' },
+    { name: 'Waterfront Repair Cooperative', community: 'Auki' },
+  ]).returning('business_id');
+  await database('field_entries').insert([legacy, operating].map(({ business_id }) => ({
+    business_id, entry_type: 'business_report', date: '2026-11-30', consent_recorded: true,
+    review_status: 'approved', latitude: -9.43, longitude: 159.95,
+  })));
+  const live = request(createApp({ database, env: { PUBLIC_FIELD_RESULTS: 'true' } }));
+  const combinedDirectory = await live.get('/businesses').expect(200);
+  assert.equal(countCards(combinedDirectory), 4);
+  assert.match(combinedDirectory.text, /Waterfront Repair Cooperative/);
+  assert.match(combinedDirectory.text, /Sewing Workshop/);
+  assert.doesNotMatch(combinedDirectory.text, /Demo Sewing Workshop/);
+  const combinedMap = await live.get('/impact-map').expect(200);
+  assert.match(combinedMap.text, /of 10 locations/);
+  assert.match(combinedMap.text, /Waterfront Repair Cooperative/);
+  assert.doesNotMatch(combinedMap.text, /Demo Sewing Workshop/);
+  await live.get('/business/' + legacy.business_id).expect(404);
 
   // Staff can save, but only editors or admins may publish a profile across all demo surfaces.
   const [staffRole] = await database('roles').insert({ role_name: 'staff' }).returning('role_id');

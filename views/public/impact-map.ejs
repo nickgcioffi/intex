@@ -13,7 +13,7 @@
       <h1 id="impact-title">See the work by island</h1>
       <% if (demo || presentation) { %>
         <% if (presentation) { %>
-          <p class="lead">Explore project and business profiles. Pins show illustrative community locations.</p>
+          <p class="lead">Explore project and business profiles. Profile pins show approximate community locations.</p>
           <a class="text-link" href="/presentation">Browse all profiles</a>
         <% } else { %>
           <p class="lead">These fictional projects and locations are available for exploring the map.</p>
@@ -78,10 +78,10 @@
             <article class="map-list-card">
               <span class="impact-card-number" aria-hidden="true"><%= firstResult + index %></span>
               <div class="impact-card-copy">
-                <% if (presentation && point.photoUrl) { %>
+                <% if (point.photoUrl) { %>
                   <img class="presentation-map-photo" src="<%= point.photoUrl %>" alt="" loading="lazy" width="320" height="180">
                 <% } %>
-                <h3><% if (presentation) { %><a href="<%= point.detailUrl %>"><%= point.name %></a><% } else { %><%= point.name %><% } %></h3>
+                <h3><% if (point.profile) { %><a href="<%= point.detailUrl %>"><%= point.name %></a><% } else { %><%= point.name %><% } %></h3>
                 <p><%= point.community %> · <%= point.category %></p>
               </div>
               <button

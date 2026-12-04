@@ -43,6 +43,13 @@ function impactReport(results, scope) {
 // Accept old bookmarked walkthrough URLs while generating readable catalog links.
 const wantsProfiles = query => query.view === 'profiles' || query.demo === '1';
 
+// Existing placeholder records stay available to staff without appearing in public listings.
+const placeholderName = /^(?:\[(?:demo|sample)\]|(?:demo|sample)\b)/i;
+const placeholderLocation = /\bsample location\b/i;
+const isPlaceholder = (name, community) => placeholderName.test(name?.trim() || '')
+    || placeholderLocation.test(community || '');
+
+
 // Register pages and forms that visitors can use without signing in.
 function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResults) {
     app.locals.fieldResultsEmpty = 'No approved field results have been published yet.';
@@ -189,7 +196,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                 .leftJoin(latestHeadcount.as('headcount'), 'headcount.business_id', 'business.business_id')
                 .first('headcount.employee_count', 'headcount.employment_date', reportDate.as('report_date'),
                     mapLocation.as('has_map_location'));
-            if (!business) return renderProfile(404);
+            if (!business || isPlaceholder(business.name, business.community)) return renderProfile(404);
             try {
                 const photo = await publicFieldPhotos(database)
                     .where({ 'entry.business_id': id, 'entry.entry_type': 'business_report' })
@@ -327,6 +334,9 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                 const seen = new Set();
                 for (const entry of entries) {
                     const isProject = entry.project_id != null;
+                    const name = isProject ? entry.project_name : entry.business_name;
+                    const community = isProject ? entry.project_community : entry.business_community;
+                    if (isPlaceholder(name, community)) continue;
                     const key = isProject ? `project-${entry.project_id}` : `business-${entry.business_id}`;
                     if (seen.has(key)) continue;
                     seen.add(key);
@@ -379,10 +389,11 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                 .render('public/impact-detail', { point, mapUnavailable, demo });
         }
 
-        // When no approved map pins are available, the usual map still lets people explore the profile catalog.
-        if (!demo && !mapUnavailable && !points.length) {
+        // Include the profile catalog alongside eligible report-backed locations.
+        if (!demo && !mapUnavailable) {
             catalog = await presentationProfiles(database);
-            points.push(...catalog.map(presentationPoint));
+            const liveNames = new Set(points.map(point => point.name.trim().toLowerCase()));
+            points.push(...catalog.filter(profile => !liveNames.has(profile.name.toLowerCase())).map(presentationPoint));
         }
 
         const pillars = [...new Set(points.map(point => point.pillar).filter(Boolean))].sort();
@@ -463,14 +474,15 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                 }
             }
         }
-        if (businesses?.length === 0) {
-            const profiles = (await presentationProfiles(database)).filter(profile => profile.kind === 'business');
-            if (profiles.length || profileView) {
-                if (profileView) res.set('X-Robots-Tag', 'noindex');
-                return res.render('public/businesses', { profiles, profileImage, presentationPhotos, profileDate });
-            }
-        }
-        res.status(businesses === null ? 503 : 200).render('public/businesses', { businesses });
+        // Keep eligible businesses and add catalog profiles that do not already have a live listing.
+        const visibleBusinesses = businesses?.filter(business => !isPlaceholder(business.name, business.community)) ?? null;
+        const names = new Set((visibleBusinesses || []).map(business => business.name?.trim().toLowerCase()));
+        const profiles = (await presentationProfiles(database)).filter(profile =>
+            profile.kind === 'business' && !names.has(profile.name.toLowerCase()));
+        if (profileView) res.set('X-Robots-Tag', 'noindex');
+        res.status(visibleBusinesses === null ? 503 : 200).render('public/businesses', {
+            businesses: visibleBusinesses, profiles, profileImage, presentationPhotos, profileDate,
+        });
     });
 }
 
