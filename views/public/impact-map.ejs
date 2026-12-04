@@ -78,9 +78,6 @@
             <article class="map-list-card">
               <span class="impact-card-number" aria-hidden="true"><%= firstResult + index %></span>
               <div class="impact-card-copy">
-                <% if (point.photoUrl) { %>
-                  <img class="presentation-map-photo" src="<%= point.photoUrl %>" alt="" loading="lazy" width="320" height="180">
-                <% } %>
                 <h3><% if (point.profile) { %><a href="<%= point.detailUrl %>"><%= point.name %></a><% } else { %><%= point.name %><% } %></h3>
                 <p><%= point.community %> · <%= point.category %></p>
               </div>

@@ -39,7 +39,7 @@ async function presentationProfiles(database) {
     }));
 }
 
-// Turn the same published record into a project card, detail link, and map pin.
+// Keep map points lightweight and link to the full profile for photos.
 function presentationPoint(profile) {
     return {
         key: 'presentation-' + profile.slug,
@@ -51,7 +51,6 @@ function presentationPoint(profile) {
         pillar: pillars[profile.pillar],
         category: profile.kind === 'business' ? 'Business' : pillars[profile.pillar],
         summary: profile.summary,
-        photoUrl: profileImage(profile),
         detailUrl: '/presentation/' + profile.slug,
     };
 }

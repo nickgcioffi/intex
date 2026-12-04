@@ -26,6 +26,7 @@ test('Our Work omits report summaries and pillar pages handle unavailable impact
   assert.doesNotMatch(overview.text, /class="metric-grid"|class="pillar-report-date"|Data unavailable/);
   for (const [route, metricCount] of [['/pillar/education', 1], ['/pillar/basic-needs', 1], ['/pillar/job-creation', 4]]) {
     const page = await client.get(route).expect(200);
+    assert.match(page.text, /class="button button-outline" href="\/ourwork"[^\n]+Back to Our Work/);
     assert.equal((page.text.match(/<strong>—<\/strong>/g) || []).length, metricCount);
     assert.equal((page.text.match(/Data unavailable/g) || []).length, metricCount);
     assert.doesNotMatch(page.text, /No visits recorded|<time datetime=/);
@@ -123,6 +124,35 @@ test('impact map keeps all approved pins while showing three unique projects per
   const last = await client.get('/impact-map?page=99').expect(200);
   assert.match(last.text, /<h3>Project 10<\/h3>/);
   assert.doesNotMatch(last.text, /aria-label="Next page"/);
+});
+
+test('job creation lists project profiles and the map links to profiles without photos', async t => {
+  const database = knex({ client: 'pg' });
+  t.after(() => database.destroy());
+  // Both profiles have a photo so the map assertion also covers the serialized pin data.
+  const profiles = [
+    { kind: 'project', slug: 'crew', name: 'Construction Crew' },
+    { kind: 'business', slug: 'shop', name: 'Sewing Shop' },
+  ].map(profile => ({
+    page_url: '/presentation/' + profile.slug,
+    content_body: JSON.stringify({ ...profile, pillar: 'job-creation', photo: 'srca-business-training',
+      community: 'Honiara', latitude: -9.44, longitude: 159.97, result: 3, resultDate: '2026-11-30' }),
+  }));
+  t.mock.method(database.client, 'acquireConnection', async () => ({}));
+  t.mock.method(database.client, 'releaseConnection', async () => {});
+  t.mock.method(database.client, '_query', async (_connection, query) => {
+    query.response = { command: 'SELECT', rows: profiles };
+    return query;
+  });
+
+  const client = request(createApp({ database, env: { PUBLIC_FIELD_RESULTS: 'true' } }));
+  const pillar = await client.get('/pillar/job-creation?view=profiles').expect(200);
+  assert.match(pillar.text, /href="\/presentation\/crew"/);
+  assert.doesNotMatch(pillar.text, /Sewing Shop|presentation-subheading/);
+  const map = await client.get('/impact-map?view=profiles&pillar=Job%20creation').expect(200);
+  assert.match(map.text, /href="\/presentation\/crew"/);
+  assert.match(map.text, /href="\/presentation\/shop"/);
+  assert.doesNotMatch(map.text, /presentation-map-photo|srca-business-training\.webp|photoUrl/);
 });
 
 test('inquiry forms offer a country dropdown and retain the selection on errors', async t => {

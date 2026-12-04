@@ -449,8 +449,8 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     app.get('/pillar/:id', async (req, res) => {
         const pillarId = Object.hasOwn(pillarImpactScopes, req.params.id) ? req.params.id : 'education';
         const demo = wantsProfiles(req.query);
-        // Show project cards alongside approved results on the usual pillar page.
-        const profiles = (await presentationProfiles(database)).filter(profile => profile.pillar === pillarId);
+        // Show project cards and keep business profiles in the dedicated directory.
+        const profiles = (await presentationProfiles(database)).filter(profile => profile.kind === 'project' && profile.pillar === pillarId);
         const report = demo ? null : impactReport(await loadImpactMetrics(), pillarImpactScopes[pillarId]);
         if (demo) res.set('X-Robots-Tag', 'noindex');
         res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate });
