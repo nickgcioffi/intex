@@ -68,6 +68,25 @@
     });
   }
 
+  // Preserve filters and pagination when returning to a public listing.
+  const profileBack = document.querySelector('[data-profile-back]');
+  if (profileBack && document.referrer) {
+    const source = new URL(document.referrer);
+    const listings = new Map([
+      ['/impact-map', 'Impact Map'],
+      ['/impactmap', 'Impact Map'],
+      ['/presentation', 'all profiles'],
+      ['/businesses', 'businesses'],
+      ['/pillar/education', 'education'],
+      ['/pillar/basic-needs', 'basic human needs'],
+      ['/pillar/job-creation', 'job creation'],
+    ]);
+    if (source.origin === location.origin && listings.has(source.pathname)) {
+      profileBack.href = source.href;
+      profileBack.textContent = 'Back to ' + listings.get(source.pathname);
+    }
+  }
+
   const backLink = document.querySelector('[data-go-back]');
   backLink?.addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
