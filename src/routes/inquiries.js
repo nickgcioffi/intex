@@ -1,3 +1,4 @@
+const { registerCrmContacts, inquiryContactDetails } = require('./crm-contacts');
 const { createHash } = require('node:crypto');
 const { staffRoles } = require('../const');
 const { lockActiveAdmin } = require('../database');
@@ -176,6 +177,9 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
             .attachment('crm-inquiries.csv').type('text/csv; charset=utf-8').send(csv);
     });
 
+    // Register the partner directory before the generic inquiry ID route.
+    registerCrmContacts(app, database, requireLogin, lockInquiryActor);
+
     // Load the inquiry, its assignments and categories, and any available triage or email history.
     app.get('/admin/inquiries/:id', requireLogin, requireStaff, async (req, res) => {
         const id = req.params.id;
@@ -184,11 +188,12 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
             .first('i.*', database.raw('i.submission_date::text as received_date'), 'c.status', 'c.assigned_staff_username', 'c.internal_notes',
                 database.raw(overdueSql + ' as overdue'));
         if (!inquiry) return res.sendStatus(404);
-        const [owners, pillars, support] = await Promise.all([
+        const [owners, pillars, support, contact] = await Promise.all([
             inquiryOwners(),
             database('inquiry_pillars as ip').join('pillars as p', 'p.pillar_id', 'ip.pillar_id')
                 .where('ip.inquiry_id', id).orderBy('p.name').pluck('p.name'),
             database('inquiry_support_types').where({ inquiry_id: id }).orderBy('support_type').pluck('support_type'),
+            inquiryContactDetails(database, inquiry.crm_contact_id),
         ]);
         const ready = await inquiryWorkflow.available();
         const [triage, review, emails] = ready ? await Promise.all([
@@ -196,7 +201,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
             database(emailTable).where({ inquiry_id: id }).orderBy('created_at', 'desc').limit(20)
                 .select('kind', 'state', 'provider_event', 'last_error', 'approved_by', 'created_at', 'review_id'),
         ]) : [null, null, []];
-        res.render('admin/inquiry-detail', { inquiry, owners, pillars, support, inquiryTypes,
+        res.set('Cache-Control', 'no-store').render('admin/inquiry-detail', { inquiry, owners, pillars, support, contact, inquiryTypes,
             inquiryStatuses, inquiryStatus, result: req.query.result, csrfToken: csrfToken(req),
             ready, triage, review, emails, triageFields,
             aiConfigured: Boolean(inquiryWorkflow.settings().key && inquiryWorkflow.settings().valid),

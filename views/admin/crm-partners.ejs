@@ -1,0 +1,39 @@
+<%# Give CRM staff a searchable entry point to existing partner records. %>
+<%- include('../partials/staff-head', { title: 'Partners and contacts' }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/admin/inquiries"><span aria-hidden="true">←</span> Back to inquiry inbox</a>
+    <h1>Partners and contacts</h1>
+  </div>
+  <div class="staff-grid staff-editor-layout">
+    <section class="staff-panel">
+      <h2>Add a partner</h2>
+      <form method="post" action="<%= partnerDirectory %>" class="staff-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="field">Organization name<input name="organization" maxlength="100" required></label>
+        <button class="button" type="submit">Save partner</button>
+      </form>
+    </section>
+    <section class="staff-panel">
+      <h2>Partner records</h2>
+      <form method="get" action="<%= partnerDirectory %>" class="staff-form">
+        <label class="field">Search partners<input type="search" name="search" maxlength="100" value="<%= search %>"></label>
+        <button class="button button-outline" type="submit">Search</button>
+      </form>
+      <% if (!partners.length) { %><p>No partners found.</p><% } %>
+      <ul class="staff-business-links">
+        <% for (const partner of partners) { %>
+          <li><a href="<%= partnerDirectory %>/<%= partner.partner_id %>"><%= partner.name %></a></li>
+        <% } %>
+      </ul>
+      <% if (page > 1 || hasMore) { %>
+        <nav class="staff-actions" aria-label="Partner pages">
+          <% if (page > 1) { %><a class="text-link" href="?search=<%= encodeURIComponent(search) %>&amp;page=<%= page - 1 %>">Previous page</a><% } %>
+          <% if (hasMore) { %><a class="text-link" href="?search=<%= encodeURIComponent(search) %>&amp;page=<%= page + 1 %>">Next page</a><% } %>
+        </nav>
+      <% } %>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<%# Show related submissions without overwriting their original details or consent. %>
+<section class="staff-section staff-panel" aria-labelledby="shared-inquiry-contact">
+  <h2 id="shared-inquiry-contact">Contact and inquiry history</h2>
+  <p><strong><%= contact.contact_name || contact.email %></strong> · <%= contact.email %></p>
+  <% if (contact.partners.length) { %>
+    <p>Linked partners</p>
+    <ul>
+      <% for (const partner of contact.partners) { %>
+        <li><a href="/admin/inquiries/partners/<%= partner.partner_id %>"><%= partner.name %></a></li>
+      <% } %>
+    </ul>
+  <% } %>
+  <h3>Recent inquiries from this email</h3>
+  <ul>
+    <% for (const submission of contact.submissions) { %>
+      <li>
+        <% if (submission.inquiry_id === inquiry.inquiry_id) { %>
+          <span>This inquiry</span>
+        <% } else { %>
+          <a href="/admin/inquiries/<%= submission.inquiry_id %>">Inquiry <%= submission.inquiry_id %></a>
+        <% } %>
+        <span> · <%= Object.hasOwn(inquiryTypes, submission.inquiry_type) ? inquiryTypes[submission.inquiry_type] : 'General inquiry' %><%= submission.received_date ? ' · ' + submission.received_date : '' %></span>
+      </li>
+    <% } %>
+  </ul>
+  <a class="text-link" href="/admin/inquiries/partners">Manage partners and contacts</a>
+</section>
