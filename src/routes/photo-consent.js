@@ -54,7 +54,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         const photos = await query.select('media.media_id', 'review.public_id',
             database.raw("TO_CHAR(media.uploaded_at AT TIME ZONE 'Pacific/Guadalcanal', 'YYYY-MM-DD') AS upload_date"));
         const before = photos.length > 25 ? photos[24].media_id : null;
-        res.render('admin/photo-consent-list', { photos: photos.slice(0, 25), before });
+        res.render('admin/photo-consent-list', { photos: photos.slice(0, 25), before, csrfToken: csrfToken(req) });
     });
 
     // Load the photo, its consent roster, and the choices needed for the review form.

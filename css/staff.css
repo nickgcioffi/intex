@@ -9,8 +9,6 @@
   .staff-account { gap: 8px; }
   .staff-header .brand-logo { width: clamp(104px, 32vw, 132px); }
 }
-.staff-identity { flex: 1; }
-}
 .staff-identity { min-width: 0; display: grid; text-align: end; color: var(--ink-soft); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .staff-identity span { color: var(--muted); }
 .staff-overview { background: var(--green-pale); border-bottom: 1px solid var(--line); padding-block: clamp(30px, 6vw, 64px); }
