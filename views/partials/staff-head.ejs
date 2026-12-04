@@ -19,6 +19,9 @@
         <img class="brand-logo" src="/brand/island-sunrise.png" alt="Solomon Rise &amp; Care Association home">
       </a>
       <% if (typeof user !== 'undefined' && user) { %>
+        <% if (typeof showDashboardLogout !== 'undefined' && showDashboardLogout) { %>
+          <%- include('logout', { csrfToken, logoutOnly: true }) %>
+        <% } %>
         <div class="staff-identity"><strong><%= user.username %></strong><span><%= staffRoleLabel(user.role_name) %></span></div>
       <% } %>
     </div>

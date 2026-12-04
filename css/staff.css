@@ -2,6 +2,12 @@
 .staff-header { background: var(--white); border-bottom: 1px solid var(--line); }
 .staff-header-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 74px; padding-block: 10px; }
 .staff-header .brand-logo { width: clamp(132px, 24vw, 180px); }
+.staff-header .account-actions { margin-inline-start: auto; flex-shrink: 0; }
+@media (max-width: 480px) {
+  .staff-header-inner:has(.account-actions) { flex-wrap: wrap; gap: 8px 16px; }
+  .staff-header-inner:has(.account-actions) .brand { flex-basis: 100%; }
+  .staff-header .account-actions + .staff-identity { flex: 1; }
+}
 .staff-identity { min-width: 0; display: grid; text-align: end; color: var(--ink-soft); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .staff-identity span { color: var(--muted); }
 .staff-overview { background: var(--green-pale); border-bottom: 1px solid var(--line); padding-block: clamp(30px, 6vw, 64px); }

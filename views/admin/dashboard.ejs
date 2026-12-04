@@ -1,10 +1,9 @@
 <%# Render the task counts supplied by the dashboard route and show administrator tools based on the user's role. -%>
-<%- include('../partials/staff-head', { title: 'Staff dashboard' }) %>
+<%- include('../partials/staff-head', { title: 'Staff dashboard', showDashboardLogout: true }) %>
 <main id="main">
   <div class="staff-overview">
     <div class="shell staff-title-row">
       <h1>Staff dashboard</h1>
-      <%- include('../partials/logout', { csrfToken }) %>
     </div>
   </div>
   <div class="shell staff-workspace">
