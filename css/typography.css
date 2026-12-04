@@ -1,3 +1,4 @@
+/* Apply the same font to page text, generated content, and form controls. */
 :root {
   --sans: "Segoe UI", Arial, sans-serif;
 }

@@ -1,3 +1,4 @@
+/* Share layout and colors across the field menu and the online and offline tool pages. */
 .field-menu {
   --field-ink: #193b34;
   --field-green: #166455;
@@ -67,6 +68,7 @@
   font: 1rem/1.5 system-ui, sans-serif;
 }
 
+/* Keep draft forms in a narrower column with touch-sized controls. */
 .field-tool { max-width: 45rem; }
 .field-tool-summary { margin: 0; color: #405b52; }
 .field-tool-panel form { margin: 0; }

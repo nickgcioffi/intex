@@ -1,3 +1,4 @@
+// Offer clipboard copying when the browser supports it. The status link can also be bookmarked.
 const copyStatusButton = document.querySelector('[data-copy-status-link]');
 if (copyStatusButton && navigator.clipboard?.writeText) {
   const statusLink = document.querySelector('[data-status-link]');

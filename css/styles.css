@@ -28,6 +28,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid #c36e4d; outline-offset: 3px; }
 #main :where(h1, h2, h3, p, dd, address, .text-link) { overflow-wrap: anywhere; }
 .shell { width: min(1160px, calc(100% - 48px)); margin-inline: auto; }
+/* Keep screen reader text available and reveal the skip link when it takes keyboard focus. */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .skip-link { position: fixed; z-index: 20; top: 10px; left: 10px; transform: translateY(-150%); padding: 10px 16px; border-radius: 8px; background: var(--ink); color: white; }
 .skip-link:focus { transform: translateY(0); }
@@ -78,6 +79,7 @@ h3 { margin-bottom: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.0
 .policy-copy h2 { font-size: clamp(23px, 3vw, 30px); }
 .policy-copy ul { padding-inline-start: 1.5em; }
 .policy-copy a { color: var(--green-deep); }
+/* Let long Markdown links and preformatted text wrap inside the document column. */
 .document-copy { overflow-wrap: anywhere; }
 .document-copy h2:not(:first-child) { margin-top: 32px; }
 .document-copy pre { white-space: pre-wrap; }
@@ -99,6 +101,7 @@ h3 { margin-bottom: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.0
 .pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; background: rgba(20,55,45,.2); color: white; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .demo-label { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px; background: #f8ead7; color: #81532b; font-size: 9px; font-weight: 700; letter-spacing: .09em; line-height: 1.2; text-transform: uppercase; }
 .demo-label::before { width: 5px; height: 5px; border-radius: 50%; background: var(--coral); content: ""; }
+/* Layer the homepage hero caption and callouts over the photo. */
 .hero { position: relative; overflow: hidden; background: #d9e6d9; }
 .hero-grid { min-height: 590px; display: grid; grid-template-columns: 1fr .95fr; align-items: center; gap: 54px; padding-block: 58px 66px; }
 .hero-copy { position: relative; z-index: 1; padding-block: 18px; }
@@ -135,6 +138,7 @@ h3 { margin-bottom: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.0
 .pillar-card h3 { font-size: 25px; font-weight: 400; }
 .pillar-card p { margin-bottom: 24px; color: var(--muted); font-size: 13px; }
 .pillar-card .text-link { margin-top: auto; }
+/* Share metric styles between the homepage highlights and individual pillar reports. */
 .impact-band { overflow: hidden; padding-block: 74px; background: var(--green-deep); color: white; }
 .impact-band h2, .impact-band h3 { color: white; }
 .impact-band .eyebrow { color: #a9d2b8; }
@@ -210,6 +214,7 @@ h3 { margin-bottom: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.0
 body:has(.impact-page) .primary-nav :is(a:not(.nav-contact), summary):hover { color: var(--green-deep); text-decoration: underline; }
 body:has(.impact-page) .primary-nav .nav-contact:hover { background: var(--green-deep); color: white; }
 
+/* Keep the map and its server-rendered results side by side on wide screens. */
 .map-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
@@ -225,6 +230,7 @@ body:has(.impact-page) .primary-nav .nav-contact:hover { background: var(--green
   scroll-margin-block-start: 96px;
 }
 .map-toolbar > a { min-height: 32px; }
+/* Keep map controls hidden until the browser script can use them. */
 .map-controls:not([hidden]), .map-control-group {
   display: flex;
   flex-wrap: wrap;
@@ -264,6 +270,7 @@ body:has(.impact-page) .primary-nav .nav-contact:hover { background: var(--green
   background: var(--green-pale);
   isolation: isolate;
 }
+/* Use the map panel's width to keep Leaflet attribution and popup content in view. */
 .map-panel .leaflet-control-attribution {
   max-width: calc(100cqi - 12px);
   padding: 0 8px;
@@ -432,6 +439,7 @@ body:has(.impact-page) .primary-nav .nav-contact:hover { background: var(--green
 .contact-card small { display: block; color: var(--muted); font-size: 9px; letter-spacing: .11em; text-transform: uppercase; }
 .contact-card strong { display: block; margin-top: 4px; font-size: 22px; font-weight: 400; }
 .contact-card p { margin: 3px 0 0; font-size: 11px; }
+/* Share the form grid across inquiries and applications, with room for full-width fields. */
 .contact-form { display: grid; grid-template-columns: repeat(2,1fr); gap: 15px; padding: 26px; border: 1px solid var(--line); border-radius: 15px; background: var(--white); box-shadow: 0 12px 40px rgba(24,61,53,.045); }
 .field { display: grid; min-width: 0; gap: 6px; }.field-wide { grid-column: 1 / -1; }
 .field label, .field legend { color: var(--ink-soft); font-size: 14px; font-weight: 700; }
@@ -471,6 +479,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   background: var(--green-pale);
   overflow-wrap: anywhere;
 }
+/* Fit six authenticator-code inputs within the sign-in form on narrow screens. */
 .mfa-digits {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -572,6 +581,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   font-weight: 600;
 }
 
+/* Move Staff login from the footer into the compact navigation menu. */
 .primary-nav .nav-staff-login { display: none; }
 
 @media (max-width: 1050px) {
@@ -592,6 +602,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   .primary-nav .nav-contact { display: none; }
   .hero-grid { gap: 25px; }
 }
+/* Stack public page columns and tighten spacing on narrow screens. */
 @media (max-width: 760px) {
   .shell { width: min(100% - 34px, 580px); }
   .section { padding-block: 61px; }.section-tight { padding-block: 38px; }
@@ -629,6 +640,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   .business-facts { grid-template-columns: 1fr; }
   .allocation { grid-template-columns: 105px 1fr 30px; gap: 8px; }
 }
+/* Respect reduced-motion preferences for page interactions and Leaflet transitions. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
   .map-panel, .map-panel * { transition-property: none !important; }
@@ -663,6 +675,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   }
 }
 
+/* Lead with the hero photo on phones and overlap it with the intro card. */
 @media (max-width: 760px) {
   .hero .hero-grid {
     display: flex;
@@ -723,6 +736,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   }
 }
 
+/* Let visitors swipe between pillar cards and see part of the next card. */
 @media (max-width: 760px) {
   #main > .section > .pillar-grid {
     display: grid;
@@ -747,6 +761,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
     display: none;
   }
 }
+/* Let the map filter wrap while its label stays above the controls. */
 .map-filter {
   display: flex;
   flex-wrap: wrap;
@@ -1005,6 +1020,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   }
 }
 
+/* Show a compact set of contact and policy links in the mobile footer. */
 .site-footer .footer-mobile-contact {
   display: none;
 }
@@ -1080,6 +1096,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   }
 }
 
+/* Give the university application its own reading width and stack its fields on phones. */
 .university-application {
   max-width: 760px;
   padding-block: clamp(28px, 5vw, 64px);
@@ -1113,6 +1130,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   }
 }
 
+/* Keep the copy button hidden until clipboard support has been checked. */
 .university-status-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1260,6 +1278,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   flex-wrap: wrap;
 }
 
+/* Keep the inquiry and contact jump targets below the sticky header. */
 .get-involved-page :is(#inquiry, #contact-us) {
   scroll-margin-top: 96px;
 }
