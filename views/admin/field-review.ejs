@@ -19,21 +19,28 @@
           <% for (const [key, label] of Object.entries({ location: 'Location', people_served: 'People served', latitude: 'Latitude', longitude: 'Longitude', employee_count: 'Employees', hours_worked: 'Hours worked', monthly_revenue: 'Revenue (SBD)', note: 'Notes' })) { %>
             <% if (entry[key] != null) { %><div><dt><%= label %></dt><dd><%= entry[key] %></dd></div><% } %>
           <% } %>
-          <div><dt>Consent recorded</dt><dd><%= entry.consent_recorded ? 'Yes' : 'No' %></dd></div>
+          <div><dt>Permission to publish field results</dt><dd><%= entry.consent_recorded ? 'Recorded' : 'Pending' %></dd></div>
         </dl>
         <% const ownPhotos = photos.filter(photo => photo.field_entry_id === entry.field_entry_id); %>
         <% if (ownPhotos.length) { %>
-          <div class="staff-actions staff-review-media">
+          <div class="staff-stack staff-review-media">
             <% for (const [index, photo] of ownPhotos.entries()) { %>
-              <a class="button button-quiet button-small" href="/admin/field-review/photos/<%= entry.client_uuid %>/<%= photo.file_name.slice(0,-4) %>" aria-label="Review private photo <%= index + 1 %> for <%= context %>">Review private photo <%= index + 1 %></a>
-              <% if (canManagePhotoConsent) { %><a class="text-link" href="/admin/photo-consent/<%= photo.media_id %>" aria-label="Manage consent for photo <%= index + 1 %> for <%= context %>">Manage consent for photo <%= index + 1 %></a><% } %>
+              <div class="staff-actions">
+                <a class="button button-quiet button-small" href="/admin/field-review/photos/<%= entry.client_uuid %>/<%= photo.file_name.slice(0,-4) %>" aria-label="Review private photo <%= index + 1 %> for <%= context %>">Review private photo <%= index + 1 %></a>
+                <span class="staff-record-meta">At upload: <%= photoConsentLabels[photo.field_consent_at_upload] || 'Consent status unspecified' %></span>
+                <% if (canManagePhotoConsent) { %><a class="text-link" href="/admin/photo-consent/<%= photo.media_id %>" aria-label="Manage consent for photo <%= index + 1 %> for <%= context %>">Manage consent for photo <%= index + 1 %></a><% } %>
+              </div>
             <% } %>
           </div>
         <% } %>
-        <form method="post" action="/admin/field-review/<%= entry.client_uuid %>" class="staff-actions">
+        <form method="post" action="/admin/field-review/<%= entry.client_uuid %>" class="staff-stack">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="button" name="decision" value="approved" aria-label="Approve entry for <%= context %>">Approve entry</button>
-          <button class="button staff-danger" name="decision" value="rejected" aria-label="Reject entry for <%= context %>">Reject entry</button>
+          <p class="staff-record-meta">Choose publication only after confirming permission to share these field results.</p>
+          <div class="staff-actions">
+            <button class="button" name="decision" value="approve-internal" aria-label="Approve for internal use for <%= context %>">Approve for internal use</button>
+            <button class="button button-quiet" name="decision" value="approve-publication" aria-label="Approve for publication for <%= context %>">Approve for publication</button>
+            <button class="button staff-danger" name="decision" value="rejected" aria-label="Reject entry for <%= context %>">Reject entry</button>
+          </div>
         </form>
       </article>
     <% } %>

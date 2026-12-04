@@ -3,7 +3,7 @@ const { rateLimit } = require('express-rate-limit');
 const { staffRoles, allowedFieldRoles } = require('../const');
 const { pendingFieldReviews } = require('../database');
 const { csrfToken, requireCsrf, requireStaff, requireFieldAccess, canPublishContent } = require('../middleware/auth');
-const { submission, problem, uuid } = require('../../lib/field-submission');
+const { submission, problem, uuid, photoConsentLabels } = require('../../lib/field-submission');
 
 // Register the field app screens, sync API, and staff review routes.
 function registerFieldRoutes(app, database, requireLogin) {
@@ -100,10 +100,12 @@ function registerFieldRoutes(app, database, requireLogin) {
                         'people_served', 'employee_count', 'monthly_revenue', 'hours_worked', 'latitude', 'longitude',
                         'consent_recorded', 'review_status']) stored[key] = saved[key];
                     const links = await trx('field_entry_photos').where({ field_entry_id: saved.field_entry_id })
-                        .join('media', 'media.media_id', 'field_entry_photos.media_id').orderBy('file_name').pluck('file_name');
+                        .join('media', 'media.media_id', 'field_entry_photos.media_id').orderBy('file_name')
+                        .select('file_name', 'field_consent_at_upload');
+                    const photoConsent = Object.fromEntries(links.map(photo => [photo.file_name, photo.field_consent_at_upload]));
                     // If the same ID has different content, send back the saved version for comparison.
                     return { status: 409, receipt: { error: 'A different version of this entry is already saved.',
-                        saved: { ...receipt, entry: stored, photos: links } } };
+                        saved: { ...receipt, entry: stored, photos: links.map(photo => photo.file_name), photoConsent } } };
                 }
                 const previous = await previousReceipt();
                 if (previous) return previous;
@@ -126,6 +128,7 @@ function registerFieldRoutes(app, database, requireLogin) {
                         file_location: '/admin/field-review/photos/' + id + '/' + photo.id,
                         uploaded_by_username: author.username, uploaded_at: trx.fn.now(),
                         consent_status: 'pending', publication_status: 'unpublished',
+                        field_consent_at_upload: photo.consent_at_upload,
                     }).returning('media_id');
                     await trx('field_entry_photos').insert({ field_entry_id: created.field_entry_id, media_id: media.media_id });
                 }
@@ -143,9 +146,9 @@ function registerFieldRoutes(app, database, requireLogin) {
             .select('e.*', 'p.project_name', 'b.name as business_name').column(database.raw('e.date::text as entry_date'));
         const photos = await database('field_entry_photos as f').join('media as m', 'm.media_id', 'f.media_id')
             .whereIn('f.field_entry_id', entries.map(e => e.field_entry_id)).whereNotNull('m.photo_bytes')
-            .select('f.field_entry_id', 'm.media_id', 'm.file_name');
+            .orderBy('m.media_id').select('f.field_entry_id', 'm.media_id', 'm.file_name', 'm.field_consent_at_upload');
         res.render('admin/field-review', {
-            entries, photos, csrfToken: csrfToken(req), canManagePhotoConsent: canPublishContent(res.locals.user),
+            entries, photos, photoConsentLabels, csrfToken: csrfToken(req), canManagePhotoConsent: canPublishContent(res.locals.user),
         });
     });
 
@@ -163,12 +166,17 @@ function registerFieldRoutes(app, database, requireLogin) {
 
     // Apply the requested review decision after checking the reviewer's current role.
     app.post('/admin/field-review/:id', requireLogin, requireStaff, requireCsrf, async (req, res) => {
-        if (!uuid.test(req.params.id) || !['approved', 'rejected'].includes(req.body.decision)) return res.sendStatus(400);
+        const { decision } = req.body;
+        if (!uuid.test(req.params.id)) return res.sendStatus(400);
+        if (decision === 'approved') return res.status(409).send('Reload Field review and choose an approval option.');
+        if (!['approve-internal', 'approve-publication', 'rejected'].includes(decision)) return res.sendStatus(400);
+        const rejected = decision === 'rejected';
         const changed = await database.transaction(async trx => {
             const reviewer = await fieldAuthor(trx, req.session.userID, staffRoles);
             return trx('field_entries').where({ client_uuid: req.params.id, review_status: 'pending' }).update({
-                review_status: req.body.decision, reviewed_by_username: reviewer.username, reviewed_at: trx.fn.now(),
+                review_status: rejected ? 'rejected' : 'approved', reviewed_by_username: reviewer.username, reviewed_at: trx.fn.now(),
                 record_version: trx.raw('record_version + 1'), last_modified: trx.fn.now(),
+                ...(!rejected && { consent_recorded: decision === 'approve-publication' }),
             });
         });
         if (!changed) return res.status(409).send('This entry has already been reviewed. Reload Field review.');

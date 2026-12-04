@@ -5,8 +5,12 @@ const { publicFieldEntries } = require('./database');
 // Find rosters with at least one subject and no missing, withdrawn, or future authorization dates.
 function completePhotoRosters(db) {
     const subjects = db('field_photo_subjects as subject').whereColumn('subject.media_id', 'review.media_id');
+    const guardianRequired = db('media as upload').whereColumn('upload.media_id', 'review.media_id')
+        .where('upload.field_consent_at_upload', 'guardian');
     return db('field_photo_reviews as review').whereExists(subjects.clone())
-        .whereNotExists(subjects.where(builder => builder.whereNotNull('subject.withdrawn_date')
+        .where(builder => builder.whereNotExists(guardianRequired)
+            .orWhereExists(subjects.clone().where('subject.authorization_type', 'guardian')))
+        .whereNotExists(subjects.clone().where(builder => builder.whereNotNull('subject.withdrawn_date')
             .orWhereNull('subject.consent_date').orWhere('subject.consent_date', '>', db.raw(localDate))
             .orWhere('subject.guardian_authorized_date', '>', db.raw(localDate))));
 }

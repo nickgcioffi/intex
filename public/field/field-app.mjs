@@ -3,6 +3,10 @@ import { hasFieldVault, openFieldVault } from './field-db.mjs';
 
 import { compressPhoto, entryFields, synchronize } from './field-sync.mjs';
 
+const photoConsentLabels = {
+  adult: 'Adult consent', guardian: 'Guardian approval required', pending: 'Consent pending',
+};
+
 const root = document.querySelector('[data-field-mode]');
 const connectionStatus = document.querySelector('[data-connection-status]');
 function updateConnectionStatus() {
@@ -308,6 +312,13 @@ async function init() {
       tools.textContent = 'No conflict is available for this account and draft.';
       return;
     }
+    const attachments = await vault.photos(draft).catch(() => []);
+    if (generation !== attempt) return;
+    const localConsent = Object.fromEntries(attachments.map(photo => [photo.id + '.jpg', photo.consent_at_upload]));
+
+    function describePhotos(names, consent) {
+      return names.map(name => `${name} (${photoConsentLabels[consent?.[name]] || 'Consent status unspecified'})`);
+    }
     function describe(title, fields, photos) {
       const heading = document.createElement('h2');
       heading.textContent = title;
@@ -315,19 +326,20 @@ async function init() {
       for (const [key, value] of Object.entries({ ...fields, photos: photos.join(', ') || 'None' })) {
         if (value == null) continue;
         const label = document.createElement('dt');
-        label.textContent = key.replaceAll('_', ' ');
+        label.textContent = key === 'consent_recorded' ? 'entry publication consent' : key.replaceAll('_', ' ');
         const detail = document.createElement('dd');
         detail.textContent = value;
         list.append(label, detail);
       }
       tools.append(heading, list);
     }
-    describe('Local version', entryFields(draft), (draft.photo_ids || []).map(id => id + '.jpg'));
+    describe('Local version', entryFields(draft), describePhotos((draft.photo_ids || []).map(id => id + '.jpg'), localConsent));
     if (!draft.server) {
       tools.append(document.createTextNode('Contact your administrator to resolve this identifier conflict.'));
       return;
     }
-    describe('Server entry #' + draft.server.fieldEntryId, draft.server.entry, draft.server.photos);
+    describe('Server entry #' + draft.server.fieldEntryId, draft.server.entry,
+      describePhotos(draft.server.photos, draft.server.photoConsent));
     if (draft.sync_status === 'conflicting') {
       const accept = document.createElement('button');
       accept.textContent = 'Accept saved server version';
@@ -386,10 +398,10 @@ async function init() {
           <label for="monthly-revenue">Monthly revenue (SBD, optional)</label>
           <input id="monthly-revenue" name="monthly_revenue" type="number" inputmode="decimal" min="0" step="0.01">
         `}
-        <label class="draft-checkbox"><input type="checkbox" name="consent_recorded"> Consent was recorded</label>
         <label for="draft-photo">Add photographs (up to three)</label>
         <input id="draft-photo" type="file" accept="image/*" aria-describedby="draft-photo-status" multiple>
         <p id="draft-photo-status" role="status"></p>
+        <p id="draft-photo-consent-help" hidden>Choose Guardian approval required if anyone shown needs a guardian’s consent.</p>
         <div data-photos></div>
         <label for="draft-note">Notes (optional)</label>
         <textarea id="draft-note" name="note" rows="3" maxlength="1500" aria-describedby="draft-note-help"></textarea>
@@ -464,14 +476,15 @@ async function init() {
     const photoInput = form.querySelector('#draft-photo');
     const photoList = form.querySelector('[data-photos]');
     const photoStatus = form.querySelector('#draft-photo-status');
+    const photoConsentHelp = form.querySelector('#draft-photo-consent-help');
     let saving = false;
-    // Update attachment controls when the photo list or consent choice changes.
+    // Keep the attachment list fixed while converting photos or saving the draft.
     function updatePhotoControls() {
       const busy = saving || !!photoController;
       button.disabled = busy;
       button.textContent = saving ? 'Saving…' : isVisit ? 'Save field visit' : 'Save business report';
       photoInput.disabled = busy || photos.length >= 3;
-      for (const remove of photoList.querySelectorAll('button')) remove.disabled = busy;
+      for (const control of photoList.querySelectorAll('button, select')) control.disabled = busy;
     }
     function showPhotos(notice = '') {
       photoList.replaceChildren();
@@ -479,20 +492,37 @@ async function init() {
         const image = document.createElement('img');
         image.alt = 'Attached photo ' + (index + 1);
         image.src = 'data:image/jpeg;base64,' + photo.data;
-        image.width = 80;
+        image.width = 64;
+        const consent = document.createElement('select');
+        consent.id = 'consent-' + photo.id;
+        consent.setAttribute('aria-describedby', photoConsentHelp.id);
+        consent.required = true;
+        consent.add(new Option('Choose consent status', ''));
+        for (const [value, label] of Object.entries(photoConsentLabels)) consent.add(new Option(label, value));
+        consent.value = photo.consent_at_upload || '';
+        consent.onchange = () => {
+          editorHasChanges = true;
+          photo.consent_at_upload = consent.value;
+        };
+        const label = document.createElement('label');
+        label.htmlFor = consent.id;
+        label.textContent = 'Consent for photo ' + (index + 1);
+        const choice = document.createElement('div');
+        choice.className = 'draft-photo-consent';
+        choice.append(label, consent);
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.textContent = 'Remove photo ' + (index + 1);
         remove.onclick = () => { editorHasChanges = true; photos.splice(index, 1); showPhotos(); };
         const row = document.createElement('div');
-        row.append(image, remove);
+        row.className = 'draft-photo';
+        row.append(image, choice, remove);
         photoList.append(row);
       });
       photoStatus.textContent = `${photos.length} of 3 photographs attached.${notice ? ' ' + notice : ''}`;
+      photoConsentHelp.hidden = photos.length === 0;
       updatePhotoControls();
     }
-    showPhotos();
-
     photoInput.addEventListener('change', async () => {
       if (saving || photoController || !photoInput.files.length) return;
       const available = 3 - photos.length;
@@ -532,6 +562,7 @@ async function init() {
       form.elements.date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     }
     resetForm();
+    showPhotos();
 
     let editing = original;
     if (editing) {
@@ -550,8 +581,7 @@ async function init() {
       };
       for (const field of form.elements) {
         if (!field.name) continue;
-        if (field.type === 'checkbox') field.checked = editing[field.name] === true;
-        else field.value = editing[field.name] ?? '';
+        field.value = editing[field.name] ?? '';
       }
     }
 
@@ -565,7 +595,8 @@ async function init() {
       const referenceName = text('reference_name') || (referenceId && picker.selectedOptions[0].textContent);
 
       const fields = { entry_type: entryType, date: text('date'), reference_name: referenceName,
-        note: text('note'), consent_recorded: values.has('consent_recorded'), project_id: isVisit ? referenceId : null, business_id: isVisit ? null : referenceId };
+        note: text('note'), project_id: isVisit ? referenceId : null, business_id: isVisit ? null : referenceId };
+      if (editing?.consent_recorded === true) fields.consent_recorded = true;
       if (isVisit) {
         Object.assign(fields, {
           location: text('location'),
