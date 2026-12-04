@@ -246,3 +246,47 @@ body.field-offline{background:#f5f4ed;color:#183d35}
 .field-offline .button{border-color:#176857;border-radius:.4rem;background:#176857;color:#fff;font-weight:650;text-align:center}
 .field-offline .button:hover,.field-offline .button:focus-visible{background:#164e42}
 .field-offline a:focus-visible,.field-offline button:focus-visible,.field-offline input:focus-visible,.field-offline select:focus-visible,.field-offline textarea:focus-visible{outline:3px solid #bd8c32;outline-offset:2px}
+
+/* Keep the completed form visible as a clear, persistent receipt. */
+.field-confirmation[hidden] { display: none; }
+.field-confirmation {
+  margin-block: 1.25rem;
+  padding: 1.5rem;
+  border: 2px solid #946c00;
+  border-radius: 1rem;
+  background: #fff7db;
+  color: #594100;
+  scroll-margin-top: 1.5rem;
+}
+.field-confirmation[data-state="sent"] {
+  border-color: #24713c;
+  background: #e9f6ec;
+  color: #174b2a;
+}
+.field-confirmation[data-state="attention"] {
+  border-color: #a52834;
+  background: #fff0f1;
+  color: #76202a;
+}
+.field-confirmation-icon {
+  display: block;
+  font-size: 2.75rem;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 1rem;
+}
+[data-field-content] .field-confirmation h2 {
+  margin: 0 0 .75rem;
+  font-size: 1.65rem;
+  font-weight: 700;
+}
+.field-confirmation p { margin: 0 0 1rem; }
+.field-confirmation-summary { font-weight: 600; overflow-wrap: anywhere; }
+.field-confirmation-actions { display: grid; gap: 1rem; }
+.field-confirmation .button {
+  border-color: #193b34;
+  background: #193b34;
+  color: #fff;
+}
+.field-confirmation .button:hover { background: #28594e; }
+.field-confirmation .secondary-link { color: inherit; }

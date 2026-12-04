@@ -90,6 +90,7 @@ async function init() {
   let editingForm;
   let editorHasChanges = false;
   let reconcileEditor;
+  let refreshConfirmation;
   let syncController;
   let photoController;
   let reconnectPending = false;
@@ -110,6 +111,8 @@ async function init() {
     editingForm = undefined;
     editorHasChanges = false;
     reconcileEditor = undefined;
+    refreshConfirmation = undefined;
+    message.hidden = false;
     tools.replaceChildren();
     signIn.hidden = true;
     content.hidden = true;
@@ -140,7 +143,11 @@ async function init() {
 
   // Run one sync at a time and ignore late updates if the vault was locked during the request.
   async function runSync(opening = false) {
-    if (!vault || document.hidden || syncController) return;
+    if (!vault || document.hidden) return;
+    if (syncController) {
+      reconnectPending = true;
+      return;
+    }
     if (!navigator.onLine) {
       message.textContent = 'Offline. Drafts will sync when this page is unlocked and connected.';
       return;
@@ -156,7 +163,11 @@ async function init() {
     const skipId = editingForm && (opening || editorHasChanges) ? editId : null;
     const syncingEditor = editingForm && !skipId;
     if (syncingEditor) editingForm.disabled = true;
-    const changed = () => statusPage && attempt === generation && renderStatus(tools, attempt);
+    const changed = async () => {
+      if (attempt !== generation) return;
+      if (statusPage) await renderStatus(tools, attempt);
+      else await refreshConfirmation?.();
+    };
     try {
       await synchronize(vault, controller.signal, { changed, skipId,
         references: ({ projects, businesses }) => {
@@ -383,13 +394,59 @@ async function init() {
         <label for="draft-note">Notes (optional)</label>
         <textarea id="draft-note" name="note" rows="3" maxlength="1500" aria-describedby="draft-note-help"></textarea>
         <p id="draft-note-help">Leave out names, contact details, and other identifying information.</p>
-        <button class="button" type="submit">Save locally</button>
+        <button class="button" type="submit">${isVisit ? 'Save field visit' : 'Save business report'}</button>
         </fieldset>
         <a class="secondary-link" href="${pathFor('status')}">View sync status</a>
       </form>
+      <section class="field-confirmation" data-confirmation hidden aria-labelledby="confirmation-title">
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <span class="field-confirmation-icon" data-confirmation-icon aria-hidden="true">✓</span>
+          <h2 id="confirmation-title" tabindex="-1" data-confirmation-title></h2>
+          <p data-confirmation-detail></p>
+          <p class="field-confirmation-summary" data-confirmation-summary></p>
+        </div>
+        <div class="field-confirmation-actions">
+          <a class="button" href="${pathFor(isVisit ? 'visit' : 'report')}">${isVisit ? 'Record another visit' : 'Add another business report'}</a>
+          <a class="secondary-link" href="${pathFor('status')}">View saved work and sending status</a>
+        </div>
+      </section>
     `;
     const form = tools.querySelector('form');
     const button = form.querySelector('button[type="submit"]');
+    const confirmation = tools.querySelector('[data-confirmation]');
+    const confirmationTitle = confirmation.querySelector('[data-confirmation-title]');
+    const confirmationDetail = confirmation.querySelector('[data-confirmation-detail]');
+    const confirmationIcon = confirmation.querySelector('[data-confirmation-icon]');
+    let confirmedDraft;
+    refreshConfirmation = async () => {
+      if (!confirmedDraft || attempt !== generation) return;
+      let latest;
+      try {
+        latest = await vault.get(confirmedDraft.id);
+      } catch {
+        if (attempt !== generation) return;
+        confirmation.dataset.state = 'waiting';
+        confirmationTitle.textContent = 'Saved on this phone';
+        confirmationDetail.textContent = 'We could not check whether it was sent. Open saved work to check or retry.';
+        return;
+      }
+      if (attempt !== generation) return;
+      const sent = latest?.sync_status === 'synchronized' && latest.receipt?.id === confirmedDraft.id;
+      const needsHelp = ['failed', 'conflicting'].includes(latest?.sync_status);
+      confirmation.dataset.state = sent ? 'sent' : needsHelp ? 'attention' : 'waiting';
+      confirmationIcon.textContent = needsHelp ? '!' : '✓';
+      confirmationTitle.textContent = sent ? 'Submitted successfully' : 'Saved on this phone';
+      if (sent) {
+        confirmationDetail.textContent = `Your ${isVisit ? 'field visit' : 'business report'} has been received. Staff will review it. You do not need to send it again.`;
+      } else if (needsHelp) {
+        confirmationDetail.textContent = 'Your work is saved, but it has not been submitted. ' +
+          (latest.error || 'This entry needs attention.') + ' Open saved work to fix or retry.';
+      } else {
+        confirmationDetail.textContent = navigator.onLine
+          ? 'Sending to staff. Your work is saved on this phone. You do not need to fill in the form again.'
+          : 'You are offline. Your work is saved and has not been sent yet. Keep the app open and unlocked when you reconnect so it can send to staff.';
+      }
+    };
     const picker = form.elements[idField];
     refreshPicker = (selected = picker.value) => {
       picker.replaceChildren(new Option('Select a ' + reference.toLowerCase(), ''));
@@ -412,6 +469,7 @@ async function init() {
     function updatePhotoControls() {
       const busy = saving || !!photoController;
       button.disabled = busy;
+      button.textContent = saving ? 'Saving…' : isVisit ? 'Save field visit' : 'Save business report';
       photoInput.disabled = busy || photos.length >= 3;
       for (const remove of photoList.querySelectorAll('button')) remove.disabled = busy;
     }
@@ -534,7 +592,17 @@ async function init() {
           resetForm();
         }
         showPhotos();
-        message.textContent = 'Saved locally. This entry is pending and has not been sent.';
+        confirmedDraft = saved;
+        confirmation.querySelector('[data-confirmation-summary]').textContent =
+          [saved.reference_name, saved.date].filter(Boolean).join(' · ');
+        await refreshConfirmation();
+        if (attempt !== generation) return;
+        form.hidden = true;
+        confirmation.hidden = false;
+        message.hidden = true;
+        confirmationTitle.focus({ preventScroll: true });
+        confirmation.scrollIntoView({ block: 'start', behavior: 'instant' });
+        if (navigator.onLine) void runSync();
       } catch (error) {
         if (attempt === generation) {
           message.textContent = error instanceof Error ? error.message : 'Could not save the draft.';
