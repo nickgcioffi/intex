@@ -2,6 +2,9 @@
 <%- include('../partials/public-head', { title: profile.name }) %>
 <%- include('../partials/site-header') %>
 <main id="main" class="shell section-tight">
+  <% if (profile.kind === 'business') { %>
+    <a class="button button-outline business-directory-back" href="/businesses?demo=1">See all businesses and jobs</a>
+  <% } %>
   <div class="presentation-profile">
     <div>
       <p class="eyebrow"><%= profile.kind === 'business' ? 'Local business' : presentationPillars[profile.pillar] %></p>

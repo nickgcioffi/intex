@@ -1,6 +1,7 @@
 <%# List businesses returned by the directory route and handle an empty or unavailable listing. -%>
 <%- include('../partials/public-head', { title: 'Our businesses' }) %>
 <%- include('../partials/site-header') %>
+<% const presentation = typeof profiles !== 'undefined'; %>
 
 <main id="main">
   <section class="page-hero" aria-labelledby="businesses-title">
@@ -12,22 +13,34 @@
 
   <section class="section shell" aria-labelledby="directory-title">
     <h2 id="directory-title">Business directory</h2>
-    <% if (businesses === null) { %>
+    <% if (presentation) { %>
+      <p class="muted">Presentation scenario with sample business records.</p>
+      <% if (profiles.length) { %>
+        <%- include('../partials/presentation-cards') %>
+      <% } else { %>
+        <p>No presentation businesses have been published yet.</p>
+      <% } %>
+    <% } else if (businesses === null) { %>
       <p>The business directory is temporarily unavailable.</p>
     <% } else if (!businesses.length) { %>
       <p><%= fieldResultsEmpty %></p>
     <% } else { %>
-      <% for (const business of businesses) { %>
-        <article style="padding-block: 20px; border-top: 1px solid var(--line);">
-          <h3><a href="/business/<%= business.business_id %>"><%= business.name?.trim() || 'Local business' %></a></h3>
-          <% if (business.community?.trim()) { %>
-            <p><%= business.community %></p>
-          <% } %>
-          <% if (business.description?.trim()) { %>
-            <p><%= business.description %></p>
-          <% } %>
-        </article>
-      <% } %>
+      <%# Keep the directory scannable. The profile contains the full published description. %>
+      <div class="presentation-grid">
+        <% for (const business of businesses) { %>
+          <% const name = business.name?.trim() || 'Local business'; %>
+          <% const description = business.description?.trim() || ''; %>
+          <% const summary = description.length > 180 ? description.slice(0, 181).replace(/\s+\S*$/, '') + '…' : description; %>
+          <article class="presentation-card">
+            <div class="presentation-card-copy">
+              <% if (business.community?.trim()) { %><p class="presentation-location"><%= business.community %></p><% } %>
+              <h3><%= name %></h3>
+              <% if (summary) { %><p><%= summary %></p><% } %>
+              <a class="text-link" href="/business/<%= business.business_id %>" aria-label="View business profile for <%= name %>">View business profile</a>
+            </div>
+          </article>
+        <% } %>
+      </div>
     <% } %>
   </section>
 

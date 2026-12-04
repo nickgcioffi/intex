@@ -141,7 +141,13 @@ try {
   for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 4]]) {
     assert.equal(countCards(await visitor.get('/pillar/' + pillar + '?demo=1').expect(200)), count);
   }
-  assert.equal(countCards(await visitor.get('/businesses?demo=1').expect(200)), 2);
+  const directory = await visitor.get('/businesses?demo=1').expect(200);
+  assert.equal(countCards(directory), 2);
+  assert.match(directory.text, /Local businesses and jobs/);
+  assert.match(directory.text, /View business profile/);
+  assert.doesNotMatch(directory.text, /School Fee Assistance/);
+  const cafe = await visitor.get('/presentation/cafe-shave-ice').expect(200);
+  assert.match(cafe.text, /href="\/businesses\?demo=1">See all businesses and jobs/);
   assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /of 8 locations/);
   assert.doesNotMatch((await visitor.get('/impact-map').expect(200)).text, /School Fee Assistance/);
   assert.doesNotMatch((await visitor.get('/pillar/education').expect(200)).text, /School Fee Assistance/);

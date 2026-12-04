@@ -443,8 +443,9 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     app.get('/businesses', async (req, res) => {
         if (req.query.demo === '1') {
             const profiles = (await presentationProfiles(database)).filter(profile => profile.kind === 'business');
-            return res.set('X-Robots-Tag', 'noindex').render('public/presentation-catalog', {
-                profiles, presentationPillars, profileImage, presentationPhotos, profileDate, businessesOnly: true,
+            // Use the same directory layout for the presentation without mixing sample and live records.
+            return res.set('X-Robots-Tag', 'noindex').render('public/businesses', {
+                profiles, profileImage, presentationPhotos, profileDate,
             });
         }
         if (!publishFieldResults) return res.render('public/businesses', { businesses: [] });

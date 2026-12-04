@@ -1,11 +1,10 @@
 <%# Provide a launch page for the project, pillar, map and business walkthrough. %>
-<% const directory = typeof businessesOnly !== 'undefined' && businessesOnly; %>
-<%- include('../partials/public-head', { title: directory ? 'Local businesses' : 'Projects and businesses' }) %>
+<%- include('../partials/public-head', { title: 'Projects and businesses' }) %>
 <%- include('../partials/site-header') %>
 <main id="main">
   <section class="page-hero">
     <div class="shell page-hero-inner">
-      <h1><%= directory ? 'Local businesses' : 'Projects and businesses' %></h1>
+      <h1>Projects and businesses</h1>
       <p class="lead">Explore education, household essentials, and pathways to paid work across the Solomon Islands.</p>
       <p class="muted">Presentation scenario with sample locations and results.</p>
     </div>
@@ -13,16 +12,12 @@
   <section class="shell section-tight">
     <%- include('../partials/presentation-nav') %>
     <% if (!profiles.length) { %><p>The presentation profiles have not been published yet.</p><% } %>
-    <% if (directory) { %>
-      <%- include('../partials/presentation-cards') %>
-    <% } else { %>
-      <% for (const [id, title] of Object.entries(presentationPillars)) { %>
-        <h2 class="presentation-subheading"><a href="/pillar/<%= id %>?demo=1"><%= title %></a></h2>
-        <%- include('../partials/presentation-cards', { profiles: profiles.filter(profile => profile.pillar === id && profile.kind === 'project') }) %>
-      <% } %>
-      <h2 class="presentation-subheading"><a href="/businesses?demo=1">Local businesses</a></h2>
-      <%- include('../partials/presentation-cards', { profiles: profiles.filter(profile => profile.kind === 'business') }) %>
+    <% for (const [id, title] of Object.entries(presentationPillars)) { %>
+      <h2 class="presentation-subheading"><a href="/pillar/<%= id %>?demo=1"><%= title %></a></h2>
+      <%- include('../partials/presentation-cards', { profiles: profiles.filter(profile => profile.pillar === id && profile.kind === 'project') }) %>
     <% } %>
+    <h2 class="presentation-subheading"><a href="/businesses?demo=1">Local businesses</a></h2>
+    <%- include('../partials/presentation-cards', { profiles: profiles.filter(profile => profile.kind === 'business') }) %>
   </section>
 </main>
 <%- include('../partials/site-footer') %>

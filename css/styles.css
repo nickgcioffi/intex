@@ -1110,7 +1110,9 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   align-items: center;
   margin-bottom: 1.4rem;
 }
-.presentation-nav a, .presentation-card h3 a { text-underline-offset: .2em; }
+.presentation-nav a { text-underline-offset: .2em; }
+.presentation-profile-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: .35rem; }
+.business-directory-back { margin-bottom: 1rem; }
 .presentation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
 .presentation-card { overflow: hidden; border: 1px solid var(--line); border-radius: 1rem; background: var(--white); }
 .presentation-card > img, .presentation-map-photo { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
