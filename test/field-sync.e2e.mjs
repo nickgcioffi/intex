@@ -195,11 +195,12 @@ try {
     assert.equal((await guestRequest.get(origin + '/admin/inquiries', { maxRedirects: 0 })).status(), 302);
     await guestPage.goto(origin + '/getinvolved?type=business#inquiry');
     assert.equal(await guestPage.inputValue('#inquiry-type'), 'business');
-    assert.equal(await guestPage.locator('.required-mark').count(), 7);
+    assert.ok(await guestPage.locator('#inquiry-organization').evaluate(el => el.required));
     const form = {
       _csrf: await guestPage.locator('[name="_csrf"]').inputValue(), inquiryType: 'business',
       first_name: 'Fictional', last_name: 'Partner', email: 'Fictional-Partner@example.invalid',
-      country: 'Solomon Islands', support: 'Expertise', pillars: String(pillars[0].pillar_id),
+      country: 'Solomon Islands', state: 'Guadalcanal', organization: 'Example Partner', role: 'Coordinator',
+      support: 'Expertise', pillars: String(pillars[0].pillar_id),
       message: 'A fictional partnership inquiry.', contactConsent: 'on',
     };
     const postInquiry = data => guestRequest.post(origin + '/contact', { form: data, maxRedirects: 0 });
@@ -221,7 +222,11 @@ try {
     await guestPage.fill('[name=last_name]', form.last_name);
     await guestPage.fill('[name=email]', form.email);
     await guestPage.selectOption('[name=country]', form.country);
-    await guestPage.selectOption('#support', form.support);
+    await guestPage.locator('select[name=state]').selectOption(form.state);
+    await guestPage.fill('[name=organization]', form.organization);
+    await guestPage.fill('[name=role]', form.role);
+    await guestPage.locator('[name=support][value=Expertise]').check();
+    await guestPage.locator('[name=support][value=Mentoring]').check();
     for (const pillar of pillars) await guestPage.locator(`[name=pillars][value="${pillar.pillar_id}"]`).check();
     await guestPage.fill('#message', form.message);
     await guestPage.locator('[name=contactConsent]').check();
@@ -239,7 +244,9 @@ try {
     assert.equal(saved.newsletter_opt_in, true);
     assert.equal((await db('crm').where(id).first()).status, 'New');
     assert.equal((await db('inquiry_pillars').where(id)).length, 2);
-    assert.equal((await db('inquiry_support_types').where(id).first()).support_type, form.support);
+    assert.deepEqual(await db('inquiry_support_types').where(id).orderBy('support_type').pluck('support_type'),
+      ['Expertise', 'Mentoring']);
+    assert.equal(saved.state, form.state);
 
     const contactResponse = await postInquiry({ ...form, email: 'second-inquiry@example.invalid' });
     assert.equal(contactResponse.status(), 303);

@@ -32,6 +32,8 @@
             ['Email', inquiry.email], ['Phone', inquiry.phone],
             ['Topic', Object.hasOwn(inquiryTypes, inquiry.inquiry_type) ? inquiryTypes[inquiry.inquiry_type] : inquiry.inquiry_type],
             ['Organization', [inquiry.organization, inquiry.role].filter(Boolean).join(' · ')],
+            ['Giving range (USD)', inquiry.giving_range],
+            ['University', inquiry.university], ['Program', inquiry.university_program],
             ['Location', [inquiry.state, inquiry.country].filter(Boolean).join(', ')],
             ['Pillars', pillars.join(', ')], ['Support', support.join(', ')],
             ['Received', inquiry.received_date], ['Source page', inquiry.source_page],

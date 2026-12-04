@@ -134,6 +134,8 @@ test('inquiry forms offer a country dropdown and retain the selection on errors'
   const agent = request.agent(createApp({ database, env: { SESSION_SECRET: 'test-secret' } }));
   for (const route of ['/contact', '/getinvolved']) {
     const page = await agent.get(route).expect(200);
+    assert.match(page.text, /<input id="inquiry-phone"[^>]*aria-describedby="inquiry-phone-hint"/);
+    assert.match(page.text, /Include your country calling code/);
     assert.match(page.text, /<select id="inquiry-country" name="country" autocomplete="country-name" required>/);
     for (const country of ['Solomon Islands', 'Australia', 'United States']) {
       assert.ok(page.text.includes(`<option value="${country}"`));
@@ -141,5 +143,22 @@ test('inquiry forms offer a country dropdown and retain the selection on errors'
     const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
     const invalid = await agent.post(route).type('form').send({ _csrf: csrf, country: 'Solomon Islands' }).expect(400);
     assert.match(invalid.text, /<option value="Solomon Islands" selected>/);
+    const missing = await agent.post(route).type('form').send({
+      _csrf: csrf, inquiryType: 'university', first_name: 'Practice', last_name: 'Team',
+      email: 'practice@example.invalid', country: 'Solomon Islands', state: 'Guadalcanal',
+      message: 'Practice inquiry', contactConsent: 'on',
+    }).expect(400);
+    assert.match(missing.text, /Enter your organization/);
+    assert.match(missing.text, /Enter your role/);
+    assert.match(missing.text, /Enter your university program/);
+    assert.match(missing.text, /Choose at least one listed type of support/);
+    assert.match(missing.text, /Choose at least one pillar/);
   }
+});
+
+test('inquiry subdivision endpoint supplies choices for the selected country', async () => {
+  const agent = request(createApp());
+  const response = await agent.get('/inquiry/regions').query({ country: 'Solomon Islands' }).expect(200);
+  assert.ok(response.body.includes('Guadalcanal'));
+  await agent.get('/inquiry/regions').query({ country: 'Unknown country' }).expect(200, []);
 });

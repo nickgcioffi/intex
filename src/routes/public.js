@@ -5,8 +5,8 @@ const { documents, formatPublicationDate, renderDocument } = require('../content
 const { publicFieldEntries } = require('../database');
 const { addCuratedDetailPhoto, publicFieldPhotos } = require('../field-photos');
 const { csrfToken, requireCsrf } = require('../middleware/auth');
-const { inquiryCountries } = require('../../lib/inquiry-countries');
-const { inquiryTypes, supportTypes, newStatus, limits, validBigintId, inquiryForm, inquiryErrors } = require('../../lib/inquiries');
+const { inquiryCountries, inquiryRegions } = require('../../lib/inquiry-countries');
+const { inquiryTypes, supportTypes, givingRanges, fundingTypes, organizationTypes, newStatus, limits, validBigintId, inquiryForm, inquiryErrors } = require('../../lib/inquiries');
 const { localDate } = require('../../lib/inquiry-workflow');
 
 // Fictional examples for the INTEX walkthrough. Coordinates are illustrative.
@@ -216,10 +216,15 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         const page = inquiryPage(req);
         res.set('Cache-Control', 'no-store');
         return res.status(status).render(`public${page}`, {
-            page, form, pillars, errors, sent, inquiryTypes, inquiryCountries, supportTypes, limits,
+            page, form, pillars, errors, sent, inquiryTypes, inquiryCountries, supportTypes, givingRanges, fundingTypes, organizationTypes, limits,
             csrfToken: req.session && pillars.length ? csrfToken(req) : null,
         });
     }
+
+    // Load only the chosen country's subdivisions to keep the first form load small.
+    app.get('/inquiry/regions', (req, res) => {
+        res.set('Cache-Control', 'public, max-age=86400').json(inquiryRegions(req.query.country));
+    });
 
     // Prepare the form and consume the saved confirmation once after a successful submission.
     app.get(inquiryPages, async (req, res) => {
@@ -256,9 +261,8 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                 if (form.pillars.length) {
                     await trx('inquiry_pillars').insert(form.pillars.map(pillar_id => ({ inquiry_id, pillar_id })));
                 }
-                if (form.support) {
-                    await trx('inquiry_support_types').insert({ inquiry_id, support_type: form.support });
-                }
+                // Store each selected support type separately so staff can see all choices.
+                await trx('inquiry_support_types').insert(form.support.map(support_type => ({ inquiry_id, support_type })));
                 await trx('crm').insert({ inquiry_id, status: newStatus });
                 // Queue follow-up work in the same transaction so it exists only if the inquiry is saved.
                 await inquiryWorkflow.enqueueSubmission(trx, inquiry_id, form.email.toLowerCase());
