@@ -201,3 +201,48 @@ fieldset.draft-form {
   padding: 0;
   border: 0;
 }
+/* SR&C field app uses the dashboard palette with simple, touch-friendly controls. */
+.field-app{--field-ink:#183d35;--field-muted:#60746c;--field-paper:#f5f4ed;--field-white:#fffefa;--field-line:#dce3d8;--field-green:#176857;--field-deep:#164e42;--field-pale:#e4eee5;min-height:100vh;margin:0;background:var(--field-paper);color:var(--field-ink);font:1rem/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+.field-app *,.field-offline *{box-sizing:border-box}.field-app a{color:var(--field-deep)}
+.field-topbar{border-top:5px solid var(--field-green);border-bottom:1px solid var(--field-line);background:var(--field-white)}
+.field-topbar-inner,.field-shell{width:min(100% - 2rem,54rem);margin-inline:auto}
+.field-topbar-inner{display:flex;min-height:4.5rem;align-items:center;justify-content:space-between;gap:1rem}
+.field-brand{display:inline-flex;align-items:center;gap:.7rem;color:var(--field-ink)!important;text-decoration:none}
+.field-brand-mark{display:grid;width:2.55rem;height:2.55rem;place-items:center;border-radius:50%;background:var(--field-green);color:#fff;font-size:.72rem;font-weight:750}
+.field-brand strong,.field-brand small{display:block}.field-brand small{color:var(--field-muted);font-size:.78rem}
+.field-home-link{padding:.45rem .75rem;border:1px solid var(--field-line);border-radius:.4rem;font-size:.9rem;font-weight:650;text-decoration:none}
+.field-home{padding-block:clamp(1.5rem,5vw,3.25rem) 3rem}.field-welcome{max-width:43rem;margin-bottom:1.5rem}
+.field-eyebrow{margin:0 0 .35rem;color:var(--field-green);font-size:.78rem;font-weight:750;letter-spacing:.09em;text-transform:uppercase}
+.field-welcome h1{margin:0;color:var(--field-ink);font-size:clamp(1.65rem,4vw,2.25rem);font-weight:680;letter-spacing:-.025em;line-height:1.15}
+.field-welcome>p:last-child{max-width:38rem;margin:.65rem 0 0;color:var(--field-muted);font-size:1.05rem}
+.field-connection{margin:0 0 1rem;padding:.7rem .9rem;border:1px solid var(--field-line);border-radius:.45rem;background:var(--field-white);color:var(--field-deep);font-size:.9rem;font-weight:600}
+.field-connection[data-state="offline"]{border-color:#e8c681;background:#fff5dc;color:#624d20}
+.field-task-list{display:grid;gap:.8rem}
+.field-task{display:grid;grid-template-columns:2.75rem minmax(0,1fr) auto;align-items:center;gap:.9rem;min-height:6rem;padding:1rem;border:1px solid var(--field-line);border-radius:.55rem;background:var(--field-white);color:var(--field-ink)!important;text-decoration:none;transition:border-color .15s ease,background-color .15s ease}
+.field-task:hover{border-color:#91b5a6;background:#fff}
+.field-task:focus-visible,.field-home-link:focus-visible,.field-account summary:focus-visible,.field-account button:focus-visible{outline:3px solid #bd8c32;outline-offset:3px}
+.field-task-number{display:grid;width:2.65rem;height:2.65rem;place-items:center;border-radius:.45rem;background:var(--field-green);color:white;font-size:.86rem;font-weight:750}
+.field-task-number-gold{background:#f4e0a4;color:#493a18}.field-task-number-light{background:var(--field-pale);color:var(--field-deep)}
+.field-task-copy strong,.field-task-copy span{display:block}.field-task-copy strong{font-size:1.08rem;font-weight:700}.field-task-copy span{margin-top:.15rem;color:var(--field-muted);font-size:.92rem}
+.field-task-arrow{color:var(--field-green);font-size:1.7rem;line-height:1}.field-content-link{justify-self:start;padding:.2rem 0;font-size:.9rem}
+.field-offline-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,.9fr);gap:1.5rem;margin-top:1.5rem;padding:1.25rem;border:1px solid #cbdccf;border-radius:.55rem;background:var(--field-pale)}
+.field-offline-copy h2{margin:0;color:var(--field-ink);font-size:1.25rem;font-weight:700}.field-offline-copy p:last-child{margin:.5rem 0 0;color:#405d52;font-size:.93rem}
+.field-offline-control>p{margin:0;color:var(--field-muted)}.field-offline-control .draft-form{gap:.55rem}.field-offline-control .draft-form p{font-size:.87rem}.field-offline-control .draft-form button{text-align:center}
+.field-account{margin-top:1.25rem;border-top:1px solid var(--field-line);border-bottom:1px solid var(--field-line)}
+.field-account summary{padding:.85rem 0;color:var(--field-muted);font-size:.9rem;font-weight:650;cursor:pointer}
+.account-actions{display:flex;flex-wrap:wrap;gap:.65rem;padding:0 0 1rem}.account-actions form{margin:0}
+.account-actions button{padding:.55rem .8rem;border:1px solid var(--field-line);border-radius:.4rem;background:var(--field-white);color:var(--field-ink);font:inherit;cursor:pointer}
+.field-footnote{margin:1rem 0 0;color:var(--field-muted);font-size:.88rem}
+.field-app main.container{width:min(100% - 2rem,42rem);margin-inline:auto;padding-block:2rem}.field-app main.container>div{width:100%}
+.field-app main.container h1{color:var(--field-ink);font-size:clamp(1.55rem,4vw,2rem);font-weight:700}.field-app main.container p{color:var(--field-muted)}
+.field-app main.container>div>a.btn{display:inline-block;padding:.65rem .85rem;border:1px solid var(--field-green);border-radius:.4rem;color:var(--field-deep);text-decoration:none}
+.field-app .draft-form{gap:.7rem}.field-app .draft-form label{color:var(--field-ink)}
+.field-app .draft-form input:not([type="checkbox"]),.field-app .draft-form select,.field-app .draft-form textarea{min-height:2.8rem;border-color:#aebdb3;border-radius:.4rem}
+.field-app .draft-form button,.field-app .draft-actions button{min-height:2.8rem;padding:.6rem .85rem;border:1px solid var(--field-green);border-radius:.4rem;background:var(--field-green);color:white;font:inherit;font-weight:650;text-align:center;cursor:pointer}
+.field-app [data-field-message]:not(:empty){border-color:var(--field-line);background:var(--field-white);color:var(--field-ink)}
+.field-app .draft-list li{border-color:var(--field-line);border-radius:.45rem;background:var(--field-white)}
+@media(max-width:38rem){.field-shell,.field-topbar-inner{width:min(100% - 1.25rem,54rem)}.field-offline-card{grid-template-columns:1fr;gap:1rem}.field-task{min-height:5.6rem;padding:.8rem}}
+body.field-offline{background:#f5f4ed;color:#183d35}
+.field-offline .button{border-color:#176857;border-radius:.4rem;background:#176857;color:#fff;font-weight:650;text-align:center}
+.field-offline .button:hover,.field-offline .button:focus-visible{background:#164e42}
+.field-offline a:focus-visible,.field-offline button:focus-visible,.field-offline input:focus-visible,.field-offline select:focus-visible,.field-offline textarea:focus-visible{outline:3px solid #bd8c32;outline-offset:2px}

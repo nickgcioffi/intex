@@ -242,9 +242,13 @@ test('field staff can open the field menu after MFA without access to the staff 
   assert.match(menu.text, /<script src="\/field\/register-sw\.js" defer><\/script>/);
   await request(app).get('/field/register-sw.js').expect(200).expect('Content-Type', /javascript/);
   await request(app).get('/field/sw.js').expect(200).expect('Content-Type', /javascript/);
-  for (const [route, label] of [['/field/new-visit', 'New Field Visit'],
-    ['/field/business-report', 'Business Report'], ['/field/sync-status', 'Sync Status']]) {
-    assert.ok(menu.text.includes(`href="${route}"><strong>${label}</strong>`));
+  for (const [route, label] of [['/field/new-visit', 'Record a visit'],
+    ['/field/business-report', 'Update a business'], ['/field/sync-status', 'Saved work and sending']]) {
+    const linkStart = menu.text.indexOf('href="' + route + '"');
+    assert.notEqual(linkStart, -1, 'Missing field route: ' + route);
+    const linkEnd = menu.text.indexOf('</a>', linkStart);
+    assert.notEqual(linkEnd, -1, 'Missing closing link for: ' + route);
+    assert.ok(menu.text.slice(linkStart, linkEnd).includes(label), 'Missing label for: ' + route);
     const destination = await agent.get(route).expect(200);
     assert.match(destination.text, /href="\/field\/">Back to field menu/);
   }

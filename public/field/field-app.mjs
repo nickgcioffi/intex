@@ -4,6 +4,18 @@ import { hasFieldVault, openFieldVault } from './field-db.mjs';
 import { compressPhoto, entryFields, synchronize } from './field-sync.mjs';
 
 const root = document.querySelector('[data-field-mode]');
+const connectionStatus = document.querySelector('[data-connection-status]');
+function updateConnectionStatus() {
+  if (!connectionStatus) return;
+  const online = navigator.onLine;
+  connectionStatus.dataset.state = online ? 'online' : 'offline';
+  connectionStatus.textContent = online
+    ? 'This phone has a connection. Saved work will send when the service is available.'
+    : 'No connection right now. Your work can stay saved on this phone until you reconnect.';
+}
+updateConnectionStatus();
+window.addEventListener('online', updateConnectionStatus);
+window.addEventListener('offline', updateConnectionStatus);
 const lockKey = 'intex-field-lock';
 // Tell other open field tabs to lock after an account or session change.
 function broadcastLock() {
@@ -46,19 +58,19 @@ async function init() {
   root.innerHTML = `
     <form method="dialog" class="draft-form">
       ${signedInUsername ? '' : '<label for="offline-username">Staff username</label><input id="offline-username" name="username" autocomplete="username" maxlength="50" required>'}
-      <label for="offline-passphrase">${setup ? 'Choose an offline passphrase' : 'Offline passphrase'}</label>
+      <label for="offline-passphrase">${setup ? 'Create an offline access code' : 'Offline access code'}</label>
       <input id="offline-passphrase" name="passphrase" type="password" autocomplete="off"
         ${setup ? 'minlength="12" ' : ''}maxlength="128" required aria-describedby="offline-help">
-      ${setup ? '<label for="confirm-passphrase">Confirm offline passphrase</label><input id="confirm-passphrase" name="confirmation" type="password" autocomplete="off" maxlength="128" required>' : ''}
+      ${setup ? '<label for="confirm-passphrase">Confirm offline access code</label><input id="confirm-passphrase" name="confirmation" type="password" autocomplete="off" maxlength="128" required>' : ''}
       <p id="offline-help">${setup
-        ? 'Use at least 12 characters and a different passphrase from your staff password. You’ll need it to open drafts on this device.'
-        : 'Enter the offline passphrase you created on this device.'}</p>
-      <button class="button" type="submit">${setup ? 'Set up offline access' : 'Unlock drafts'}</button>
-    </form>
+      <p id="offline-help">${setup
+        ? 'Create a code with at least 12 characters. Keep it different from your staff password. You’ll need it to open saved work on this phone.'
+        : 'Enter the offline access code you created for this phone.'}</p>
+      <button class="button" type="submit">${setup ? 'Create offline access' : 'Open saved work'}</button>    </form>
     <p data-field-message role="status"></p>
     <div data-field-content hidden>
       <div class="draft-actions">
-        <button type="button" data-lock>Lock drafts</button>
+        <button type="button" data-lock>Close saved work</button>
         <button type="button" data-sync>Sync now</button>
         <a href="/login" data-signin hidden>Sign in again</a>
       </div>
@@ -104,7 +116,7 @@ async function init() {
     unlock.reset();
     unlockButton.disabled = false;
     unlock.hidden = false;
-    message.textContent = showNotice ? 'Drafts locked.' : '';
+    message.textContent = showNotice ? 'Saved work locked.' : '';
   }
 
   function lockIfOpen() {
@@ -200,8 +212,8 @@ async function init() {
         setup = false;
         unlock.elements.confirmation.previousElementSibling.remove();
         unlock.elements.confirmation.remove();
-        unlock.querySelector('label[for="offline-passphrase"]').textContent = 'Offline passphrase';
-        unlockButton.textContent = 'Unlock drafts';
+        unlock.querySelector('label[for="offline-passphrase"]').textContent = 'Offline access code';
+        unlockButton.textContent = 'Open saved work';
       }
       if (channel) channel.postMessage('lock');
       else broadcastLock();
@@ -536,3 +548,4 @@ async function init() {
     });
   }
 }
+

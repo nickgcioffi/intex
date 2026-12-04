@@ -1,28 +1,54 @@
 <%# Pass the signed-in account details to the field app for setting up or opening its local vault. -%>
 <%- include('../partials/field-head', { title: 'Field work', fieldMenu: true }) %>
-    <main class="field-menu">
-      <header class="field-menu-heading">
-        <img src="/brand/island-sunrise-icon.png" alt="Solomon Rise &amp; Care Association" width="56" height="56">
-        <% if (canOpenDashboard) { %>
-          <a class="field-menu-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
-        <% } %>
-        <h1>Field work</h1>
-      </header>
-      <nav class="field-menu-tools" aria-label="Field work menu">
-        <a class="field-menu-tool" href="/field/new-visit"><strong>New Field Visit</strong><span>Record people served, visit notes, and photos.</span></a>
-        <a class="field-menu-tool" href="/field/business-report"><strong>Business Report</strong><span>Record business activity and results.</span></a>
-        <a class="field-menu-tool" href="/field/sync-status"><strong>Sync Status</strong><span>See which drafts are saved or awaiting sync.</span></a>
-        <% if (user.can_edit_content) { %>
-          <a class="field-menu-tool" href="/admin/content-editor"><strong>Content editor</strong><span>Manage website content.</span></a>
-        <% } %>
-      </nav>
-      <section class="field-menu-offline" aria-labelledby="offline-setup-heading">
-        <h2 id="offline-setup-heading">Offline access</h2>
-        <div data-field-mode="setup" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
-          <p>Preparing local storage…</p>
-        </div>
-      </section>
-      <%- include('../partials/logout', { csrfToken }) %>
-    </main>
-  </body>
+<main class="field-menu field-shell field-home">
+  <header class="field-menu-heading field-welcome">
+    <% if (canOpenDashboard) { %>
+      <a class="field-menu-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
+    <% } %>
+    <p class="field-eyebrow">Field updates</p>
+    <h1 id="field-home-title">What would you like to record?</h1>
+    <p>Choose one task. Your work can be saved on this phone when there is no signal.</p>
+  </header>
+
+  <p class="field-connection" data-connection-status role="status" aria-live="polite">Checking connection…</p>
+
+  <nav class="field-menu-tools field-task-list" aria-label="Field work tasks">
+    <a class="field-menu-tool field-task" href="/field/new-visit">
+      <span class="field-task-number field-task-number-gold" aria-hidden="true">01</span>
+      <span class="field-task-copy"><strong>Record a visit</strong><span>Share an update about a project or community activity.</span></span>
+      <span class="field-task-arrow" aria-hidden="true">›</span>
+    </a>
+    <a class="field-menu-tool field-task" href="/field/business-report">
+      <span class="field-task-number field-task-number-light" aria-hidden="true">02</span>
+      <span class="field-task-copy"><strong>Update a business</strong><span>Record jobs, hours worked, and monthly sales.</span></span>
+      <span class="field-task-arrow" aria-hidden="true">›</span>
+    </a>
+    <a class="field-menu-tool field-task" href="/field/sync-status">
+      <span class="field-task-number" aria-hidden="true">03</span>
+      <span class="field-task-copy"><strong>Saved work and sending</strong><span>Check what is saved on this phone or waiting to send.</span></span>
+      <span class="field-task-arrow" aria-hidden="true">›</span>
+    </a>
+    <% if (user.can_edit_content) { %>
+      <a class="field-menu-tool field-content-link" href="/admin/content-editor"><strong>Content editor</strong><span>Manage website content.</span></a>
+    <% } %>
+  </nav>
+
+  <section class="field-menu-offline field-offline-card" aria-labelledby="offline-setup-heading">
+    <div class="field-offline-copy">
+      <p class="field-eyebrow">Use this phone without signal</p>
+      <h2 id="offline-setup-heading">Offline access</h2>
+      <p>Create a private code for this phone. It is different from your staff password and protects saved work.</p>
+    </div>
+    <div class="field-offline-control" data-field-mode="setup" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
+      <p>Preparing secure offline access…</p>
+    </div>
+  </section>
+
+  <details class="field-account">
+    <summary>Account and password</summary>
+    <%- include('../partials/logout', { csrfToken }) %>
+  </details>
+  <p class="field-footnote">If you lose connection, keep recording. Saved entries can be sent when you reconnect.</p>
+</main>
+</body>
 </html>
