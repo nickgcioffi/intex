@@ -46,7 +46,7 @@ function createDatabasePool(env = process.env) {
 function lockActiveAdmin(trx, userID) {
     return trx('users').join('roles', 'roles.role_id', 'users.role_id')
         .where({ 'users.user_id': userID, 'users.is_active': true })
-        .whereRaw("lower(roles.role_name) = 'admin'").forShare().first('users.user_id');
+        .whereRaw("lower(roles.role_name) = 'admin'").forShare().first('users.user_id', 'users.username');
 }
 
 // Look up the current role and editing permission for an active staff account.

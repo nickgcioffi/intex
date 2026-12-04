@@ -30,19 +30,18 @@ function registerBeforeSession(app, version) {
     app.use((req, res, next) => req.path.startsWith('/field/api/') ? next() : smallJson(req, res, next));
 }
 
-function registerRoutes(app, { database, env, emailFetch, openaiFetch, production, encryptionKey, authReady,
+function registerRoutes(app, { database, env, emailFetch, openaiFetch, encryptionKey, authReady,
     sessionSecret, cookieOptions }) {
     // Supply the same session check to each group of protected routes.
     const requireLogin = createRequireLogin(database);
-    // Staff uses the same password reset mail function as authentication.
-    const queuePasswordResetEmail = registerAuthRoutes(app, {
-        database, env, production, encryptionKey, authReady, sessionSecret, cookieOptions, emailFetch, requireLogin,
+    registerAuthRoutes(app, {
+        database, env, encryptionKey, authReady, cookieOptions, emailFetch, requireLogin,
     });
     registerDashboardRoute(app, database, requireLogin);
     // Public intake uses the same per-app workflow as the staff inquiry tools.
     const inquiryWorkflow = registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, sessionSecret, requireLogin });
     registerContentRoutes(app, database, requireLogin);
-    registerStaffRoutes(app, { database, env, emailFetch, requireLogin, queuePasswordResetEmail });
+    registerStaffRoutes(app, { database, env, emailFetch, requireLogin });
     registerFieldRoutes(app, database, requireLogin);
     registerPhotoRoutes(app, database, requireLogin, env.PUBLIC_FIELD_RESULTS === 'true');
 

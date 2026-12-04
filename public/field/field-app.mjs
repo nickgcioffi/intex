@@ -63,10 +63,10 @@ async function init() {
         ${setup ? 'minlength="12" ' : ''}maxlength="128" required aria-describedby="offline-help">
       ${setup ? '<label for="confirm-passphrase">Confirm offline access code</label><input id="confirm-passphrase" name="confirmation" type="password" autocomplete="off" maxlength="128" required>' : ''}
       <p id="offline-help">${setup
-      <p id="offline-help">${setup
         ? 'Create a code with at least 12 characters. Keep it different from your staff password. You’ll need it to open saved work on this phone.'
         : 'Enter the offline access code you created for this phone.'}</p>
-      <button class="button" type="submit">${setup ? 'Create offline access' : 'Open saved work'}</button>    </form>
+      <button class="button" type="submit">${setup ? 'Create offline access' : 'Open saved work'}</button>
+    </form>
     <p data-field-message role="status"></p>
     <div data-field-content hidden>
       <div class="draft-actions">

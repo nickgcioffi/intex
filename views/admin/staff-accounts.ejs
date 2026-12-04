@@ -8,7 +8,7 @@
   <% if (error) { %>
     <p class="staff-notice staff-notice-error" role="alert"><%= error %></p>
   <% } else if (result === 'created') { %>
-    <p class="staff-notice" role="status">Login and staff profile created. The credentials email was queued. The new user will set up MFA at first sign-in.</p>
+    <p class="staff-notice" role="status">Login and staff profile created. The setup invitation was queued. The link expires in 24 hours.</p>
   <% } else if (result === 'profile-added') { %>
     <p class="staff-notice" role="status">Staff profile added to the existing login.</p>
   <% } %>
@@ -48,7 +48,7 @@
             </select>
             <div id="staff-role-hint" class="field-hint">The Administrator role gives full access to the site and its functions, including account management.</div>
           </div>
-          <p class="field-hint">INTEX generates a password and emails it with the username to the address above.</p>
+          <p class="field-hint">INTEX emails a setup link to the address above. The recipient chooses a password and sets up MFA before signing in.</p>
           <button type="submit" class="button">Create staff account</button>
         </form>
       <% } else { %>

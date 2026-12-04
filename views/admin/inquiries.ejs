@@ -11,6 +11,12 @@
     </div>
   </div>
   <div class="shell staff-workspace">
+    <% if (canExport) { %>
+      <form class="staff-actions" method="post" action="/admin/inquiries/export">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="button button-outline" type="submit">Export CRM CSV</button>
+      </form>
+    <% } %>
     <% if (overrides?.reviewed) { %>
       <p>Staff edited or rejected <%= overrides.changed %> of <%= overrides.reviewed %> reviewed AI recommendations
         (<%= Math.round(100 * overrides.changed / overrides.reviewed) %>%).</p>
