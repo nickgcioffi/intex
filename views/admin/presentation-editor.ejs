@@ -1,10 +1,15 @@
 <%# Staff edit a draft while the preview continues to show the published version. %>
 <%- include('../partials/staff-head', { title: 'Presentation profiles' }) %>
 <main id="main" class="shell staff-page">
+  <% if (canOpenBusinessEditor) { %>
+    <a class="text-link staff-back" href="/admin/content-editor"><span aria-hidden="true">←</span> Back to Business Content Editor</a>
+  <% } else { %>
+    <a class="text-link staff-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
+  <% } %>
   <h1>Presentation profiles</h1>
   <p>Published profiles appear in the public project and business listings.</p>
   <p><a href="/presentation">Browse public profiles</a>
-    <% if (canPublish) { %> · <a href="/admin/content-editor/profile-photos">Manage photo consent</a><% } %>
+    <% if (canPublish) { %> · <a href="/admin/content-editor/profile-photos">Manage profile photo consent</a><% } %>
   </p>
   <% if (result === 'saved' || result === 'published') { %>
     <p role="status" class="staff-notice"><%= result === 'saved' ? 'Draft saved.' : 'Profile published.' %></p>
