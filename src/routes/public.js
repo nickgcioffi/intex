@@ -26,13 +26,12 @@ const demoLocations = [
 // Turn a database result for one scope into the metrics and dates the page displays.
 function impactReport(results, scope) {
     const row = results?.get(scope);
-    const isPillar = scope !== 'all';
-    const definitions = !isPillar || scope === pillarImpactScopes['job-creation']
+    const definitions = scope === pillarImpactScopes['job-creation']
         ? impactMetricDefinitions : impactMetricDefinitions.slice(0, 1);
     return {
         available: results !== null,
         empty: results !== null && (!row || (!Number(row.projects) && !Number(row.businesses))),
-        isPillar,
+        isPillar: true,
         asOf: [row?.project_date, row?.business_date].filter(Boolean).sort().at(-1),
         metrics: definitions.map(({ key, dateKey, label, empty, emptyValue }) => ({
             label, empty, value: results ? (row?.[key] ?? emptyValue) : null, date: row?.[dateKey],
@@ -54,27 +53,21 @@ const isPlaceholder = (name, community) => placeholderName.test(name?.trim() || 
 function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResults) {
     app.locals.fieldResultsEmpty = 'No approved field results have been published yet.';
 
-    // Summarize approved field activity either sitewide or by program pillar.
-    async function loadImpactMetrics(byPillar = false) {
+    // Summarize approved field activity by program pillar.
+    async function loadImpactMetrics() {
         if (!publishFieldResults) return new Map();
         if (!database) return null;
 
         const reportedEntries = publicFieldEntries(database)
             .select('entry.field_entry_id', 'entry.entry_type', 'entry.date', 'entry.project_id', 'entry.business_id', 'entry.employee_count');
 
-        if (byPillar) {
-            // A project's current pillar applies to all its visits. The business report
-            // workflow has no pillar assignment, so its enterprise metrics belong to Job Creation.
-            reportedEntries.leftJoin('projects as project', 'project.project_id', 'entry.project_id')
-                .leftJoin('pillars as pillar', 'pillar.pillar_id', 'project.pillar_id')
-                .select(database.raw(`
-                    case when entry.entry_type = ? then ? else lower(btrim(pillar.name)) end as scope
-                `, ['business_report', pillarImpactScopes['job-creation']]));
-        } else {
-            reportedEntries.select(database.raw('?::text as scope', ['all']));
-        }
-
-        const scopes = byPillar ? Object.values(pillarImpactScopes) : ['all'];
+        // Use each project's current pillar. Business reports belong to Job Creation.
+        reportedEntries.leftJoin('projects as project', 'project.project_id', 'entry.project_id')
+            .leftJoin('pillars as pillar', 'pillar.pillar_id', 'project.pillar_id')
+            .select(database.raw(`
+                case when entry.entry_type = ? then ? else lower(btrim(pillar.name)) end as scope
+            `, ['business_report', pillarImpactScopes['job-creation']]));
+        const scopes = Object.values(pillarImpactScopes);
         // Count distinct projects and businesses so repeat reports do not inflate the totals.
         const activity = database('reported_entries').whereIn('scope', scopes).groupBy('scope').select('scope', database.raw(`
             count(distinct project_id) filter (where entry_type = ?) as projects,
@@ -109,9 +102,32 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         }
     }
 
-    // Render the home page with sitewide impact totals.
+    // Display the latest approved program total per metric, independently of activity counts.
     app.get('/', async (_req, res) => {
-        res.render('public/index', { report: impactReport(await loadImpactMetrics(), 'all') });
+        const labels = {
+            students_supported: 'Students supported with school fees',
+            wash_stations_built: 'Water and sanitation stations built',
+            local_employees: 'Local employees across SR&C',
+        };
+        let outcomes = [];
+        try {
+            if (database && publishFieldResults) {
+                const rows = await database('program_outcome_reports')
+                    .distinctOn('metric')
+                    .select('metric', 'reported_count', 'source',
+                        database.raw("to_char(report_month, 'YYYY-MM') as month"))
+                    .where({ approved: true })
+                    .whereIn('metric', Object.keys(labels))
+                    .orderBy('metric').orderBy('report_month', 'desc');
+                const byMetric = new Map(rows.map(row => [row.metric, row]));
+                outcomes = Object.entries(labels).flatMap(([metric, label]) =>
+                    byMetric.has(metric) ? [{ ...byMetric.get(metric), label }] : []);
+            }
+        } catch (error) {
+            // Allow the homepage to render during a rolling deploy or reporting outage.
+            if (error.code !== '42P01') console.error('Public program outcomes unavailable:', error.name, error.code);
+        }
+        res.render('public/index', { outcomes });
     });
 
     // Load the published About copy. The template supplies defaults when no version is published.
@@ -435,7 +451,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         const demo = wantsProfiles(req.query);
         // Show project cards alongside approved results on the usual pillar page.
         const profiles = (await presentationProfiles(database)).filter(profile => profile.pillar === pillarId);
-        const report = demo ? null : impactReport(await loadImpactMetrics(true), pillarImpactScopes[pillarId]);
+        const report = demo ? null : impactReport(await loadImpactMetrics(), pillarImpactScopes[pillarId]);
         if (demo) res.set('X-Robots-Tag', 'noindex');
         res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate });
     });

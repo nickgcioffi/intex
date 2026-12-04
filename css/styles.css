@@ -1161,3 +1161,11 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
     border-radius: 18px;
   }
 }
+
+/* Keep the home highlights readable with one, two, or three published outcomes. */
+.metric-grid.home-outcome-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.home-outcome-grid .metric {
+  border: 0;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.home-outcome-grid .metric strong { font-size: clamp(2.5rem, 6vw, 4.25rem); }

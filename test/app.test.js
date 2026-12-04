@@ -16,9 +16,8 @@ test('health works without a database and identifies deployed version', async ()
 test('root and missing routes have predictable responses', async () => {
   const app = createApp({ env: { PUBLIC_FIELD_RESULTS: 'true' } });
   const home = await request(app).get('/').expect(200).expect('Content-Type', /html/);
-  assert.equal((home.text.match(/<strong>—<\/strong>/g) || []).length, 4);
-  assert.equal((home.text.match(/Data unavailable/g) || []).length, 4);
-  assert.doesNotMatch(home.text, /Illustrative sample|Learners reached|Local jobs supported/);
+  assert.match(home.text, /Impact highlights will appear/);
+  assert.doesNotMatch(home.text, /home-outcome-grid|Data unavailable/);
   await request(app).get('/missing').expect(404, { error: 'Not found' });
 });
 test('Our Work omits report summaries and pillar pages handle unavailable impact', async () => {
