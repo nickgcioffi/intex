@@ -166,6 +166,7 @@ try {
   await submitProfile({ action: 'publish', draftId: profileDraft.public_content_id }).expect(303);
   const updated = await visitor.get(profilePath).expect(200).expect('X-Robots-Tag', 'noindex');
   assert.match(updated.text, /Practice revised education profile/);
+  assert.doesNotMatch(updated.text, /Presentation preview/);
   assert.match(updated.text, /srca-students\.webp/);
   assert.match(updated.text, /<strong>45<\/strong>/);
   assert.match((await visitor.get('/pillar/education?demo=1').expect(200)).text, /Practice revised education profile/);
