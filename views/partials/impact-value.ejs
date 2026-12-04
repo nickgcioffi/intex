@@ -1,0 +1,11 @@
+<%# Keep the reported value available to assistive technology throughout the animation. %>
+<% const count = Number(value);
+   const formatted = new Intl.NumberFormat('en').format(value); %>
+<strong class="impact-value">
+  <% if (typeof animate !== 'undefined' && animate && Number.isSafeInteger(count) && count > 0) { %>
+    <bdi class="sr-only"><%= formatted %></bdi>
+    <bdi aria-hidden="true" data-impact-count="<%= count %>"><%= formatted %></bdi>
+  <% } else { %>
+    <%= formatted %>
+  <% } %>
+</strong>

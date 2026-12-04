@@ -3,7 +3,6 @@
   <p>Results will appear here as the association verifies and publishes field reports.</p>
 <% } else { %>
 <%
-  const number = new Intl.NumberFormat('en');
   const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
   const formatDate = value => date.format(new Date(value + 'T00:00:00Z'));
   const showPillarDate = report.isPillar && report.asOf;
@@ -14,7 +13,11 @@
 <div class="metric-grid<%= report.isPillar ? ' pillar-metrics' : '' %>">
   <% for (const metric of report.metrics) { %>
     <div class="metric">
-      <strong><%= metric.value == null ? '—' : number.format(metric.value) %></strong>
+      <% if (metric.value == null) { %>
+        <strong>—</strong>
+      <% } else { %>
+        <%- include('impact-value', { value: metric.value }) %>
+      <% } %>
       <span><%= metric.label %></span>
       <% if (!showPillarDate || report.metrics.length > 1) { %>
         <small>

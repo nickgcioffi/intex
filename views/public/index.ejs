@@ -69,21 +69,11 @@
 
       <%# Each outcome has its own reporting month because the figures may be updated independently. %>
       <% if (outcomes.length) { %>
-        <% const number = new Intl.NumberFormat('en');
-           const month = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }); %>
+        <% const month = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }); %>
         <div class="metric-grid home-outcome-grid">
           <% for (const outcome of outcomes) { %>
             <div class="metric">
-              <% const count = Number(outcome.reported_count);
-                 const formattedCount = number.format(count); %>
-              <strong>
-                <% if (Number.isSafeInteger(count) && count > 0) { %>
-                  <span class="sr-only"><%= formattedCount %></span>
-                  <bdi aria-hidden="true" data-impact-count="<%= count %>"><%= formattedCount %></bdi>
-                <% } else { %>
-                  <%= formattedCount %>
-                <% } %>
-              </strong>
+              <%- include('../partials/impact-value', { value: outcome.reported_count, animate: true }) %>
               <span><%= outcome.label %></span>
               <small><%= outcome.source %> · <time datetime="<%= outcome.month %>"><%= month.format(new Date(outcome.month + '-01T00:00:00Z')) %></time></small>
             </div>

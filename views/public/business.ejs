@@ -48,7 +48,7 @@
         <div class="business-facts">
           <div class="business-fact">
             <% if (business.employee_count != null) { %>
-              <strong><%= new Intl.NumberFormat('en').format(business.employee_count) %></strong>
+              <%- include('../partials/impact-value', { value: business.employee_count }) %>
               <span>People employed as of <time datetime="<%= business.employment_date %>"><%= formatDate(business.employment_date) %></time></span>
             <% } else { %>
               <strong>Unknown</strong>
