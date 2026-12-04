@@ -1,5 +1,35 @@
-# intex
-The INTEX project for BYU IS Fall 2026
+# SRCA website and staff tools
+
+SRCA staff use the site to publish updates, review field reports and manage inquiries.
+
+- **Staff** — Start with the [admin guide](docs/SRCA-admin.md).
+- **Task instructions and troubleshooting** — Follow the [staff runbook](docs/SRCA-runbook.md).
+- **Handoff owner** — Complete the [independent staff sign-off](docs/SRCA-runbook.md#independent-staff-sign-off) before accepting the system.
+
+## Technical README
+
+Use Node.js 26 (the CI version) and npm. From a fresh checkout, run the following commands. Skip the copy if you already have local settings.
+
+```sh
+npm ci
+cp .env.example .env
+npm run check
+npm test
+npm start
+```
+
+Open [the local site](http://localhost:3000/) and check [release JSON](http://localhost:3000/health). Adjust the port if configured. A health response alone does not verify the staff workflows.
+
+For staff testing, obtain a provisioned development PostgreSQL database with the SRCA schema, an active admin account and sample records from the maintainer. Configure the local connection as described under [application routes and authentication](#application-routes-and-authentication) and restart. Keep local settings out of Git. Use a separate test environment for practice.
+
+| Change | Start here |
+| --- | --- |
+| Server startup and database connections | [Application entry](src/index.js), [server](src/server.js), [database](src/database.js) |
+| Publishing, review and CRM behavior | [Content](src/routes/content.js), [field](src/routes/field.js), [inquiries](src/routes/inquiries.js) |
+| Staff screens and browser behavior | [EJS templates](views/admin), [browser scripts](public), [styles](css) |
+| Schema changes and verification | [SQL files](sql), [tests](test), [operations runbook](docs/OPERATIONS.md) |
+
+Before release, run the syntax checks and tests above. Review any schema prerequisites for the changed feature, then exercise the affected staff task in the test environment. Record the release tested and any failures separately from staff acceptance.
 
 ## AWS Infrastructure
 
@@ -101,12 +131,10 @@ deleted automatically. Historical Ohio validation evidence remains documented.
 
 ## Application routes and authentication
 
-`npm start` runs `src/index.js`. See [refactor.md](refactor.md) for the locations
+`npm start` runs `src/index.js`. See [refactor.md](docs/refactor.md) for the locations
 of server setup, routes, and authentication. Copy `.env.example` to `.env` for
 local configuration, then run `npm start`.
 The home route now renders `views/public/index.ejs`; `/health` retains its release JSON.
-Most public, admin, and field templates are still placeholders supplied for the team.
-Only login and the staff dashboard have basic working markup.
 
 Public GET routes: `/`, `/about`, `/ourwork`, `/pillar/:id`, `/impact-map`,
 `/accountability`, `/getinvolved`, `/contact`, `/businesses`, `/business`, `/business/:id`,
