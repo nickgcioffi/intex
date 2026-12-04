@@ -8,9 +8,9 @@
   <% } %>
   <h1>Project and business profiles</h1>
   <p>Published profiles appear in the public project and business listings.</p>
-  <p><a href="/presentation">Browse public profiles</a>
-    <% if (canPublish) { %> · <a href="/admin/content-editor/profile-photos">Manage profile photo consent</a><% } %>
-  </p>
+  <% if (canPublish) { %>
+    <p><a href="/admin/content-editor/profile-photos">Manage profile photo consent</a></p>
+  <% } %>
   <% if (result === 'saved' || result === 'published') { %>
     <p role="status" class="staff-notice"><%= result === 'saved' ? 'Draft saved.' : 'Profile published.' %></p>
   <% } %>
