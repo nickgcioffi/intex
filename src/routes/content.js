@@ -3,6 +3,7 @@ const { documents, documentLengthLimit, formatPublicationDate, renderDocument } 
 const { lockActiveAdmin, lockContentActor } = require('../database');
 const { csrfToken, requireCsrf, requireAdmin, canPublishContent } = require('../middleware/auth');
 const { writeAuditEvent } = require('../audit');
+const { storySlots, storyKey, readStoryDraft, hasStoryConsent } = require('../success-stories');
 const { availableProfilePhotos } = require('../profile-photo-consent');
 const { profileKey, presentationProfiles, presentationDraft } = require('../presentation-catalog');
 
@@ -70,11 +71,13 @@ function registerContentRoutes(app, database, requireLogin) {
     });
 
     // Save or publish a page version using the same transaction and audit trail for every document.
-    async function writePageVersion(req, res, { key, title, editorPath }, readDraft, invalidDraftMessage) {
+    async function writePageVersion(req, res, { key, title, editorPath, story = false }, readDraft, invalidDraftMessage) {
         const { action, draftId } = req.body ?? {};
-        const allowed = user => action === 'publish' ? canPublishContent(user) : contentPermissions(user).canEdit;
+        const allowed = user => action === 'publish' || action === 'withdraw' ? canPublishContent(user) : contentPermissions(user).canEdit;
         if (!allowed(res.locals.user)) return res.sendStatus(403);
-        if (action !== 'save' && action !== 'publish') return res.sendStatus(400);
+        if (action !== 'save' && action !== 'publish' && !(story && action === 'withdraw' && req.body.confirm === 'yes')) {
+            return res.sendStatus(400);
+        }
         const body = action === 'save' ? readDraft(req.body) : null;
         if (action === 'save' && body === null) return res.status(400).send(invalidDraftMessage);
         if (action === 'publish' && !validDraftId(draftId)) return res.status(400).send('Invalid draft.');
@@ -87,6 +90,26 @@ function registerContentRoutes(app, database, requireLogin) {
                 key.page_url, key.content_section,
             ]);
 
+            if (story && action === 'withdraw') {
+                // Publish a marker so withdrawing a story never revives its original page copy.
+                const current = await trx('public_content').where({ ...key, publication_status: 'published' }).first('content_body');
+                if (current && JSON.parse(current.content_body).withdrawn) return 303;
+                await saveContentDraft(trx, key, title, JSON.stringify({ withdrawn: true }), actor.username);
+                const marker = await trx('public_content').where({ ...key, publication_status: 'draft' }).first('public_content_id');
+                await publishContentDraft(trx, key, marker.public_content_id);
+                await writeAuditEvent(trx, actor.username, { action: 'withdraw', table: 'public_content',
+                    recordKey: marker.public_content_id, field: 'success_story' });
+                return 303;
+            }
+            if (story) {
+                const storyBody = action === 'save' ? body : (await trx('public_content')
+                    .where({ ...key, public_content_id: draftId, publication_status: 'draft' }).first('content_body'))?.content_body;
+                if (!storyBody) return 409;
+                const copy = JSON.parse(storyBody);
+                if ((copy.photo && !Object.hasOwn(await availableProfilePhotos(trx), copy.photo))
+                    || (action === 'publish' && !hasStoryConsent(copy))) return 422;
+            }
+
             if (action === 'save') {
                 await saveContentDraft(trx, key, title, body, actor.username);
                 return 303;
@@ -94,6 +117,12 @@ function registerContentRoutes(app, database, requireLogin) {
 
             const result = await publishContentDraft(trx, key, draftId);
             if (!result) return 409;
+            // Keep story consent details in their private version records, outside the general audit log.
+            if (story) {
+                await writeAuditEvent(trx, actor.username, { action: 'publish', table: 'public_content',
+                    recordKey: result.draft.public_content_id, field: 'success_story' });
+                return 303;
+            }
             await trx('audit_history').insert({
                 staff_username: actor.username, action: 'publish', affected_table: 'public_content',
                 affected_record_key: String(result.draft.public_content_id), affected_field: 'content_body',
@@ -103,6 +132,7 @@ function registerContentRoutes(app, database, requireLogin) {
             return 303;
         });
 
+        if (status === 422) return res.status(422).send('Check the story consent details and choose an approved photo or no photo.');
         if (status !== 303) return res.sendStatus(status);
         res.redirect(303, editorPath);
     }
@@ -146,6 +176,36 @@ function registerContentRoutes(app, database, requireLogin) {
             }, `Enter document text of up to ${documentLengthLimit.toLocaleString('en')} characters.`);
         });
     }
+
+    // Use a fixed page selector so staff can edit each existing public story without changing its URL.
+    const storyEditor = '/admin/content-editor/stories';
+    app.get(storyEditor, requireLogin, requireContentView, async (req, res) => {
+        const slug = Object.hasOwn(storySlots, req.query.story) ? req.query.story : 'home';
+        const slot = storySlots[slug];
+        const versions = () => database('public_content').where(storyKey(slot));
+        const [draft, published, history, photos] = await Promise.all([
+            versions().where('publication_status', 'draft').first(),
+            versions().where('publication_status', 'published').orderBy('content_version', 'desc').first(),
+            versions().whereNotNull('published_date').orderBy('content_version', 'desc').limit(20),
+            availableProfilePhotos(database),
+        ]);
+        const live = published ? JSON.parse(published.content_body) : slot;
+        const permissions = contentPermissions(res.locals.user);
+        const values = permissions.canEdit && draft ? JSON.parse(draft.content_body) : live;
+        res.set('Cache-Control', 'no-store').render('admin/story-editor', {
+            storyEditor, storySlots, slug, slot, live, values, history, draft, photos, csrfToken: csrfToken(req), ...permissions,
+        });
+    });
+
+    // Reuse the CMS version transaction and role checks for all story writes.
+    app.post(storyEditor + '/:slug', requireLogin, requireCsrf, (req, res) => {
+        const { slug } = req.params;
+        if (!Object.hasOwn(storySlots, slug)) return res.sendStatus(404);
+        const slot = storySlots[slug];
+        return writePageVersion(req, res, { key: storyKey(slot), title: slot.label + ' success story',
+            editorPath: storyEditor + '?story=' + slug, story: true }, readStoryDraft,
+        'Enter a story title and text, and check the length and consent details.');
+    });
 
     // Staff may draft presentation edits. Publishing follows the usual editor and admin roles.
     const presentationEditor = '/admin/content-editor/presentation';
