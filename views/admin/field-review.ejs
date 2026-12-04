@@ -9,7 +9,9 @@
   </div>
   <% if (!entries.length) { %><p class="staff-panel">No field submissions are awaiting review.</p><% } %>
   <div class="staff-stack">
-    <% for (const entry of entries) { %>
+    <% for (const entry of entries) {
+        const context = (entry.project_name || entry.business_name || 'Field entry') + ', ' + entry.entry_date + ', entry ' + entry.field_entry_id;
+      %>
       <article class="staff-panel">
         <h2><%= entry.project_name || entry.business_name || 'Field entry' %></h2>
         <p class="staff-record-meta"><%= entry.entry_type === 'field_visit' ? 'Field visit' : 'Business report' %> · <%= entry.entry_date %> · <%= entry.recorded_by_username %></p>
@@ -23,15 +25,15 @@
         <% if (ownPhotos.length) { %>
           <div class="staff-actions staff-review-media">
             <% for (const [index, photo] of ownPhotos.entries()) { %>
-              <a class="button button-quiet button-small" href="/admin/field-review/photos/<%= entry.client_uuid %>/<%= photo.file_name.slice(0,-4) %>">Review private photo <%= index + 1 %></a>
-              <% if (canManagePhotoConsent) { %><a class="text-link" href="/admin/photo-consent/<%= photo.media_id %>">Manage consent for photo <%= index + 1 %></a><% } %>
+              <a class="button button-quiet button-small" href="/admin/field-review/photos/<%= entry.client_uuid %>/<%= photo.file_name.slice(0,-4) %>" aria-label="Review private photo <%= index + 1 %> for <%= context %>">Review private photo <%= index + 1 %></a>
+              <% if (canManagePhotoConsent) { %><a class="text-link" href="/admin/photo-consent/<%= photo.media_id %>" aria-label="Manage consent for photo <%= index + 1 %> for <%= context %>">Manage consent for photo <%= index + 1 %></a><% } %>
             <% } %>
           </div>
         <% } %>
         <form method="post" action="/admin/field-review/<%= entry.client_uuid %>" class="staff-actions">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="button" name="decision" value="approved">Approve entry</button>
-          <button class="button staff-danger" name="decision" value="rejected">Reject entry</button>
+          <button class="button" name="decision" value="approved" aria-label="Approve entry for <%= context %>">Approve entry</button>
+          <button class="button staff-danger" name="decision" value="rejected" aria-label="Reject entry for <%= context %>">Reject entry</button>
         </form>
       </article>
     <% } %>

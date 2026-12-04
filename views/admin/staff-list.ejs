@@ -58,7 +58,9 @@
         </tr>
       </thead>
       <tbody role="rowgroup">
-        <% for (const account of accounts) { %>
+        <% for (const account of accounts) {
+          const identity = [account.first_name, account.last_name, account.email].filter(Boolean).join(' ') || 'account ' + account.user_id;
+        %>
           <tr role="row">
             <td role="cell"><span class="staff-mobile-label" aria-hidden="true">First name</span><%= account.first_name %></td>
             <td role="cell"><span class="staff-mobile-label" aria-hidden="true">Last name</span><%= account.last_name %></td>
@@ -75,25 +77,25 @@
             </td>
             <td role="cell">
               <div class="staff-actions">
-                <a href="/staff/<%= account.user_id %>/edit" class="button button-quiet button-small">Edit</a>
+                <a href="/staff/<%= account.user_id %>/edit" class="button button-quiet button-small" aria-label="Edit for <%= identity %>">Edit</a>
                 <% if (!account.setup_pending) { %>
-                  <a href="/staff/<%= account.user_id %>/reset-mfa" class="button button-quiet button-small">Reset MFA</a>
+                  <a href="/staff/<%= account.user_id %>/reset-mfa" class="button button-quiet button-small" aria-label="Reset MFA for <%= identity %>">Reset MFA</a>
                 <% } %>
                 <% if (account.is_active && account.setup_pending) { %>
                   <form action="/staff/<%= account.user_id %>/reissue-invitation" method="post">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="role" value="<%= role %>">
-                    <button type="submit" class="button button-small">Resend setup invitation</button>
+                    <button type="submit" class="button button-small" aria-label="Resend setup invitation for <%= identity %>">Resend setup invitation</button>
                   </form>
                 <% } else if (account.is_active && account.password_reset_requested_at) { %>
                   <form action="/staff/<%= account.user_id %>/send-password-reset" method="post">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="role" value="<%= role %>">
-                    <button type="submit" class="button button-small">Send reset link</button>
+                    <button type="submit" class="button button-small" aria-label="Send reset link for <%= identity %>">Send reset link</button>
                   </form>
                 <% } %>
                 <% if (account.user_id !== user.user_id) { %>
-                  <a href="/staff/<%= account.user_id %>/delete" class="button staff-danger button-small">Delete</a>
+                  <a href="/staff/<%= account.user_id %>/delete" class="button staff-danger button-small" aria-label="Delete for <%= identity %>">Delete</a>
                 <% } %>
               </div>
             </td>

@@ -18,17 +18,17 @@ function registerFieldRoutes(app, database, requireLogin) {
 
     // Open the editor for a new field visit.
     app.get('/field/new-visit', requireLogin, requireFieldAccess, (_req, res) => {
-        res.render('field/new-visit');
+        res.render('field/new-visit', { canOpenDashboard: staffRoles.includes(res.locals.user.role_name.toLowerCase()) });
     });
 
     // Open the editor for a business report.
     app.get('/field/business-report', requireLogin, requireFieldAccess, (_req, res) => {
-        res.render('field/business-report');
+        res.render('field/business-report', { canOpenDashboard: staffRoles.includes(res.locals.user.role_name.toLowerCase()) });
     });
 
     // Open the screen that lists local drafts and their sync status.
     app.get('/field/sync-status', requireLogin, requireFieldAccess, (_req, res) => {
-        res.render('field/sync-status');
+        res.render('field/sync-status', { canOpenDashboard: staffRoles.includes(res.locals.user.role_name.toLowerCase()) });
     });
 
     // Open the screen for comparing a local draft with the server's saved version.
