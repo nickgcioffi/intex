@@ -163,6 +163,8 @@ function registerContentRoutes(app, database, requireLogin) {
             profiles, selected, history, draft, photos: await availableProfilePhotos(database), result: req.query.result,
             values: draft ? JSON.parse(draft.content_body) : selected, csrfToken: csrfToken(req),
             canEdit: mayDraftPresentation(res.locals.user), canPublish: canPublishContent(res.locals.user),
+            // Staff who can draft profiles may still lack access to the business editor.
+            canOpenBusinessEditor: contentPermissions(res.locals.user).canView,
         });
     });
 

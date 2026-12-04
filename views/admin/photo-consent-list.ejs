@@ -1,9 +1,15 @@
 <%# List photos newest first. The before value tells the next request to fetch photos older than the last one shown. -%>
-<%- include('../partials/staff-head', { title: 'Photo consent' }) %>
+<%- include('../partials/staff-head', { title: 'Field photo consent' }) %>
 <main id="main" class="shell staff-page">
   <div class="staff-hero">
-    <a class="text-link staff-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
-    <h1>Photo consent</h1>
+    <nav class="staff-actions" aria-label="Return links">
+      <a class="text-link staff-back" href="/admin/content-editor"><span aria-hidden="true">←</span> Back to Business Content Editor</a>
+      <% if (user.role_name.toLowerCase() === 'admin') { %>
+        <a class="text-link staff-back" href="/admin/field-review">Field review</a>
+        <a class="text-link staff-back" href="/dashboard">Staff dashboard</a>
+      <% } %>
+    </nav>
+    <h1>Field photo consent</h1>
     <p class="lead">Review each person's permission before publishing a field photo.</p>
   </div>
   <% if (!photos.length) { %>

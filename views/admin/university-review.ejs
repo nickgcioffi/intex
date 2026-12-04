@@ -7,7 +7,13 @@
 %>
 <main id="main" class="shell staff-page university-review">
   <% if (!application) { %>
-    <a href="<%= user.role_name.toLowerCase() === 'editor' ? '/admin/content-editor' : '/dashboard' %>">Back to staff tools</a>
+    <%# The queue can be opened from either the dashboard or the business editor. %>
+    <nav class="staff-actions" aria-label="Return links">
+      <a class="text-link staff-back" href="/admin/content-editor"><span aria-hidden="true">←</span> Back to Business Content Editor</a>
+      <% if (user.role_name.toLowerCase() === 'admin') { %>
+        <a class="text-link staff-back" href="/dashboard">Staff dashboard</a>
+      <% } %>
+    </nav>
     <h1>University applications</h1>
     <% if (!rows.length) { %>
       <p>No active applications.</p>
@@ -28,7 +34,7 @@
       </ul>
     <% } %>
   <% } else { %>
-    <a href="<%= reviewPath %>">Back to university applications</a>
+    <a class="text-link staff-back" href="<%= reviewPath %>"><span aria-hidden="true">←</span> Back to university applications</a>
     <h1><%= application.student_applicant %></h1>
     <div class="university-review-detail">
       <section class="staff-panel">

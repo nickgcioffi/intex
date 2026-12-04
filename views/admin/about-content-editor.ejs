@@ -1,8 +1,8 @@
 <%# Use the draft or live About copy to fill the form. Show publish controls only when a draft exists and the user can publish. -%>
 <%- include('../partials/staff-head', { title: 'About page editor' }) %>
   <main id="main" class="shell section-tight">
+    <a class="text-link staff-back" href="/admin/content-editor"><span aria-hidden="true">←</span> Back to Business Content Editor</a>
     <h1>About page editor</h1>
-    <p><a href="/admin/content-editor">Business content editor</a></p>
     <% if (canEdit) { %>
       <form method="post" action="/admin/content-editor/about">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
