@@ -9,16 +9,21 @@
     <link rel="stylesheet" href="/field/offline/styles.css">
     <script type="module" src="/field/field-app.mjs"></script>
     <link rel="stylesheet" href="/css/typography.css">
+    <link rel="stylesheet" href="/css/field-menu.css">
   </head>
-  <body class="field-offline">
-    <main>
-      <p class="offline-status">Offline field tools</p>
-      <h1>Business Report</h1>
-      <p>Unlock your drafts to record a business report on this device.</p>
-      <div class="draft-tool" data-field-mode="report">
-        <p>Preparing local storage…</p>
-      </div>
-      <a class="button" href="/field/offline/offline.html">Back to field menu</a>
+  <body class="field-menu-page">
+    <main class="field-menu field-tool">
+      <header class="field-menu-heading">
+        <img src="/brand/island-sunrise-icon.png" alt="Solomon Rise &amp; Care Association" width="56" height="56">
+        <a class="field-menu-back" href="/field/offline/offline.html">Back to field menu</a>
+        <h1>Business Report</h1>
+        <p class="field-tool-summary">Record staffing, hours, and revenue for a business.</p>
+      </header>
+      <section class="field-menu-offline field-tool-panel" aria-label="Business Report on this device">
+        <div data-field-mode="report">
+          <p>Preparing local storage…</p>
+        </div>
+      </section>
     </main>
   </body>
 </html>

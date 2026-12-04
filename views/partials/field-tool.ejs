@@ -1,0 +1,16 @@
+<%- include('field-head', { title, fieldMenu: true }) %>
+    <main class="field-menu field-tool">
+      <header class="field-menu-heading">
+        <img src="/brand/island-sunrise-icon.png" alt="Solomon Rise &amp; Care Association" width="56" height="56">
+        <a class="field-menu-back" href="/field/">Back to field menu</a>
+        <h1><%= title %></h1>
+        <p class="field-tool-summary"><%= summary %></p>
+      </header>
+      <section class="field-menu-offline field-tool-panel" aria-label="<%= title %> on this device">
+        <div data-field-mode="<%= mode %>" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
+          <p>Preparing local storage…</p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
