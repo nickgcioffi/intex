@@ -330,6 +330,51 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 .form-message { grid-column: 1 / -1; padding: 13px 15px; border-radius: 8px; background: #f8ead7; color: #6c4b2b; font-size: 11px; }
 .form-message:focus { outline-color: var(--coral); }
 .contact-form .button { justify-self: start; }
+.mfa-form { padding: clamp(16px, 5vw, 26px); }
+.mfa-form [hidden] { display: none; }
+.mfa-form .button { justify-self: stretch; }
+.mfa-setup p { margin: 0; }
+.mfa-qr {
+  width: min(220px, 100%);
+  height: auto;
+  margin: 12px auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#setup-key {
+  display: block;
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--green-pale);
+  overflow-wrap: anywhere;
+}
+.mfa-digits {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(6px, 2vw, 10px);
+}
+.mfa-digits input[type="text"] {
+  min-height: 50px;
+  padding: 4px 0;
+  border-radius: 10px;
+  corner-shape: squircle;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.mfa-digits input:focus-visible { outline-offset: 0; }
+.mfa-switch {
+  justify-self: center;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--green-deep);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.mfa-back { margin-top: 16px; }
 .project-board { display: grid; gap: 15px; }
 .open-project { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 28px; padding: 23px 25px; border: 1px solid var(--line); border-radius: 13px; background: var(--white); }
 .open-project p { max-width: 680px; margin: 8px 0 0; color: var(--muted); font-size: 12px; }

@@ -101,8 +101,13 @@ try {
   }
   async function finishMfa(recovery) {
     const code = recovery || await generate({ secret: await page.locator('#setup-key').textContent() });
-    await page.locator('[name=mfa_code]').fill(code);
-    await page.locator('form button').click();
+    if (recovery) {
+      await page.getByRole('button', { name: 'Use a recovery code' }).click();
+      await page.getByLabel('Recovery code').fill(code);
+    } else {
+      await page.getByLabel('Digit 1 of 6').pressSequentially(code);
+    }
+    await page.getByRole('button', { name: 'Verify' }).click();
   }
   async function login(recovery, username = staffName, loginPassword = staffPassword) {
     await visit('/login');
@@ -151,11 +156,86 @@ try {
   assert.equal(await fieldReviewCount(), '0');
   assert.equal(await inquiryCount.textContent(), '0');
   assert.equal(await resetCount(), '0');
+  await visit('/admin/inquiries');
+  const openInbox = page.getByRole('table', { name: 'Open inquiries' });
+  const closedInbox = page.getByRole('table', { name: 'Closed inquiries' });
+  const closedToggle = page.locator('#closed-inquiries > summary');
+  await openInbox.getByRole('cell', { name: 'No more inquiries to review.' }).waitFor();
+  assert.equal(await closedInbox.isVisible(), false);
+  await page.setViewportSize({ width: 900, height: 844 });
+  const actionsHeader = await openInbox.getByRole('columnheader', { name: 'Actions' }).boundingBox();
+  assert.ok(actionsHeader.height < 55, 'Actions header fits on one line with an empty inbox');
+  await page.setViewportSize({ width: 390, height: 844 });
   const { rows: inquiries } = await db.raw('INSERT INTO inquiries (inquiry_id) VALUES (DEFAULT), (DEFAULT), (DEFAULT), (DEFAULT), (DEFAULT) RETURNING inquiry_id');
   await db('crm').insert([
     { ...inquiries[1], status: ' New ' }, { ...inquiries[2], status: 'Pending' },
-    { ...inquiries[3], status: 'Contacted' }, { ...inquiries[4], status: 'Closed' },
+    { ...inquiries[3], status: 'Contacted' }, { ...inquiries[4], status: ' closed ' },
   ]);
+
+  // Include both date boundaries, a legacy Pending record, and an inquiry without a CRM record.
+  await db('inquiries').whereIn('inquiry_id', [inquiries[0].inquiry_id, inquiries[4].inquiry_id])
+    .update({ inquiry_type: 'business', submission_date: '2099-03-01' });
+  await db('inquiries').where(inquiries[2]).update({ inquiry_type: 'business', submission_date: '2099-03-31' });
+  await db('inquiries').where(inquiries[1]).update({ inquiry_type: 'business', submission_date: '2099-04-01' });
+  const inboxRow = (table, inquiry) => table.getByRole('link', { name: 'Open review for Inquiry ' + inquiry.inquiry_id, exact: true });
+  await visit('/admin/inquiries');
+  assert.equal(await closedInbox.isVisible(), false);
+  await closedToggle.press('Enter');
+  await inboxRow(closedInbox, inquiries[4]).waitFor();
+  await closedToggle.click();
+  assert.equal(await closedInbox.isVisible(), false);
+  assert.equal(await inboxRow(openInbox, inquiries[4]).count(), 0);
+  await page.getByLabel('Topic', { exact: true }).selectOption('business');
+  await page.getByLabel('Status', { exact: true }).selectOption('New');
+  await page.getByLabel('Received from').fill('2099-03-01');
+  await page.getByLabel('Received through').fill('2099-03-31');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await inboxRow(openInbox, inquiries[0]).waitFor();
+  await inboxRow(openInbox, inquiries[2]).waitFor();
+  assert.equal(await openInbox.getByRole('link').count(), 2);
+  assert.equal(await closedInbox.getByRole('link').count(), 0);
+  assert.equal(await page.getByLabel('Received through').inputValue(), '2099-03-31');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.getByLabel('Status', { exact: true }).selectOption('Closed');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await inboxRow(closedInbox, inquiries[4]).waitFor();
+  await openInbox.getByRole('cell', { name: 'No more inquiries to review.' }).waitFor();
+  await page.getByRole('link', { name: 'Clear filters' }).click();
+  assert.equal(await page.getByLabel('Topic', { exact: true }).inputValue(), '');
+  const invalidDates = await page.goto(origin + '/admin/inquiries?from=2099-04-01&to=2099-03-31');
+  assert.equal(invalidDates.status(), 400);
+  await page.getByRole('alert').filter({ hasText: 'The start date must be on or before the end date.' }).waitFor();
+
+  const pagingFixtures = await db('inquiries').insert(Array.from({ length: 102 }, () => ({
+    inquiry_type: 'volunteer/mentor', submission_date: '2099-05-01',
+  }))).returning('inquiry_id');
+  const closedFixtures = pagingFixtures.slice(0, 51);
+  await db('crm').insert(closedFixtures.map(inquiry => ({ ...inquiry, status: 'Closed' })));
+  await visit('/admin/inquiries?topic=volunteer%2Fmentor&from=2099-05-01');
+  assert.equal(await openInbox.getByRole('link').count(), 50);
+  assert.equal(await closedInbox.isVisible(), false);
+  await closedToggle.click();
+  const closedPagination = page.getByRole('navigation', { name: 'Closed inquiries pagination' });
+  assert.equal(await closedInbox.getByRole('link').count(), 6);
+  await closedPagination.getByRole('link', { name: 'Page 9', exact: true }).click();
+  assert.equal(await closedInbox.getByRole('link').count(), 3);
+  assert.equal(await closedPagination.locator('[aria-current="page"]').textContent(), '9');
+  await closedPagination.getByRole('link', { name: 'Page 1', exact: true }).click();
+  assert.equal(await closedInbox.getByRole('link').count(), 6);
+  assert.equal(await closedPagination.locator('[aria-current="page"]').textContent(), '1');
+  await closedPagination.getByRole('link', { name: 'Page 2', exact: true }).click();
+  assert.equal(await closedInbox.getByRole('link').count(), 6);
+  assert.equal(await openInbox.getByRole('link').count(), 50);
+  await page.getByRole('navigation', { name: 'Open inquiries pagination' }).getByRole('link', { name: 'Next page' }).click();
+  assert.equal(await openInbox.getByRole('link').count(), 1);
+  assert.equal(await closedInbox.getByRole('link').count(), 6);
+  assert.equal(await closedPagination.locator('[aria-current="page"]').textContent(), '2');
+  assert.equal(await page.getByLabel('Topic', { exact: true }).inputValue(), 'volunteer/mentor');
+  assert.equal(await page.getByLabel('Received from').inputValue(), '2099-05-01');
+  await db('crm').whereIn('inquiry_id', closedFixtures.map(inquiry => inquiry.inquiry_id)).del();
+  await db('inquiries').whereIn('inquiry_id', pagingFixtures.map(inquiry => inquiry.inquiry_id)).del();
+  console.log('PASS inquiry inbox filters, empty table layout, collapsed archive, and numbered pagination');
+
   await visit('/dashboard');
   assert.equal(await inquiryCount.textContent(), '3');
   await db('crm').where(inquiries[1]).update({ status: 'In conversation' });
@@ -372,7 +452,7 @@ try {
     assert.equal(review.approved_values.draft, editedDraft);
     assert.deepEqual((await db('inquiry_triage').where(id).first()).suggestion, output);
     await visit('/admin/inquiries');
-    await page.getByText('Staff edited or rejected 4 of 6 reviewed AI recommendations').waitFor();
+    assert.equal(await page.getByText(/staff edited or rejected/i).count(), 0);
     assert.equal(await db('inquiry_email_outbox').where({ ...id, kind: 'response' }).first(), undefined);
     // Put the inquiry back in an early status so the accepted email advances it.
     assert.equal((await triagePost(detail, { status: 'New', owner: adminName, notes: crm.internal_notes })).status(), 303);
@@ -1225,8 +1305,7 @@ try {
   await page.fill('#password', password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('**/mfa');
-  await page.fill('[name=mfa_code]', await generate({ secret: await page.locator('#setup-key').textContent() }));
-  await page.locator('form button').click();
+  await finishMfa();
   const secondRecovery = await page.locator('code.text-break').allTextContents();
   await visit('/field/');
   await page.fill('#offline-passphrase', 'second fictional passphrase');

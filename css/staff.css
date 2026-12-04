@@ -148,8 +148,31 @@
 .inquiry-details dd { margin: 0; overflow-wrap: anywhere; }
 .inquiry-message { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.inquiry-inbox-table th:last-child { min-width: 0; width: 1%; }
+.inquiry-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 14px;
+  margin-bottom: clamp(24px, 4vw, 36px);
+}
+.inquiry-filters .staff-actions, .inquiry-filters .staff-notice { grid-column: 1 / -1; }
+.inquiry-filters .staff-notice { margin: 0; }
+.inquiry-pages { margin-top: 12px; }
+.inquiry-inbox-table th:last-child { min-width: 9rem; width: 1%; white-space: nowrap; }
+.inquiry-inbox-table td:nth-child(5) { white-space: nowrap; }
 .inquiry-inbox-table .button { white-space: nowrap; }
+.inquiry-inbox-table td.inquiry-empty { color: var(--muted); font-weight: 400; }
+.inquiry-archive summary {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: clamp(18px, 2.5vw, 22px);
+  font-weight: 700;
+  cursor: pointer;
+}
+.inquiry-archive summary:hover { background: var(--green-pale); }
+.inquiry-archive[open] > summary { margin-bottom: 12px; }
 
 .inquiry-submission-message {
   background: var(--paper);

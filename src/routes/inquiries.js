@@ -3,7 +3,7 @@ const { staffRoles } = require('../const');
 const { lockActiveAdmin } = require('../database');
 const { csrfToken, requireAdmin, requireCsrf, requireStaff } = require('../middleware/auth');
 const { writeAuditEvent } = require('../audit');
-const { inquiryTypes, inquiryStatuses, formText, validBigintId, inquiryStatus } = require('../../lib/inquiries');
+const { inquiryTypes, inquiryStatuses, newStatus, formText, validBigintId, inquiryStatus } = require('../../lib/inquiries');
 const { fields: triageFields, reviewValues } = require('../../lib/inquiry-ai');
 const { createInquiryWorkflow, enqueueEmail, markContacted, auditStatusChange, isEmail, overdueSql,
     triageTable, reviewTable, emailTable } = require('../../lib/inquiry-workflow');
@@ -15,6 +15,13 @@ const exportInquiryFields = [
 ];
 const exportCrmFields = ['status', 'assigned_staff_username', 'internal_notes'];
 const exportHeaders = [...exportInquiryFields, 'pillars', 'support_types', 'submission_date', ...exportCrmFields, 'last_contacted'];
+const normalizedStatus = "lower(btrim(coalesce(c.status, '')))";
+
+// Validate calendar dates before sending them to PostgreSQL as filter bounds.
+function validDateFilter(value) {
+    return value === '' || (/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value) &&
+        Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value + 'T'));
+}
 
 function csvRow(values) {
     return values.map(value => {
@@ -60,24 +67,79 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
         res.render('public/fih');
     });
 
-    // Show a page of inquiries. Fetch one extra row to tell whether there is a next page.
+    // Apply the same filters to open and closed inquiries, with independent pages for each section.
     app.get('/admin/inquiries', requireLogin, requireStaff, async (req, res) => {
-        const page = Number(req.query.page || 1);
-        if (!Number.isSafeInteger(page) || page < 1 || page > 100000) return res.sendStatus(400);
-        const size = 50;
-        const rows = await inquiriesWithCrm()
-            .select('i.inquiry_id', 'i.inquiry_type', 'i.first_name', 'i.last_name', 'i.email',
-                database.raw('i.submission_date::text as submission_date'), 'c.status', 'c.assigned_staff_username', database.raw(overdueSql + ' as overdue'))
-            .orderBy('i.inquiry_id', 'desc').limit(size + 1).offset((page - 1) * size);
-        const { rows: [overrides] = [] } = await inquiryWorkflow.available() ? await database.raw(`
-            SELECT count(*) FILTER (WHERE decision.value IN ('modify', 'reject'))::integer AS changed,
-                   count(*)::integer AS reviewed
-            FROM (SELECT DISTINCT ON (inquiry_id) decisions FROM inquiry_triage_reviews
-                  WHERE compared_to_ai ORDER BY inquiry_id, review_id DESC) AS latest
-            CROSS JOIN LATERAL jsonb_each_text(latest.decisions) AS decision`) : {};
-        res.render('admin/inquiries', { inquiries: rows.slice(0, size), page, hasNext: rows.length > size,
-            inquiryStatus, inquiryTypes, overrides, csrfToken: csrfToken(req),
-            canExport: res.locals.user.role_name.toLowerCase() === 'admin' });
+        const openPage = Number(req.query.page || 1);
+        const requestedClosedPage = Number(req.query.closedPage || 1);
+        if (!Number.isSafeInteger(openPage) || openPage < 1 || openPage > 100000 ||
+            !Number.isSafeInteger(requestedClosedPage) || requestedClosedPage < 1) {
+            return res.sendStatus(400);
+        }
+        const { topic = '', status = '', from = '', to = '' } = req.query;
+        const filters = { topic: formText(topic, 30), status: formText(status, 30), from: formText(from, 10), to: formText(to, 10) };
+        const view = { filters, inquiryStatus, inquiryTypes, inquiryStatuses, csrfToken: csrfToken(req),
+            canExport: res.locals.user.role_name.toLowerCase() === 'admin' };
+        let filterError;
+        if (typeof topic !== 'string' || typeof status !== 'string' ||
+            (topic && !Object.hasOwn(inquiryTypes, topic)) || (status && !inquiryStatuses.includes(status))) {
+            filterError = 'Choose a topic and status from the lists.';
+        } else if (typeof from !== 'string' || typeof to !== 'string' || !validDateFilter(from) || !validDateFilter(to)) {
+            filterError = 'Enter valid received dates.';
+        } else if (from && to && from > to) {
+            filterError = 'The start date must be on or before the end date.';
+        }
+        if (filterError) return res.status(400).render('admin/inquiries', { ...view, filterError });
+
+        const openPageSize = 50;
+        const closedPageSize = 6;
+        const filteredInquiries = inquiriesWithCrm();
+        if (topic) filteredInquiries.where('i.inquiry_type', topic);
+        if (from) filteredInquiries.where('i.submission_date', '>=', from);
+        if (to) filteredInquiries.where('i.submission_date', '<=', to);
+        // The New filter includes missing CRM records and legacy Pending statuses.
+        if (status === newStatus) {
+            filteredInquiries.whereRaw(normalizedStatus + ' in (?, ?, ?)', ['', 'new', 'pending']);
+        } else if (status) {
+            filteredInquiries.whereRaw(normalizedStatus + ' = ?', [status.toLowerCase()]);
+        }
+
+        // Use one snapshot for the page count and both tables while staff may be closing or reopening records.
+        const { openRows, closedRows, closedPage, lastClosedPage } = await database.transaction(async trx => {
+            const closedInquiries = filteredInquiries.clone().transacting(trx).whereRaw(normalizedStatus + ' = ?', ['closed']);
+            const { total } = await closedInquiries.clone().count('* as total').first();
+            const lastClosedPage = Math.max(1, Math.ceil(Number(total) / closedPageSize));
+            const closedPage = Math.min(requestedClosedPage, lastClosedPage);
+            const columns = ['i.inquiry_id', 'i.inquiry_type', 'i.first_name', 'i.last_name', 'i.email',
+                trx.raw('i.submission_date::text as submission_date'), 'c.status', 'c.assigned_staff_username',
+                trx.raw(overdueSql + ' as overdue')];
+            const openRows = await filteredInquiries.clone().transacting(trx).whereRaw(normalizedStatus + ' <> ?', ['closed'])
+                .select(columns).orderBy('i.inquiry_id', 'desc').limit(openPageSize + 1).offset((openPage - 1) * openPageSize);
+            const closedRows = await closedInquiries.select(columns).orderBy('i.inquiry_id', 'desc')
+                .limit(closedPageSize).offset((closedPage - 1) * closedPageSize);
+            return { openRows, closedRows, closedPage, lastClosedPage };
+        }, { isolationLevel: 'repeatable read', readOnly: true });
+
+        const showClosed = req.query.closedPage !== undefined || status === 'Closed';
+        const pageUrl = (page, archivePage, section) => {
+            const values = { ...filters, page: page > 1 ? page : null, closedPage: archivePage };
+            const query = new URLSearchParams(Object.entries(values).filter(([, value]) => value));
+            return '/admin/inquiries' + (query.size ? '?' + query : '') + '#' + section;
+        };
+        const openPageUrl = page => pageUrl(page, showClosed ? closedPage : null, 'open-inquiries');
+        const closedPageNumbers = lastClosedPage <= 5
+            ? Array.from({ length: lastClosedPage }, (_, index) => index + 1)
+            : [...new Set([1, closedPage - 1, closedPage, closedPage + 1, lastClosedPage])]
+                .filter(number => number >= 1 && number <= lastClosedPage)
+                .sort((a, b) => a - b);
+
+        res.render('admin/inquiries', { ...view, filterError: null, showClosed,
+            openInquiries: openRows.slice(0, openPageSize), closedInquiries: closedRows, closedPage,
+            openPreviousUrl: openPage > 1 ? openPageUrl(openPage - 1) : null,
+            openNextUrl: openRows.length > openPageSize && openPage < 100000 ? openPageUrl(openPage + 1) : null,
+            closedPages: closedPageNumbers.map(number => ({
+                number, url: pageUrl(openPage, number, 'closed-inquiries'),
+            })),
+        });
     });
 
     // Export one row per inquiry, with related choices grouped into CSV cells.
