@@ -1,7 +1,7 @@
 <%# List businesses returned by the directory route and handle an empty or unavailable listing. -%>
 <%- include('../partials/public-head', { title: 'Our businesses' }) %>
 <%- include('../partials/site-header') %>
-<% const presentation = typeof profiles !== 'undefined'; %>
+<% const catalog = typeof profiles === 'undefined' ? [] : profiles; %>
 
 <main id="main">
   <section class="page-hero" aria-labelledby="businesses-title">
@@ -13,18 +13,15 @@
 
   <section class="section shell" aria-labelledby="directory-title">
     <h2 id="directory-title">Business directory</h2>
-    <% if (presentation) { %>
-      <p class="muted">Presentation scenario with sample business records.</p>
-      <% if (profiles.length) { %>
-        <%- include('../partials/presentation-cards') %>
-      <% } else { %>
-        <p>No presentation businesses have been published yet.</p>
-      <% } %>
-    <% } else if (businesses === null) { %>
-      <p>The business directory is temporarily unavailable.</p>
-    <% } else if (!businesses.length) { %>
+    <% if (catalog.length) { %>
+      <p class="muted">Profile locations, dates, and staffing figures are illustrative.</p>
+      <%- include('../partials/presentation-cards', { profiles: catalog }) %>
+    <% } %>
+    <% if (businesses === null) { %>
+      <p>Approved business records are temporarily unavailable.</p>
+    <% } else if (!businesses.length && !catalog.length) { %>
       <p><%= fieldResultsEmpty %></p>
-    <% } else { %>
+    <% } else if (businesses.length) { %>
       <%# Keep the directory scannable. The profile contains the full published description. %>
       <div class="presentation-grid">
         <% for (const business of businesses) { %>
