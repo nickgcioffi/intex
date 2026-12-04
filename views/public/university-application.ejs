@@ -3,12 +3,13 @@
 <main id="main" class="shell university-application">
   <header class="university-application-header">
     <a class="text-link" href="/university-projects"><span aria-hidden="true">←</span> Project board</a>
-    <h1>Apply for <%= project.project_title %></h1>
-    <p>All four fields are required.</p>
+    <h1><%= awarded ? project.project_title : 'Apply for ' + project.project_title %></h1>
+    <% if (!awarded) { %><p>All four fields are required.</p><% } %>
   </header>
 
   <% if (awarded) { %>
     <p class="notice">Applications for this project have closed.</p>
+    <a class="text-link" href="/getinvolved?type=university#inquiry">Ask about future university projects</a>
   <% } else { %>
     <% if (error) { %><p class="notice" role="alert"><%= error %></p><% } %>
     <form method="post" action="/university-application" class="contact-form">

@@ -243,7 +243,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     function renderInquiryForm(req, res, { status = 200, form = inquiryForm(), pillars = [], errors = [], sent = false } = {}) {
         const page = inquiryPage(req);
         res.set('Cache-Control', 'no-store');
-        return res.status(status).render(`public${page}`, {
+        return res.status(status).render('public/getinvolved', {
             page, form, pillars, errors, sent, inquiryTypes, inquiryCountries, supportTypes, givingRanges, fundingTypes, organizationTypes, limits,
             csrfToken: req.session && pillars.length ? csrfToken(req) : null,
         });
@@ -254,10 +254,17 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.set('Cache-Control', 'public, max-age=86400').json(inquiryRegions(req.query.country));
     });
 
-    // Prepare the form and consume the saved confirmation once after a successful submission.
-    app.get(inquiryPages, async (req, res) => {
+    // Keep bookmarked contact links pointing to the shared form.
+    app.get('/contact', (req, res) => {
+        const type = req.query.type;
+        const query = typeof type === 'string' && Object.hasOwn(inquiryTypes, type)
+            ? '?type=' + encodeURIComponent(type) : '';
+        return res.redirect('/getinvolved' + query + '#inquiry');
+    });
+
+    app.get('/getinvolved', async (req, res) => {
         const form = inquiryForm({ inquiryType: req.query.type });
-        const sent = req.session?.inquiryReceipt === inquiryPage(req);
+        const sent = inquiryPages.includes(req.session?.inquiryReceipt);
         if (sent) delete req.session.inquiryReceipt;
         let pillars = [];
         if (req.session) {
@@ -465,7 +472,13 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                     .leftJoin('pillars as pillar', 'pillar.pillar_id', 'project.pillar_id')
                     .where('project.public_listing', true)
                     .orderBy('project.university_project_id')
-                    .select('project.university_project_id', 'project.project_title', 'project.description', 'pillar.name as pillar_name');
+                    .select('project.university_project_id', 'project.project_title', 'project.description', 'pillar.name as pillar_name',
+                        database.raw(`exists (
+                            select 1 from university_project_applications as application
+                            where application.university_project_id = project.university_project_id
+                              and application.application_status = 'approved'
+                              and application.archived_at is null
+                        ) as awarded`));
             } catch (error) {
                 console.error('University project board unavailable:', error.name, error.code);
             }

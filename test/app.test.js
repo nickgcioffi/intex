@@ -155,6 +155,32 @@ test('job creation lists project profiles and the map links to profiles without 
   assert.doesNotMatch(map.text, /presentation-map-photo|srca-business-training\.webp|photoUrl/);
 });
 
+test('legacy contact links open the shared inquiry form with a recognized topic', async () => {
+  const client = request(createApp());
+  await client.get('/contact?type=funder').expect(302).expect('Location', '/getinvolved?type=funder#inquiry');
+  await client.get('/contact?type=unknown').expect(302).expect('Location', '/getinvolved#inquiry');
+});
+
+test('university board only offers applications for projects without an approved team', async t => {
+  const database = knex({ client: 'pg' });
+  t.after(() => database.destroy());
+  t.mock.method(database.client, 'acquireConnection', async () => ({}));
+  t.mock.method(database.client, 'releaseConnection', async () => {});
+  t.mock.method(database.client, '_query', async (_connection, query) => {
+    assert.match(query.sql, /application.application_status = 'approved'/);
+    assert.match(query.sql, /application.archived_at is null/);
+    query.response = { command: 'SELECT', rows: [
+      { university_project_id: 1, project_title: 'Water', awarded: true },
+      { university_project_id: 2, project_title: 'Education', awarded: false },
+    ] };
+    return query;
+  });
+  const board = await request(createApp({ database })).get('/university-projects').expect(200);
+  assert.match(board.text, /Applications closed/);
+  assert.doesNotMatch(board.text, /university-application\?project=1/);
+  assert.match(board.text, /university-application\?project=2/);
+});
+
 test('inquiry forms offer a country dropdown and retain the selection on errors', async t => {
   const database = knex({ client: 'pg' });
   t.after(() => database.destroy());
@@ -168,7 +194,7 @@ test('inquiry forms offer a country dropdown and retain the selection on errors'
 
   const agent = request.agent(createApp({ database, env: { SESSION_SECRET: 'test-secret' } }));
   for (const route of ['/contact', '/getinvolved']) {
-    const page = await agent.get(route).expect(200);
+    const page = await agent.get(route).redirects(1).expect(200);
     assert.match(page.text, /<input id="inquiry-phone"[^>]*aria-describedby="inquiry-phone-hint"/);
     assert.match(page.text, /Include your country calling code/);
     assert.match(page.text, /<select id="inquiry-country" name="country" autocomplete="country-name" required>/);

@@ -334,7 +334,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 .project-board { display: grid; gap: 15px; }
 .open-project { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 28px; padding: 23px 25px; border: 1px solid var(--line); border-radius: 13px; background: var(--white); }
 .open-project p { max-width: 680px; margin: 8px 0 0; color: var(--muted); font-size: 12px; }
-.project-aside { display: grid; gap: 9px; justify-items: end; color: var(--muted); font-size: 10px; }
+.project-aside { display: grid; gap: 9px; justify-items: end; color: var(--ink-soft); font-size: 14px; }
 .milestone-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 .milestone { padding: 5px 8px; border: 1px solid #dce6dd; border-radius: 7px; color: #557166; font-size: 9px; }
 .process-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; counter-reset: flow; }
@@ -423,7 +423,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   .primary-nav a:focus-visible, .nav-dropdown summary:focus-visible { outline-offset: -3px; }
   .primary-nav a:hover, .nav-dropdown summary:hover { background: var(--green-pale); }
   .nav-dropdown-links { position: static; margin-left: 12px; padding: 0; border: 0; background: transparent; box-shadow: none; }
-  .primary-nav .nav-contact { justify-content: center; margin-top: 4px; }
+  .primary-nav .nav-contact { display: none; }
   .hero-grid { gap: 25px; }
 }
 @media (max-width: 760px) {
@@ -556,7 +556,6 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   }
 
   .hero .hero-copy .eyebrow,
-  .hero .hero-actions,
   .hero .hero-proof,
   .hero .floating-note {
     display: none;

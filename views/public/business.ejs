@@ -70,12 +70,12 @@
     <section class="section-tight shell" aria-label="Related links">
       <p><a class="text-link" href="<%= business.has_map_location ? '/impact-map/business/' + business.business_id : '/impact-map' %>"><%= business.has_map_location ? 'See this business on the Impact Map' : 'Explore the Impact Map' %></a></p>
       <p><a class="text-link" href="/pillar/job-creation">Read about job creation</a></p>
-      <p><a class="text-link" href="/getinvolved?type=business">Explore business partnerships</a></p>
+      <p><a class="text-link" href="/getinvolved?type=business#inquiry">Explore business partnerships</a></p>
     </section>
   <% } %>
 
   <section class="section-tight shell">
-    <a class="button button-outline" href="/businesses">See all businesses</a>
+    <a class="button button-outline" data-profile-back href="/businesses">See all businesses</a>
   </section>
 </main>
 
