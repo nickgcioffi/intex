@@ -2,7 +2,7 @@ const { randomUUID } = require('node:crypto');
 const { lockContentActor } = require('../database');
 const { completePhotoRosters, publicFieldPhotos } = require('../field-photos');
 const { csrfToken, requireCsrf, canPublishContent } = require('../middleware/auth');
-const { problem, uuid } = require('../../lib/field-submission');
+const { problem, uuid, photoConsentLabels } = require('../../lib/field-submission');
 const { validBigintId, formText } = require('../../lib/inquiries');
 const { localDate } = require('../../lib/inquiry-workflow');
 
@@ -51,10 +51,10 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
             .leftJoin('field_photo_reviews as review', 'review.media_id', 'media.media_id')
             .orderBy('media.media_id', 'desc').limit(26);
         if (validBigintId(req.query.before)) query.where('media.media_id', '<', req.query.before);
-        const photos = await query.select('media.media_id', 'review.public_id',
+        const photos = await query.select('media.media_id', 'media.field_consent_at_upload', 'review.public_id',
             database.raw("TO_CHAR(media.uploaded_at AT TIME ZONE 'Pacific/Guadalcanal', 'YYYY-MM-DD') AS upload_date"));
         const before = photos.length > 25 ? photos[24].media_id : null;
-        res.render('admin/photo-consent-list', { photos: photos.slice(0, 25), before, csrfToken: csrfToken(req) });
+        res.render('admin/photo-consent-list', { photos: photos.slice(0, 25), before, photoConsentLabels, csrfToken: csrfToken(req) });
     });
 
     // Load the photo, its consent roster, and the choices needed for the review form.
@@ -62,7 +62,8 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
         if (!validBigintId(req.params.id)) return res.sendStatus(404);
         const photo = await consentPhoto(database, req.params.id)
             .leftJoin('field_photo_reviews as review', 'review.media_id', 'media.media_id')
-            .first('media.media_id', 'media.caption', 'review.version', 'review.verified_at', 'review.public_id');
+            .first('media.media_id', 'media.caption', 'media.field_consent_at_upload',
+                'review.version', 'review.verified_at', 'review.public_id');
         if (!photo) return res.sendStatus(404);
         const [entries, subjects, events] = await Promise.all([
             database('field_entries as entry')
@@ -78,7 +79,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
             database('field_photo_events').where('media_id', req.params.id).orderBy('photo_event_id', 'desc')
                 .select('action', 'performed_by_username', 'performed_at', 'photo_subject_id'),
         ]);
-        res.render('admin/photo-consent', { photo, entries, subjects, events, csrfToken: csrfToken(req) });
+        res.render('admin/photo-consent', { photo, entries, subjects, events, photoConsentLabels, csrfToken: csrfToken(req) });
     });
 
     // Preview the original photo inside the protected staff workflow.
@@ -187,7 +188,7 @@ function registerPhotoRoutes(app, database, requireLogin, publishFieldResults) {
 
             if (action === 'verify-roster' || action === 'publish') {
                 if (!await completePhotoRosters(trx).where('review.media_id', id).first('review.media_id')) {
-                    throw problem(409, 'Every subject needs dated permission and a subject roster with no withdrawals.');
+                    throw problem(409, 'Verify that every subject has dated permission and any required guardian approval, with no withdrawals.');
                 }
                 if (review.public_id) throw problem(409, 'This photo is already published.');
                 if (action === 'verify-roster') change.verified_at = trx.fn.now();

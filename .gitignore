@@ -165,3 +165,6 @@ infra/cdk.out/
 
 # MacOS Stuff
 .DS_Store
+
+# Dump
+intex-database.sql

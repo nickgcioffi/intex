@@ -45,7 +45,7 @@ before(async () => {
   started = true;
   for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql', 'sql/intex_content_editor_access.sql',
     'sql/intex_password_reset_requests.sql', 'sql/intex_account_password_links.sql', 'test/field-schema.sql',
-    'sql/intex_field_sync_migration.sql', 'sql/intex_field_photo_consent.sql']) {
+    'sql/intex_field_sync_migration.sql', 'sql/intex_field_photo_consent.sql', 'sql/intex_field_photo_intake_consent.sql']) {
     await database.raw(await readFile(file, 'utf8'));
   }
   [adminRole, staffRole] = await database('roles').insert(
@@ -94,7 +94,7 @@ test('field approval and consent control synthetic public metrics, map pins and 
       .set('X-CSRF-Token', references.csrfToken).send({ entry, photos: [] }).expect(201);
     return id;
   }
-  const review = (id, decision = 'approved') => admin.post('/admin/field-review/' + id).type('form')
+  const review = (id, decision = 'approve-publication') => admin.post('/admin/field-review/' + id).type('form')
     .send({ _csrf: references.csrfToken, decision }).expect(302).expect('Location', '/admin/field-review');
   const visit = (project, date, consent_recorded = true) => submit({ entry_type: 'field_visit', ...project,
     date, consent_recorded, latitude: -9.445, longitude: 159.972, note: 'Fictional private field note' });
@@ -105,7 +105,7 @@ test('field approval and consent control synthetic public metrics, map pins and 
   const rejected = await visit(projects[1], '2026-11-27');
   const unconsented = await visit(projects[2], '2026-11-28', false);
   await review(rejected, 'rejected');
-  await review(unconsented);
+  await review(unconsented, 'approve-internal');
   const report = await submit({ entry_type: 'business_report', ...business,
     date: '2026-11-13', consent_recorded: true, employee_count: 7, monthly_revenue: 200.25 });
   await submit({ entry_type: 'business_report', ...hidden, date: '2026-11-29', consent_recorded: true, employee_count: 99 });
@@ -198,6 +198,44 @@ test('field approval and consent control synthetic public metrics, map pins and 
   await disabled.get(businessPath).expect(302).expect('Location', '/businesses');
   assert.match((await disabled.get('/impact-map?demo=1').expect(200)).text, /fictional projects and locations/);
   console.log('PASS disabled field-results setting withholds approved records while keeping the fictional demo available');
+});
+
+test('field reviewers choose between internal and publication approval', async () => {
+  const [internal, publishable] = await database('projects').insert([
+    { project_name: 'Fictional internal review site' }, { project_name: 'Fictional public review site' },
+  ]).returning('project_id');
+  const account = String(adminUser.user_id);
+  const { body: { csrfToken } } = await admin.get('/field/api/references').set('X-Field-Account', account).expect(200);
+
+  async function submit(project, consent_recorded) {
+    const id = randomUUID();
+    await admin.put('/field/api/entries/' + id).set('X-Field-Account', account).set('X-CSRF-Token', csrfToken)
+      .send({ entry: { entry_type: 'field_visit', ...project, date: '2026-11-15', consent_recorded,
+        latitude: -9.445, longitude: 159.972 }, photos: [] }).expect(201);
+    return id;
+  }
+  const review = (id, decision) => admin.post('/admin/field-review/' + id).type('form')
+    .send({ _csrf: csrfToken, decision });
+
+  const internalId = await submit(internal, true);
+  const publicationId = await submit(publishable, false);
+  const { text: queue } = await admin.get('/admin/field-review').expect(200);
+  assert.match(queue, /Approve for internal use/);
+  assert.match(queue, /Approve for publication/);
+  await review(internalId, 'approved').expect(409);
+  await review(internalId, 'approve-internal').expect(302);
+  await review(internalId, 'approve-publication').expect(409);
+  await review(publicationId, 'approve-publication').expect(302);
+
+  for (const [id, consent] of [[internalId, false], [publicationId, true]]) {
+    const entry = await database('field_entries').where({ client_uuid: id }).first();
+    assert.equal(entry.review_status, 'approved');
+    assert.equal(entry.consent_recorded, consent);
+    assert.equal(entry.reviewed_by_username, 'fictional-admin');
+  }
+  const { text: map } = await visitor.get('/impact-map').expect(200);
+  assert.doesNotMatch(map, /Fictional internal review site/);
+  assert.match(map, /Fictional public review site/);
 });
 
 test('only administrators download CRM CSV and each successful response records one audit event', async () => {

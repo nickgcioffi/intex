@@ -4,7 +4,9 @@
   const id = photo.media_id;
   const version = photo.version ?? 0;
   const hasWithdrawal = subjects.some(subject => subject.withdrawn_date);
-  const complete = subjects.length > 0 && subjects.every(subject => subject.consent_date) && !hasWithdrawal;
+  const missingGuardian = photo.field_consent_at_upload === 'guardian'
+    && !subjects.some(subject => subject.authorization_type === 'guardian');
+  const complete = subjects.length > 0 && subjects.every(subject => subject.consent_date) && !hasWithdrawal && !missingGuardian;
   const approved = entries.some(entry => entry.review_status === 'approved' && entry.consent_recorded);
   const eventLabels = {
     'add-subject': 'Added person', 'record-consent': 'Recorded consent', 'verify-roster': 'Verified roster',
@@ -29,6 +31,7 @@
         <img src="/admin/photo-consent/<%= id %>/photo" alt="Field photo for consent review" width="320" style="height: auto; max-width: 100%;">
         <% if (photo.caption) { %><figcaption><%= photo.caption %></figcaption><% } %>
       </figure>
+      <p>At upload: <%= photoConsentLabels[photo.field_consent_at_upload] || 'Consent status unspecified' %></p>
       <ul>
         <% for (const entry of entries) { %>
           <li><%= entry.project_name || entry.business_name || 'Field entry' %><%= entry.entry_date ? ' · ' + entry.entry_date : '' %> · <%= entry.review_status || 'Awaiting review' %></li>
@@ -107,8 +110,6 @@
           <% } %>
         </section>
       <% } %>
-
-
     </section>
 
     <% if (photo.public_id) { %>
@@ -124,7 +125,9 @@
     <% } else if (!hasWithdrawal) { %>
       <section class="staff-panel">
         <h2>Publication</h2>
-        <% if (!complete) { %>
+        <% if (missingGuardian) { %>
+          <p>Add each person who needs guardian approval, then record their consent date, private guardian reference, and guardian authorization date.</p>
+        <% } else if (!complete) { %>
           <p>Add each recognizable person to the roster and record their permission.</p>
         <% } else if (!photo.verified_at) { %>
           <form method="post" action="/admin/photo-consent/<%= id %>" class="staff-stack">

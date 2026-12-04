@@ -74,7 +74,6 @@ export async function synchronize(vault, signal, { changed, references, skipId }
     else if (!(visit ? projects : businesses).has(reference)) {
       error = 'The selected ' + kind + ' is unavailable. Edit the draft and select a current reference.';
     } else if (!draft.date) error = 'Enter an entry date before syncing.';
-    else if (draft.photo_ids?.length && !draft.consent_recorded) error = 'Record consent before uploading photographs.';
     // Keep invalid drafts on the device so the user can correct them.
     if (error) {
       await vault.setState(draft, { sync_status: 'failed', error });
