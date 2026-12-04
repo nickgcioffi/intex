@@ -34,7 +34,7 @@ try {
   for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql', 'sql/intex_content_editor_access.sql',
     'sql/intex_password_reset_requests.sql', 'sql/intex_account_password_links.sql',
     'test/field-schema.sql', 'sql/intex_field_sync_migration.sql',
-    'sql/intex_inquiry_triage.sql', 'sql/intex_field_photo_consent.sql']) {
+    'sql/intex_inquiry_triage.sql', 'sql/intex_field_photo_consent.sql', 'sql/intex_field_photo_intake_consent.sql']) {
     await db.raw(await readFile(file, 'utf8'));
   }
   const [role, admin, editor, viewer] = await db('roles').insert([
@@ -93,6 +93,10 @@ try {
   }
   const visit = route => page.goto(origin + route, { waitUntil: 'domcontentloaded' });
   const message = text => page.locator('[data-field-message]').filter({ hasText: text }).waitFor();
+  const saveDraft = async () => {
+    await page.getByRole('button', { name: /^(Save field visit|Save business report)$/ }).click();
+    await page.getByRole('heading', { name: /^(Saved on this phone|Submitted successfully)$/ }).waitFor();
+  };
   const item = text => page.locator('.draft-list li').filter({ hasText: text });
   async function unlock() {
     if (await page.locator('#offline-username').count()) await page.fill('#offline-username', staffName);
@@ -658,7 +662,7 @@ try {
   assert.equal((await postStaff('/profile', { existing_username: adminName })).status(), 403);
   console.log('PASS admin created logins by invitation, linked existing profiles, and verified rollback, MFA, and authorization');
   // A returning device can have the previous static cache before the fixed worker installs.
-  await page.evaluate(() => caches.open('src-field-v8').then(() => undefined));
+  await page.evaluate(() => caches.open('src-field-v10').then(() => undefined));
   await visit('/field/');
   await page.fill('#offline-passphrase', passphrase);
   await page.fill('#confirm-passphrase', passphrase);
@@ -667,7 +671,7 @@ try {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   assert.deepEqual(await page.evaluate(async () => (await caches.keys()).filter(key => key.startsWith('src-field-'))),
-    ['src-field-v9']);
+    ['src-field-v11']);
   await context.setOffline(true);
   await visit('/field/new-visit');
   await unlock();
@@ -678,7 +682,6 @@ try {
   await page.fill('#people-served', '25');
   await page.fill('#latitude', '-9.5');
   await page.fill('#longitude', '160.1');
-  await page.locator('[name=consent_recorded]').check();
   const [jpeg, png, webp] = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 4032;
@@ -734,14 +737,22 @@ try {
   assert.equal(await picker.isEnabled(), true);
   await picker.setInputFiles(webpFile);
   await photoNotice.getByText('3 of 3', { exact: false }).waitFor();
-  await page.getByRole('button', { name: 'Save locally' }).click();
-  await message('Saved locally');
+  const photoConsent = n => page.getByLabel('Consent for photo ' + n, { exact: true });
+  assert.equal(await photoConsent(1).evaluate(input => input.validity.valueMissing), true);
+  const consentStatuses = ['guardian', 'adult', 'pending'];
+  for (const [index, value] of consentStatuses.entries()) await photoConsent(index + 1).selectOption(value);
+  await saveDraft();
   await context.close();
   await launch(true);
   await visit('/field/sync-status');
   assert.equal(await page.getByText('Fictional River Orchard').count(), 0);
   await unlock();
   await item('Fictional River Orchard').filter({ hasText: 'Pending' }).waitFor();
+  await item('Fictional River Orchard').getByRole('link').click();
+  await unlock();
+  for (const [index, value] of consentStatuses.entries()) assert.equal(await photoConsent(index + 1).inputValue(), value);
+  await visit('/field/sync-status');
+  await unlock();
   const storage = await page.evaluate(async () => {
     const connection = await new Promise(resolve => {
       const request = indexedDB.open('intex-field-drafts');
@@ -791,11 +802,13 @@ try {
   const savedPhotos = await db('media').orderBy('media_id');
   const [photo] = savedPhotos;
   assert.equal(saved.review_status, 'pending');
+  assert.equal(saved.consent_recorded, false);
   assert.equal(saved.note, 'Fictional offline observation');
   assert.equal(photo.publication_status, 'unpublished');
   assert.equal(photo.consent_status, 'pending');
   assert.deepEqual([Number(saved.latitude), Number(saved.longitude)], [-9.5, 160.1]);
   assert.equal(savedPhotos.length, 3);
+  assert.deepEqual(savedPhotos.map(photo => photo.field_consent_at_upload), consentStatuses);
   for (const savedPhoto of savedPhotos) {
     assert.equal(savedPhoto.photo_bytes.readUInt16BE(0), 0xffd8);
     assert.ok(savedPhoto.photo_bytes.length <= 196608);
@@ -810,7 +823,7 @@ try {
   const url = '/field/api/entries/' + randomUUID();
   assert.equal((await api(url, 'PUT', captured.body)).status, 403);
   assert.equal((await api(url, 'PUT', captured.body, { ...headers, 'X-Field-Account': '999' })).status, 403);
-  const oversized = [{ id: randomUUID(), data: Buffer.alloc(196609).toString('base64') }];
+  const oversized = [{ id: randomUUID(), data: Buffer.alloc(196609).toString('base64'), consent_at_upload: 'pending' }];
   assert.equal((await api(url, 'PUT', { ...captured.body, photos: oversized }, headers)).status, 422);
   const [firstAttachment, ...otherAttachments] = captured.body.photos;
   const cleanJpeg = Buffer.from(firstAttachment.data, 'base64');
@@ -823,8 +836,17 @@ try {
   ] };
   // A queued JPEG with browser-added headers must replay identically against an existing receipt.
   assert.equal((await api(captured.url, 'PUT', withMetadata, headers)).status, 200);
+  const replaceFirstConsent = consent_at_upload => ({ ...captured.body, photos: [
+    { ...firstAttachment, consent_at_upload }, ...otherAttachments,
+  ] });
+  for (const status of [undefined, null, 'approved', '__proto__']) {
+    assert.equal((await api(url, 'PUT', replaceFirstConsent(status), headers)).status, 422);
+  }
+  const consentConflict = await api(captured.url, 'PUT', replaceFirstConsent('adult'), headers);
+  assert.equal(consentConflict.status, 409);
+  assert.equal(consentConflict.json.saved.photoConsent[firstAttachment.id + '.jpg'], 'guardian');
   for (const changes of [{ project_id: '999' }, { project_id: null }, { date: '2026-02-31' },
-    { latitude: '91' }, { review_status: 'approved' }, { consent_recorded: false }]) {
+    { latitude: '91' }, { review_status: 'approved' }, { consent_recorded: 'false' }]) {
     assert.equal((await api(url, 'PUT', { ...captured.body, entry: { ...captured.body.entry, ...changes } }, headers)).status, 422);
   }
   const concurrent = await Promise.all([api(url, 'PUT', withMetadata, headers), api(url, 'PUT', captured.body, headers)]);
@@ -840,8 +862,7 @@ try {
   await unlock();
   await page.fill('#reference-name', 'Fictional incomplete report');
   await page.fill('#monthly-revenue', '154.25');
-  await page.getByRole('button', { name: 'Save locally' }).click();
-  await message('Saved locally');
+  await saveDraft();
   await visit('/field/sync-status');
   await unlock();
   await item('Fictional incomplete report').waitFor();
@@ -856,8 +877,7 @@ try {
   await item('Fictional incomplete report').getByRole('link').click();
   await unlock();
   await page.selectOption('#reference-id', { label: 'Fictional Lagoon Mill' });
-  await page.getByRole('button', { name: 'Save locally' }).click();
-  await message('Saved locally');
+  await saveDraft();
   await visit('/field/offline/sync-status.html');
   await db('users').where(user).update({ is_active: false });
   await unlock();
@@ -880,8 +900,7 @@ try {
   await page.selectOption('#reference-id', '1');
   await page.fill('#reference-name', 'Fictional comparison');
   await page.fill('#draft-note', 'Version on device');
-  await page.getByRole('button', { name: 'Save locally' }).click();
-  await message('Saved locally');
+  await saveDraft();
   await visit('/field/sync-status');
   await unlock();
   const editHref = await item('Fictional comparison').getByRole('link').getAttribute('href');
@@ -906,8 +925,7 @@ try {
   await context.setOffline(true);
   await page.selectOption('#reference-id', String(temporary.project_id));
   await page.fill('#reference-name', 'Fictional revised visit');
-  await page.getByRole('button', { name: 'Save locally' }).click();
-  await message('Saved locally');
+  await saveDraft();
   await visit('/field/sync-status');
   await unlock();
   await db('projects').where(temporary).del();
@@ -918,8 +936,7 @@ try {
   await message('References updated');
   await context.setOffline(true);
   await page.selectOption('#reference-id', '1');
-  await page.getByRole('button', { name: 'Save locally' }).click();
-  await message('Saved locally');
+  await saveDraft();
   await context.setOffline(false);
   await message('This entry is on the server');
   assert.equal((await db('field_entries')).length, 5);
@@ -964,7 +981,8 @@ try {
   assert.equal(await fieldReviewCount(), '5');
   await page.getByRole('link', { name: 'Open review queue' }).click();
   const article = page.locator('article').filter({ hasText: 'Fictional offline observation' }).first();
-  await article.getByRole('button', { name: 'Approve entry' }).click();
+  await article.getByText('At upload: Guardian approval required').waitFor();
+  await article.getByRole('button', { name: 'Approve for publication' }).click();
   assert.equal((await db('field_entries').where({ review_status: 'approved' })).length, 1);
   await visit('/dashboard');
   assert.equal(await fieldReviewCount(), '4');
@@ -978,7 +996,7 @@ try {
   console.log('PASS revoked role and inactive profile denied, staff review and consent gated map, media remained private');
 
   const { csrfToken: metricsCsrf } = (await api('/field/api/references', 'GET')).json;
-  async function reviewEntry(id, decision = 'approved') {
+  async function reviewEntry(id, decision = 'approve-publication') {
     const response = await context.request.post(origin + '/admin/field-review/' + id, {
       form: { _csrf: metricsCsrf, decision }, maxRedirects: 0,
     });
@@ -1017,7 +1035,7 @@ try {
   const excluded = await report('2026-11-18', 100, otherBusiness);
   await checkPillarMetrics('job-creation', blankDate, [noProjects, ...oneBusiness]);
   await reviewEntry(excluded, 'rejected');
-  await reviewEntry(await report('2026-11-19', 200, otherBusiness, false));
+  await reviewEntry(await report('2026-11-19', 200, otherBusiness, false), 'approve-internal');
   await checkPillarMetrics('job-creation', blankDate, [noProjects, ...oneBusiness]);
 
   const otherDate = '2026-11-16';
@@ -1036,7 +1054,7 @@ try {
   const rejectedVisit = await submitVisit(waterProject, '2026-11-20');
   assert.match(await checkPillarMetrics('basic-needs', null, []), noPublishedResults);
   await reviewEntry(rejectedVisit, 'rejected');
-  await reviewEntry(await submitVisit(waterProject, '2026-11-21', false));
+  await reviewEntry(await submitVisit(waterProject, '2026-11-21', false), 'approve-internal');
   assert.match(await checkPillarMetrics('basic-needs', null, []), noPublishedResults);
 
   const waterDate = '2026-11-03';
@@ -1147,25 +1165,29 @@ try {
   const consentPhoto = await db('media').orderBy('media_id').first();
   const consentList = await context.request.get(origin + '/admin/photo-consent');
   assert.equal(consentList.status(), 200);
+  assert.match(await consentList.text(), /Guardian approval required/);
   await visit('/admin/photo-consent/' + consentPhoto.media_id);
   assert.equal((await context.request.get(origin + '/impact-map/photos/' + randomUUID())).status(), 404);
-  async function consentAction(action, fields = {}) {
+  async function consentAction(action, fields = {}, status = 303) {
     await visit('/admin/photo-consent/' + consentPhoto.media_id);
     const form = { _csrf: await page.locator('[name="_csrf"]').first().getAttribute('value'),
       version: await page.locator('[name="version"]').first().getAttribute('value'), action, ...fields };
     const response = await context.request.post(origin + '/admin/photo-consent/' + consentPhoto.media_id,
       { form, maxRedirects: 0 });
-    assert.equal(response.status(), 303, action);
-    assert.equal(response.headers().location, '/admin/photo-consent/' + consentPhoto.media_id);
+    assert.equal(response.status(), status, action);
+    if (status === 303) assert.equal(response.headers().location, '/admin/photo-consent/' + consentPhoto.media_id);
   }
   await consentAction('add-subject', { subject_reference: 'Fictional adult subject', authorization_type: 'adult' });
+  const adult = await db('field_photo_subjects').where({ media_id: consentPhoto.media_id }).first();
+  await consentAction('record-consent', { subject_id: String(adult.photo_subject_id), consent_date: '2026-11-20' });
+  await consentAction('verify-roster', { confirm: 'yes' }, 409);
   await consentAction('add-subject', { subject_reference: 'Fictional child subject', authorization_type: 'guardian',
     guardian_reference: 'Fictional authorized guardian' });
   const subjects = await db('field_photo_subjects').where({ media_id: consentPhoto.media_id }).orderBy('photo_subject_id');
   assert.equal(subjects.length, 2);
   const adultSubject = subjects.find(subject => subject.authorization_type === 'adult');
   const childSubject = subjects.find(subject => subject.authorization_type === 'guardian');
-  await consentAction('record-consent', { subject_id: String(adultSubject.photo_subject_id), consent_date: '2026-11-20' });
+  await consentAction('verify-roster', { confirm: 'yes' }, 409);
   await consentAction('record-consent', { subject_id: String(childSubject.photo_subject_id), consent_date: '2026-11-21',
     guardian_reference: 'Fictional authorized guardian', guardian_authorized_date: '2026-11-19' });
   const consentDates = await db('field_photo_subjects').whereIn('photo_subject_id', [adultSubject.photo_subject_id, childSubject.photo_subject_id])

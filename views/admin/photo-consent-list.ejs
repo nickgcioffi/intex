@@ -20,6 +20,7 @@
         <li class="staff-panel">
           <a class="text-link" href="/admin/photo-consent/<%= photo.media_id %>">Photo <%= photo.media_id %></a>
           <% if (photo.upload_date) { %><span class="staff-record-meta"> · Uploaded <%= photo.upload_date %></span><% } %>
+          <span class="staff-record-meta"> · At upload: <%= photoConsentLabels[photo.field_consent_at_upload] || 'Consent status unspecified' %></span>
           <% if (photo.public_id) { %><span class="staff-record-meta"> · Publication recorded</span><% } %>
         </li>
       <% } %>
