@@ -7,7 +7,7 @@
   const complete = subjects.length > 0 && subjects.every(subject => subject.consent_date) && !hasWithdrawal;
   const approved = entries.some(entry => entry.review_status === 'approved' && entry.consent_recorded);
   const eventLabels = {
-    'add-subject': 'Added subject', 'record-consent': 'Recorded consent', 'verify-roster': 'Verified roster',
+    'add-subject': 'Added person', 'record-consent': 'Recorded consent', 'verify-roster': 'Verified roster',
     publish: 'Published photo', unpublish: 'Unpublished photo', withdraw: 'Recorded withdrawal',
   };
 %>
@@ -40,11 +40,35 @@
 
     <section class="staff-panel">
       <h2>People in the photo</h2>
-      <% if (!subjects.length) { %><p>No subjects recorded.</p><% } %>
+      <p>Add each recognizable person, then record their consent.</p>
+      <div hidden data-person-toggle>
+        <button type="button" class="button" data-add-person aria-controls="photo-person-form" aria-expanded="true">Add a person</button>
+      </div>
+      <form method="post" action="/admin/photo-consent/<%= id %>" id="photo-person-form" class="staff-form staff-stack" aria-labelledby="photo-person-form-title">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="version" value="<%= version %>">
+        <h3 id="photo-person-form-title">Person details</h3>
+        <p>Enter the person’s reference from your private consent records, then choose whose permission is needed.</p>
+        <% if (photo.public_id) { %><p>Adding a person takes the photo offline until the updated roster is verified and the photo is published again.</p><% } %>
+        <label for="photo-person-reference">Private person reference</label>
+        <input id="photo-person-reference" required name="subject_reference" maxlength="120">
+        <label for="photo-person-authorization">Who gives permission for this person?</label>
+        <p id="photo-person-authorization-help">Choose for the person you are adding. An adult gives their own consent. A child needs consent from a parent or guardian.</p>
+        <select id="photo-person-authorization" name="authorization_type" required aria-describedby="photo-person-authorization-help">
+          <option value="">Choose adult or child</option>
+          <option value="adult">Adult — gives their own consent</option>
+          <option value="guardian">Child — needs a parent or guardian’s consent</option>
+        </select>
+        <div class="staff-actions">
+          <button class="button" name="action" value="add-subject">Save person</button>
+          <span hidden data-person-cancel><button class="button button-quiet" type="button" data-cancel-person>Cancel</button></span>
+        </div>
+      </form>
+      <% if (!subjects.length) { %><p>No people have been added yet.</p><% } %>
       <% for (const subject of subjects) { %>
         <section class="staff-panel">
           <h3><%= subject.subject_reference %></h3>
-          <p><%= subject.authorization_type === 'guardian' ? 'Guardian required' : 'Adult' %></p>
+          <p><%= subject.authorization_type === 'guardian' ? 'Child — parent or guardian consent required' : 'Adult — gives their own consent' %></p>
           <% if (subject.consent_date) { %><p>Consent date <%= subject.consent_date %></p><% } %>
           <% if (subject.guardian_reference) { %>
             <p>Guardian <%= subject.guardian_reference %> authorized publication on <%= subject.guardian_authorized_date %>.</p>
@@ -79,22 +103,7 @@
         </section>
       <% } %>
 
-      <form method="post" action="/admin/photo-consent/<%= id %>" class="staff-stack">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="version" value="<%= version %>">
-        <h3>Add a person</h3>
-        <p>Use a reference that identifies the person in the private permission records.</p>
-        <% if (photo.public_id) { %><p>Adding a person takes the photo offline until the updated roster is verified and the photo is published again.</p><% } %>
-        <label>Private subject reference <input required name="subject_reference" maxlength="120"></label>
-        <label>Authorization
-          <select name="authorization_type" required>
-            <option value="">Choose authorization type</option>
-            <option value="adult">Adult consent</option>
-            <option value="guardian">Guardian authorization required</option>
-          </select>
-        </label>
-        <div><button class="button button-quiet" name="action" value="add-subject">Add subject</button></div>
-      </form>
+
     </section>
 
     <% if (photo.public_id) { %>
@@ -145,5 +154,6 @@
     <% } %>
   </div>
 </main>
+<script src="/photo-consent.js" defer></script>
 </body>
 </html>

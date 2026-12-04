@@ -7,7 +7,7 @@
     <% } %>
     <p class="field-eyebrow">Field updates</p>
     <h1 id="field-home-title">What would you like to record?</h1>
-    <p>Choose one task. Your work can be saved on this phone when there is no signal.</p>
+    <p>Choose one task. Your work can be saved on this device when there is no signal.</p>
   </header>
 
   <p class="field-connection" data-connection-status role="status" aria-live="polite">Checking connection…</p>
@@ -25,7 +25,7 @@
     </a>
     <a class="field-menu-tool field-task" href="/field/sync-status">
       <span class="field-task-number" aria-hidden="true">03</span>
-      <span class="field-task-copy"><strong>Saved work and sending</strong><span>Check what is saved on this phone or waiting to send.</span></span>
+      <span class="field-task-copy"><strong>Saved work and sending</strong><span>Check what is saved on this device or waiting to send.</span></span>
       <span class="field-task-arrow" aria-hidden="true">›</span>
     </a>
     <% if (user.can_edit_content) { %>
@@ -35,9 +35,9 @@
 
   <section class="field-menu-offline field-offline-card" aria-labelledby="offline-setup-heading">
     <div class="field-offline-copy">
-      <p class="field-eyebrow">Use this phone without signal</p>
+      <p class="field-eyebrow">Use this device without signal</p>
       <h2 id="offline-setup-heading">Offline access</h2>
-      <p>Create a private code for this phone. It is different from your staff password and protects saved work.</p>
+      <p>Create a private code for this device. It is different from your staff password and protects saved work.</p>
     </div>
     <div class="field-offline-control" data-field-mode="setup" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
       <p>Preparing secure offline access…</p>
