@@ -4,6 +4,8 @@ const { attemptWindow, inquiryPages, pillarImpactScopes, impactMetricDefinitions
 const { documents, formatPublicationDate, renderDocument } = require('../content-documents');
 const { pillars: presentationPillars, photos: presentationPhotos, profileImage: catalogPhotoUrl, profileDate,
     presentationProfiles, presentationPoint } = require('../presentation-catalog');
+const { homeOutcomeLabels } = require('../home-outcomes');
+const { publishedIntroduction } = require('../page-introductions');
 const { publishedStory } = require('../success-stories');
 const { availableProfilePhotos } = require('../profile-photo-consent');
 const { publicFieldEntries } = require('../database');
@@ -117,11 +119,6 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
 
     // Display the latest approved program total per metric, independently of activity counts.
     app.get('/', async (_req, res) => {
-        const labels = {
-            students_supported: 'Students supported with school fees',
-            wash_stations_built: 'Water and sanitation stations built',
-            local_employees: 'Local employees across SR&C',
-        };
         let outcomes = [];
         try {
             if (database && publishFieldResults) {
@@ -130,10 +127,10 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                     .select('metric', 'reported_count', 'source',
                         database.raw("to_char(report_month, 'YYYY-MM') as month"))
                     .where({ approved: true })
-                    .whereIn('metric', Object.keys(labels))
+                    .whereIn('metric', Object.keys(homeOutcomeLabels))
                     .orderBy('metric').orderBy('report_month', 'desc');
                 const byMetric = new Map(rows.map(row => [row.metric, row]));
-                outcomes = Object.entries(labels).flatMap(([metric, label]) =>
+                outcomes = Object.entries(homeOutcomeLabels).flatMap(([metric, label]) =>
                     byMetric.has(metric) ? [{ ...byMetric.get(metric), label }] : []);
             }
         } catch (error) {
@@ -141,7 +138,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
             if (error.code !== '42P01') console.error('Public program outcomes unavailable:', error.name, error.code);
         }
         res.render('public/index', { outcomes, canShowPhoto: await photoAvailability(),
-            story: await publishedStory(database, 'home'), presentationPhotos });
+            story: await publishedStory(database, 'home'), introduction: await publishedIntroduction(database, 'home'), presentationPhotos });
     });
 
     // Load the published About copy. The template supplies defaults when no version is published.
@@ -479,7 +476,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         const canShowPhoto = await photoAvailability();
         const profileImage = profile => canShowPhoto(profile.photo) ? catalogPhotoUrl(profile) : null;
         res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate, canShowPhoto,
-            story: await publishedStory(database, pillarId) });
+            story: await publishedStory(database, pillarId), pillar: await publishedIntroduction(database, pillarId) });
     });
 
     // List only university projects marked for public display.

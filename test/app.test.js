@@ -141,7 +141,7 @@ test('job creation lists project profiles and the map links to profiles without 
   t.mock.method(database.client, 'acquireConnection', async () => ({}));
   t.mock.method(database.client, 'releaseConnection', async () => {});
   t.mock.method(database.client, '_query', async (_connection, query) => {
-    query.response = { command: 'SELECT', rows: profiles };
+    query.response = { command: 'SELECT', rows: query.bindings.includes('presentation_profile') ? profiles : [] };
     return query;
   });
 

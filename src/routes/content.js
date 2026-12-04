@@ -3,6 +3,8 @@ const { documents, documentLengthLimit, formatPublicationDate, renderDocument } 
 const { lockActiveAdmin, lockContentActor } = require('../database');
 const { csrfToken, requireCsrf, requireAdmin, canPublishContent } = require('../middleware/auth');
 const { writeAuditEvent } = require('../audit');
+const { homeOutcomeLabels, outcomeDraftKey, readOutcomeDraft } = require('../home-outcomes');
+const { pageIntroductions, introductionKey, introductionDraft } = require('../page-introductions');
 const { storySlots, storyKey, readStoryDraft, hasStoryConsent } = require('../success-stories');
 const { availableProfilePhotos } = require('../profile-photo-consent');
 const { profileKey, presentationProfiles, presentationDraft } = require('../presentation-catalog');
@@ -71,7 +73,7 @@ function registerContentRoutes(app, database, requireLogin) {
     });
 
     // Save or publish a page version using the same transaction and audit trail for every document.
-    async function writePageVersion(req, res, { key, title, editorPath, story = false }, readDraft, invalidDraftMessage) {
+    async function writePageVersion(req, res, { key, title, editorPath, story = false, publishVersion }, readDraft, invalidDraftMessage) {
         const { action, draftId } = req.body ?? {};
         const allowed = user => action === 'publish' || action === 'withdraw' ? canPublishContent(user) : contentPermissions(user).canEdit;
         if (!allowed(res.locals.user)) return res.sendStatus(403);
@@ -117,6 +119,8 @@ function registerContentRoutes(app, database, requireLogin) {
 
             const result = await publishContentDraft(trx, key, draftId);
             if (!result) return 409;
+            // A linked database update must succeed before the CMS publication can commit.
+            if (publishVersion) await publishVersion(trx, JSON.parse(result.draft.content_body));
             // Keep story consent details in their private version records, outside the general audit log.
             if (story) {
                 await writeAuditEvent(trx, actor.username, { action: 'publish', table: 'public_content',
@@ -176,6 +180,70 @@ function registerContentRoutes(app, database, requireLogin) {
             }, `Enter document text of up to ${documentLengthLimit.toLocaleString('en')} characters.`);
         });
     }
+
+    // Edit the existing homepage and pillar introductions using the shared draft and publication workflow.
+    const introductionEditor = '/admin/content-editor/introductions';
+    app.get(introductionEditor, requireLogin, requireContentView, async (req, res) => {
+        const slug = Object.hasOwn(pageIntroductions, req.query.page) ? req.query.page : 'home';
+        const page = pageIntroductions[slug];
+        const permissions = contentPermissions(res.locals.user);
+        const versions = () => database('public_content').where(introductionKey(page));
+        const [draft, history] = await Promise.all([
+            permissions.canEdit ? versions().where('publication_status', 'draft').first() : null,
+            versions().whereNotNull('published_date').orderBy('content_version', 'desc').limit(20),
+        ]);
+        const published = history.find(version => version.publication_status === 'published');
+        const current = draft || published;
+        res.render('admin/introduction-editor', {
+            introductionEditor, pageIntroductions, slug, page, draft, history, csrfToken: csrfToken(req),
+            values: current ? JSON.parse(current.content_body) : page, ...permissions,
+        });
+    });
+
+    // Validate each page's editable fields before saving another content version.
+    app.post(introductionEditor + '/:slug', requireLogin, requireCsrf, (req, res) => {
+        const { slug } = req.params;
+        if (!Object.hasOwn(pageIntroductions, slug)) return res.sendStatus(404);
+        const page = pageIntroductions[slug];
+        return writePageVersion(req, res, { key: introductionKey(page), title: page.name + ' introduction',
+            editorPath: introductionEditor + '?page=' + slug }, body => introductionDraft(body, page),
+        'Enter a heading and introduction. For a pillar, include the approach and one to six focus areas.');
+    });
+
+    // Keep homepage program outcomes separate from field visit activity and business reports.
+    const outcomeEditor = '/admin/content-editor/homepage-results';
+    app.get(outcomeEditor, requireLogin, requireContentView, async (req, res) => {
+        const metric = Object.hasOwn(homeOutcomeLabels, req.query.metric) ? req.query.metric : Object.keys(homeOutcomeLabels)[0];
+        const permissions = contentPermissions(res.locals.user);
+        const versions = () => database('public_content').where(outcomeDraftKey(metric));
+        try {
+            const [draft, history, report] = await Promise.all([
+                permissions.canEdit ? versions().where('publication_status', 'draft').first() : null,
+                versions().whereNotNull('published_date').orderBy('content_version', 'desc').limit(20),
+                database('program_outcome_reports').where({ metric, approved: true }).orderBy('report_month', 'desc')
+                    .first('reported_count as count', 'source', database.raw("to_char(report_month, 'YYYY-MM') as month")),
+            ]);
+            res.render('admin/home-outcome-editor', {
+                homeOutcomeLabels, metric, outcomeEditor, draft, history, report, csrfToken: csrfToken(req),
+                values: draft ? JSON.parse(draft.content_body) : report ?? {}, ...permissions,
+            });
+        } catch (error) {
+            if (error.code === '42P01') return res.status(503).send('The homepage results database migration is required.');
+            throw error;
+        }
+    });
+
+    // Publish the report and its version together so failed writes leave the prior result available.
+    app.post(outcomeEditor + '/:metric', requireLogin, requireCsrf, (req, res) => {
+        const { metric } = req.params;
+        if (!Object.hasOwn(homeOutcomeLabels, metric)) return res.sendStatus(404);
+        return writePageVersion(req, res, {
+            key: outcomeDraftKey(metric), title: homeOutcomeLabels[metric], editorPath: outcomeEditor + '?metric=' + metric,
+            publishVersion: (trx, report) => trx('program_outcome_reports')
+                .insert({ metric, report_month: report.month + '-01', reported_count: report.count, source: report.source, approved: true })
+                .onConflict(['metric', 'report_month']).merge(['reported_count', 'source', 'approved']),
+        }, readOutcomeDraft, 'Enter a valid reporting month, whole-number total, and source.');
+    });
 
     // Use a fixed page selector so staff can edit each existing public story without changing its URL.
     const storyEditor = '/admin/content-editor/stories';

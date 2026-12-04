@@ -1,0 +1,52 @@
+<%# Reports use dated totals and the same staff-only draft and publish workflow as other content. %>
+<%- include('../partials/staff-head', { title: 'Homepage results' }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/admin/content-editor"><span aria-hidden="true">←</span> Back to Business Content Editor</a>
+    <h1>Homepage results</h1>
+    <p class="lead">Publish a dated total from a program report. The homepage displays the latest approved month for each result.</p>
+  </div>
+  <div class="staff-grid staff-editor-layout">
+    <form action="<%= outcomeEditor %>" method="get" class="staff-panel staff-form">
+      <label class="field">Choose a result
+        <select name="metric">
+          <% for (const [key, label] of Object.entries(homeOutcomeLabels)) { %>
+            <option value="<%= key %>" <% if (key === metric) { %>selected<% } %>><%= label %></option>
+          <% } %>
+        </select>
+      </label>
+      <button class="button button-outline">Open result</button>
+    </form>
+    <section class="staff-panel">
+      <h2><%= homeOutcomeLabels[metric] %></h2>
+      <% if (report) { %>
+        <p>Latest approved total: <strong><%= new Intl.NumberFormat('en').format(report.count) %></strong> · <%= report.month %> · <%= report.source %></p>
+      <% } else { %>
+        <p>No approved total yet.</p>
+      <% } %>
+      <% if (canEdit) { %>
+        <form class="staff-form" method="post" action="<%= outcomeEditor %>/<%= metric %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="field">Reporting month<input type="month" name="month" value="<%= values.month ?? '' %>" required></label>
+          <label class="field">Reported total<input type="number" name="count" min="0" max="2147483647" step="1" value="<%= values.count ?? '' %>" required></label>
+          <label class="field">Public source<input name="source" maxlength="200" value="<%= values.source ?? '' %>" required></label>
+          <button class="button" name="action" value="save">Save draft</button>
+        </form>
+      <% } %>
+      <% if (draft && canPublish) { %>
+        <form class="staff-form profile-publish-note" method="post" action="<%= outcomeEditor %>/<%= metric %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
+          <button class="button button-outline" name="action" value="publish">Publish saved result</button>
+        </form>
+      <% } %>
+      <h3>Published version history</h3>
+      <% if (!history.length) { %><p>No results published through this editor yet.</p><% } %>
+      <% for (const version of history) { const reportVersion = JSON.parse(version.content_body); %>
+        <p>Version <%= version.content_version %> · <%= reportVersion.month %> · <%= reportVersion.count %> · <%= reportVersion.source %></p>
+      <% } %>
+    </section>
+  </div>
+</main>
+</body>
+</html>
