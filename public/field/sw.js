@@ -1,6 +1,6 @@
 // Serve offline field pages and their static assets through the browser's service worker.
 const CACHE_PREFIX = 'src-field-';
-const CACHE_NAME = 'src-field-v11';
+const CACHE_NAME = 'src-field-v12';
 const OFFLINE_PAGE = '/field/offline/offline.html';
 const OFFLINE_ROUTES = new Map([
   ['/field/new-visit', '/field/offline/new-visit.html'],
@@ -13,7 +13,7 @@ const OFFLINE_ASSETS = [
   ...OFFLINE_ROUTES.values(),
   '/field/offline/styles.css',
   '/css/typography.css',
-  '/css/field-menu.css',
+  '/css/field-workspace.css',
   '/brand/island-sunrise-icon.png',
   '/field/field-db.mjs',
   '/field/field-sync.mjs',
