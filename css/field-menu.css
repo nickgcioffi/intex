@@ -59,3 +59,38 @@
 }
 .field-menu .account-actions button:hover { background: #e5eee6; }
 .field-menu :is(a, button, input):focus-visible { outline: 2px solid var(--field-green); outline-offset: 3px; }
+
+.field-menu-page {
+  margin: 0;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+.field-tool { max-width: 45rem; }
+.field-tool-summary { margin: 0; color: #405b52; }
+.field-tool-panel form { margin: 0; }
+.field-tool-panel .draft-form { gap: .8rem; }
+.field-tool-panel .draft-form :is(input:not([type="checkbox"]), select, textarea) {
+  min-height: 44px;
+  border-color: #879b90;
+  border-radius: .65rem;
+}
+.field-tool-panel .draft-form > button[type="submit"] {
+  width: 100%;
+  min-height: 44px;
+  text-align: center;
+  font-weight: 650;
+}
+.field-tool-panel .draft-form > button[type="submit"]:focus-visible { outline-offset: 3px; }
+.field-tool-panel .draft-actions button {
+  min-height: 44px;
+  padding: .45rem .85rem;
+  border: 1px solid #879b90;
+  border-radius: .65rem;
+  background: var(--field-surface);
+  color: var(--field-green);
+  font: inherit;
+  cursor: pointer;
+}
+.field-tool-panel .draft-actions button:hover { background: #e5eee6; }
+.field-tool-panel :is(.secondary-link, .draft-lock, .draft-delete, .draft-list a) { color: var(--field-green); }
+.field-tool-panel .draft-list li { border-color: var(--field-line); background: #f5f7f3; }

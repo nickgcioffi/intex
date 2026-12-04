@@ -1,15 +1,1 @@
-<%# Mark this page as visit mode so the browser module can build the field visit form. -%>
-<%- include('../partials/field-head', { title: 'New Field Visit' }) %>
-    <%# Field reps record the visit, people served, GPS location, notes, photos, and consent. Synced entries go to field-review.ejs for staff approval. %>
-    <main class="container py-4 py-sm-5">
-      <div class="col-12 col-sm-8 col-lg-5 mx-auto">
-        <h1 class="h2 mb-3">New Field Visit</h1>
-        <p class="text-body-secondary">Unlock your drafts to record a field visit on this device.</p>
-        <div class="mb-4" data-field-mode="visit" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
-          <p>Preparing local storage…</p>
-        </div>
-        <a class="btn btn-outline-primary py-2 px-3" href="/field/">Back to field menu</a>
-      </div>
-    </main>
-  </body>
-</html>
+<%- include('../partials/field-tool', { title: 'New Field Visit', summary: 'Record the visit, who you reached, and any notes or photos.', mode: 'visit' }) %>
