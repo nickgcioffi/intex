@@ -375,6 +375,88 @@ try {
   assert.match((await staff.get(resultEditor + '?metric=local_employees').expect(200)).text, /Version 1 · 2020-02 · 0/);
   console.log('PASS page introduction drafts, role checks, publication history and approved homepage totals');
 
+  // Exercise the migration against existing records and the normal public intake afterward.
+  await database.schema.createTable('partners', table => {
+    table.bigIncrements('partner_id');
+    for (const field of ['partner_first', 'partner_last', 'organization', 'email', 'phone', 'position']) table.text(field);
+  });
+  const [legacyInquiry] = await database('inquiries').insert({
+    first_name: 'Existing', last_name: 'Contact', email: ' Shared@Example.invalid ', consent_to_be_contacted: false,
+  }).returning('inquiry_id');
+  const [legacyPartner] = await database('partners').insert({
+    organization: 'Existing partner', email: 'shared@example.invalid', position: 'Coordinator',
+  }).returning('partner_id');
+  const contactMigration = await readFile('sql/intex_crm_contacts.sql', 'utf8');
+  await database.raw(contactMigration);
+  await database.raw(contactMigration);
+  // The fixture grants the same intake access to the restricted runtime role for a trigger smoke check.
+  await database.raw('GRANT SELECT, INSERT ON inquiries TO intex_app; GRANT USAGE ON SEQUENCE inquiries_inquiry_id_seq TO intex_app;');
+  const rollbackProbe = new Error('Rollback permission check');
+  await assert.rejects(database.transaction(async trx => {
+    await trx.raw('SET LOCAL ROLE intex_app');
+    const [inquiry] = await trx('inquiries').insert({ email: 'restricted@example.invalid', first_name: 'Restricted' })
+      .returning('crm_contact_id');
+    assert.ok(inquiry.crm_contact_id);
+    throw rollbackProbe;
+  }), error => error === rollbackProbe);
+  const [pillar] = await database('pillars').insert({ name: 'Education' }).returning('pillar_id');
+  const form = await visitor.get('/getinvolved?type=other').expect(200);
+  const sendInquiry = (agent, csrfToken, email, message) => agent.post('/getinvolved').type('form').send({
+    _csrf: csrfToken, inquiryType: 'other', first_name: 'Repeat', last_name: 'Contact', email,
+    country: 'United States', state: 'Utah', message, support: 'Mentoring', pillars: String(pillar.pillar_id),
+    contactConsent: 'on',
+  }).expect(303);
+  const publicAgent = request.agent(app);
+  const secondPublicAgent = request.agent(app);
+  const [firstForm, secondForm] = await Promise.all([
+    publicAgent.get('/getinvolved').expect(200), secondPublicAgent.get('/getinvolved').expect(200),
+  ]);
+  assert.match(form.text, /name="_csrf"/);
+  await Promise.all([
+    sendInquiry(publicAgent, token(firstForm), 'shared@example.invalid', 'A separate inquiry from the same person.'),
+    sendInquiry(secondPublicAgent, token(secondForm), 'SHARED@example.invalid', 'A third inquiry from the same person.'),
+  ]);
+  const shared = await database('crm_contacts').where({ email: 'shared@example.invalid' });
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].contact_name, 'Existing Contact');
+  const related = await database('inquiries').where({ crm_contact_id: shared[0].contact_id }).orderBy('inquiry_id');
+  assert.equal(related.length, 3);
+  assert.deepEqual(related.map(row => row.consent_to_be_contacted), [false, true, true]);
+  assert.equal(related[0].inquiry_id, legacyInquiry.inquiry_id);
+  assert.equal((await database('crm_partner_contacts').where({ partner_id: legacyPartner.partner_id })).length, 1);
+
+  const partners = '/admin/inquiries/partners';
+  const detail = partners + '/' + legacyPartner.partner_id;
+  await database('users').where(user).update({ role_id: staffRole.role_id });
+  await visitor.get(partners).expect(302);
+  await staff.get(partners + '?search=existing').expect(200);
+  const inquiryHistory = await staff.get('/admin/inquiries/' + legacyInquiry.inquiry_id).expect(200);
+  assert.match(inquiryHistory.text, /Contact and inquiry history/);
+  assert.ok(inquiryHistory.text.includes('/admin/inquiries/' + related[1].inquiry_id));
+  assert.match(inquiryHistory.text, /Existing partner/);
+  const postContact = (values, csrfToken = csrf) => staff.post(detail + '/contacts').type('form')
+    .send({ _csrf: csrfToken, ...values });
+  const newContact = { name: 'Second Contact', email: 'second@example.invalid', role: 'Treasurer' };
+  await postContact(newContact, '').expect(403);
+  await postContact({ ...newContact, email: 'invalid' }).expect(400);
+  await postContact({ email: 'unknown@example.invalid' }).expect(400);
+  await postContact({ email: 'SHARED@example.invalid' }).expect(303).expect('Location', detail + '?result=already-linked');
+  await postContact(newContact).expect(303).expect('Location', detail + '?result=added');
+  await postContact({ ...newContact, email: 'SECOND@example.invalid' }).expect(303).expect('Location', detail + '?result=already-linked');
+  const contactPage = await staff.get(detail).expect(200).expect('Cache-Control', 'no-store');
+  assert.match(contactPage.text, /Existing Contact/);
+  assert.match(contactPage.text, /Second Contact/);
+  assert.equal((await database('crm_partner_contacts').where({ partner_id: legacyPartner.partner_id })).length, 2);
+  const createPartner = name => staff.post(partners).type('form').send({ _csrf: csrf, organization: name }).expect(303);
+  const newPartner = await createPartner('Another partner');
+  const partnerRetry = await createPartner('ANOTHER PARTNER');
+  assert.equal(newPartner.headers.location, partnerRetry.headers.location);
+  await database('users').where(user).update({ role_id: viewer.role_id });
+  await staff.get(detail).expect(403);
+  await postContact(newContact).expect(403);
+  assert.doesNotMatch((await visitor.get('/').expect(200)).text, /Second Contact|shared@example.invalid/);
+  console.log('PASS CRM email matching, original inquiry consent, partner contacts, retries and staff permissions');
+
 } finally {
   if (database) await database.destroy();
   if (started) pg('pg_ctl', ['-D', cluster, '-m', 'immediate', '-w', 'stop']);

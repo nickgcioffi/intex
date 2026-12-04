@@ -1,0 +1,39 @@
+<%# Staff can attach a new or existing person to this partner using their email. %>
+<%- include('../partials/staff-head', { title: name }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="<%= partnerDirectory %>"><span aria-hidden="true">←</span> Back to partners</a>
+    <h1><%= name %></h1>
+  </div>
+  <% if (['added', 'already-linked'].includes(result)) { %>
+    <p class="staff-notice" role="status"><%= result === 'added' ? 'Contact added.' : 'That contact was already linked to this partner.' %></p>
+  <% } %>
+  <div class="staff-grid staff-grid-forms">
+    <section class="staff-panel">
+      <h2>Contacts</h2>
+      <% if (!contacts.length) { %><p>No contacts linked yet.</p><% } %>
+      <ul class="staff-stack">
+        <% for (const contact of contacts) { %>
+          <li>
+            <strong><%= contact.contact_name || contact.email %></strong>
+            <div><%= [contact.email, contact.contact_role, contact.phone].filter(Boolean).join(' · ') %></div>
+          </li>
+        <% } %>
+      </ul>
+    </section>
+    <section class="staff-panel">
+      <h2>Add a contact</h2>
+      <p>Use the person’s email to link an existing contact, or enter details for a new one.</p>
+      <form class="staff-form" method="post" action="<%= partnerDirectory %>/<%= partner.partner_id %>/contacts">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="field">Name (required for new contacts)<input name="name" maxlength="100"></label>
+        <label class="field">Email<input type="email" name="email" maxlength="255" required></label>
+        <label class="field">Role (optional)<input name="role" maxlength="100"></label>
+        <label class="field">Phone (optional)<input type="tel" name="phone" maxlength="50"></label>
+        <button class="button" type="submit">Add contact</button>
+      </form>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -89,6 +89,7 @@
         <% } %>
       </section>
     </div>
+    <% if (contact) { %><%- include('../partials/inquiry-contact', { contact, inquiry, inquiryTypes }) %><% } %>
     <% if (ready) { %><%- include('../partials/inquiry-triage') %><% } %>
   </div>
 </main>
