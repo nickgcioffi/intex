@@ -7,13 +7,7 @@
       title: 'Helping students stay in school',
       summary: 'Solomon Rise & Care Association helps children and young people in the Solomon Islands access education from nursery through Form 7.',
       approach: 'The association provides tuition assistance and helps families in need with school essentials. Student mentoring supports academic and personal growth.',
-      focus: ['Tuition assistance from nursery through Form 7', 'Uniforms, books, and school essentials for families in need', 'Student mentoring and access to further education and vocational training where possible'],
-      story: {
-        image: 'srca-education',
-        imageAlt: 'Students gathered in a classroom',
-        title: 'Educational sponsorships',
-        summary: 'SR&C’s company profile lists educational sponsorships for children and youth among its achievements and ongoing work. Tuition assistance is provided in part through its role as an authorized provider of Church P-13 funds.'
-      }
+      focus: ['Tuition assistance from nursery through Form 7', 'Uniforms, books, and school essentials for families in need', 'Student mentoring and access to further education and vocational training where possible']
     },
     'basic-needs': {
       name: 'Basic human needs',
@@ -21,26 +15,14 @@
       title: 'The essentials make everything else possible.',
       summary: 'SR&C supports clean water, sanitation, housing repairs, and emergency assistance for families in the Solomon Islands.',
       approach: 'Local leaders help identify urgent needs. The association supplies tanks and washing sinks, supports hygiene, and helps families improve the safety of their homes.',
-      focus: ['Clean water access', 'Safe shelter and practical support', 'Community-led priorities'],
-      story: {
-        title: 'A completed washing sink',
-        summary: 'The completed washing sink shown here is part of SR&C’s clean water and sanitation work. Its company profile also documents water tank distribution and housing repairs for vulnerable families.',
-        image: 'srca-sanitation',
-        imageAlt: 'A completed concrete washing sink'
-      }
+      focus: ['Clean water access', 'Safe shelter and practical support', 'Community-led priorities']
     },
     'job-creation': {
       name: 'Job creation',
       eyebrow: 'Earn',
       title: 'A first job can be the start of something bigger.',
       summary: 'SR&C’s enterprise model starts small businesses and hires community members, helping people build work experience before running a business of their own.',
-      focus: ['Local businesses with a community purpose', 'Paid work and practical experience', 'Progress toward self-sustaining enterprises'],
-      story: {
-        title: 'Small-business training',
-        summary: 'Participants gather for a small-business class. The session is part of the work to build practical skills people can use in local enterprises.',
-        image: 'srca-business-training',
-        imageAlt: 'Participants seated around tables during a small-business class'
-      }
+      focus: ['Local businesses with a community purpose', 'Paid work and practical experience', 'Progress toward self-sustaining enterprises']
     }
   };
 
@@ -108,17 +90,18 @@
   </div>
 </section>
 
-<section class="section-tight shell" aria-labelledby="success-stories-title">
+      <% if (story) { %>
+      <section class="section-tight shell" aria-labelledby="success-stories-title">
         <div class="section-head">
           <h2 id="success-stories-title">Success Stories</h2>
         </div>
 
         <article class="story-feature">
-          <% if (canShowPhoto(pillar.story.image)) { %>
+          <% if (story.photo && canShowPhoto(story.photo)) { %>
             <div class="story-image">
               <img
-                src="/images/<%= pillar.story.image %>.webp"
-                alt="<%= pillar.story.imageAlt %>"
+                src="/images/<%= story.photo %>.webp"
+                alt="<%= presentationPhotos[story.photo].alt %>"
                 loading="lazy"
                 width="900"
                 height="650">
@@ -126,14 +109,15 @@
           <% } %>
 
           <div class="story-copy">
-            <h3><%= pillar.story.title %></h3>
-            <p><%= pillar.story.summary %></p>
+            <h3><%= story.title %></h3>
+            <p class="public-story-text"><%= story.summary %></p>
             <a class="text-link" href="/impact-map">
               View the impact map <span aria-hidden="true">→</span>
             </a>
           </div>
         </article>
       </section>
+      <% } %>
     </main>
 
     <%- include('../partials/site-footer') %>

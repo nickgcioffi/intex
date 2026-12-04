@@ -123,28 +123,29 @@
     </nav>
   </section>
 
-  <section class="section shell">
-    <div class="section-head">
-      <div>
-        <p class="eyebrow">A closer look</p>
-        <h2>Stories that begin with local possibility.</h2>
-      </div>
-    </div>
-
-    <article class="story-feature">
-      <% if (canShowPhoto('srca-water-tank')) { %>
-        <div class="story-image">
-          <img src="/images/srca-water-tank.webp" alt="A group stands beside a water tank in the Solomon Islands" loading="lazy">
+  <% if (story) { %>
+    <section class="section shell">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">A closer look</p>
+          <h2>Stories that begin with local possibility.</h2>
         </div>
-      <% } %>
-      <div class="story-copy">
-        <p class="eyebrow">Basic human needs</p>
-        <h2>Clean water and sanitation</h2>
-        <p>SR&amp;C supplies water tanks and washing sinks and supports sanitation improvements in rural communities.</p>
-        <a class="text-link" href="/pillar/basic-needs">Explore clean water and sanitation work</a>
       </div>
-    </article>
-  </section>
+
+      <article class="story-feature">
+        <% if (story.photo && canShowPhoto(story.photo)) { %>
+          <div class="story-image">
+            <img src="/images/<%= story.photo %>.webp" alt="<%= presentationPhotos[story.photo].alt %>" loading="lazy">
+          </div>
+        <% } %>
+        <div class="story-copy">
+          <h2><%= story.title %></h2>
+          <p class="public-story-text"><%= story.summary %></p>
+          <a class="text-link" href="/ourwork">Explore our work</a>
+        </div>
+      </article>
+    </section>
+  <% } %>
 
   <section class="section-tight shell">
     <div class="opportunity-card">

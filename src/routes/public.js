@@ -4,6 +4,7 @@ const { attemptWindow, inquiryPages, pillarImpactScopes, impactMetricDefinitions
 const { documents, formatPublicationDate, renderDocument } = require('../content-documents');
 const { pillars: presentationPillars, photos: presentationPhotos, profileImage: catalogPhotoUrl, profileDate,
     presentationProfiles, presentationPoint } = require('../presentation-catalog');
+const { publishedStory } = require('../success-stories');
 const { availableProfilePhotos } = require('../profile-photo-consent');
 const { publicFieldEntries } = require('../database');
 const { addCuratedDetailPhoto, publicFieldPhotos } = require('../field-photos');
@@ -139,7 +140,8 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
             // Allow the homepage to render during a rolling deploy or reporting outage.
             if (error.code !== '42P01') console.error('Public program outcomes unavailable:', error.name, error.code);
         }
-        res.render('public/index', { outcomes, canShowPhoto: await photoAvailability() });
+        res.render('public/index', { outcomes, canShowPhoto: await photoAvailability(),
+            story: await publishedStory(database, 'home'), presentationPhotos });
     });
 
     // Load the published About copy. The template supplies defaults when no version is published.
@@ -476,7 +478,8 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         if (demo) res.set('X-Robots-Tag', 'noindex');
         const canShowPhoto = await photoAvailability();
         const profileImage = profile => canShowPhoto(profile.photo) ? catalogPhotoUrl(profile) : null;
-        res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate, canShowPhoto });
+        res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate, canShowPhoto,
+            story: await publishedStory(database, pillarId) });
     });
 
     // List only university projects marked for public display.

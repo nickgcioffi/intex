@@ -204,7 +204,7 @@ try {
   assert.match(updated.text, /Practice revised education profile/);
   assert.doesNotMatch(updated.text, /Presentation preview/);
   assert.match(updated.text, /srca-students\.webp/);
-  assert.match(updated.text, /<strong>45<\/strong>/);
+  assert.match(updated.text, /<strong class="impact-value">\s*45\s*<\/strong>/);
   assert.match((await visitor.get('/pillar/education?demo=1').expect(200)).text, /Practice revised education profile/);
   assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /Practice revised education profile/);
   assert.ok(await database('audit_history').where({ action: 'publish', affected_field: 'presentation_profile',
@@ -276,6 +276,49 @@ try {
   assert.equal((await database('profile_photo_reviews').where({ photo_key: newPhoto }).first()).withdrawn_by, username);
   console.log('PASS legacy attestation, dated guardian consent, and withdrawal across shared profiles');
   console.log('PASS catalog seed, map/pillar/profile consistency, separate live data, photo selection, staff drafts and editor publication');
+
+  // Verify the story workflow with a child consent record and an isolated public withdrawal.
+  const stories = '/admin/content-editor/stories';
+  const storyForm = stories + '?story=education';
+  const storyVersions = () => database('public_content').where({ page_url: '/pillar/education', content_section: 'success_story' });
+  await visitor.get(stories).expect(302);
+  assert.match((await staff.get(storyForm).expect(200)).text, /Consent for the story/);
+  const postStory = values => staff.post(stories + '/education').type('form').send({ _csrf: csrf, ...values });
+  const readPublicStory = () => visitor.get('/pillar/education').expect(200);
+  const draftStory = { action: 'save', title: 'An isolated story update', summary: '<script>story text</script>',
+    photo: 'srca-education', subjectType: 'child', consentGivers: 'Fictional consent name', consentDate: '2020-02-29' };
+  await postStory(draftStory).expect(303).expect('Location', storyForm);
+  assert.match((await readPublicStory()).text, /Educational sponsorships/);
+  assert.doesNotMatch((await readPublicStory()).text, /An isolated story update/);
+  const missingGuardian = await storyVersions().where({ publication_status: 'draft' }).first();
+  await postStory({ action: 'publish', draftId: missingGuardian.public_content_id }).expect(422);
+  await postStory({ ...draftStory, guardianNames: 'Fictional guardian name' }).expect(303);
+  const completeStory = await storyVersions().where({ publication_status: 'draft' }).first();
+
+  await database('users').where(user).update({ role_id: viewer.role_id });
+  await postStory(draftStory).expect(403);
+  await postStory({ action: 'publish', draftId: completeStory.public_content_id }).expect(403);
+  await postStory({ action: 'withdraw', confirm: 'yes' }).expect(403);
+  assert.doesNotMatch((await staff.get(storyForm).expect(200)).text, /Fictional guardian name|Save story draft/);
+  await database('users').where(user).update({ role_id: editor.role_id });
+  await postStory({ action: 'publish', draftId: missingGuardian.public_content_id }).expect(409);
+  await postStory({ action: 'publish', draftId: completeStory.public_content_id }).expect(303);
+  const publicStory = await readPublicStory();
+  assert.match(publicStory.text, /An isolated story update/);
+  assert.match(publicStory.text, /&lt;script&gt;story text/);
+  assert.doesNotMatch(publicStory.text, /Fictional consent name|Fictional guardian name|2020-02-29/);
+  await postStory({ action: 'withdraw' }).expect(400);
+  await postStory({ action: 'withdraw', confirm: 'yes' }).expect(303);
+  await postStory({ action: 'withdraw', confirm: 'yes' }).expect(303);
+  assert.doesNotMatch((await readPublicStory()).text, /An isolated story update|Educational sponsorships/);
+  assert.match((await visitor.get('/').expect(200)).text, /Clean water and sanitation/);
+  const withdrawn = await staff.get(storyForm).expect(200);
+  assert.match(withdrawn.text, /Story withdrawn from the public page/);
+  assert.match(withdrawn.text, /An isolated story update/);
+  const storyEvents = await database('audit_history').where({ affected_field: 'success_story' }).orderBy('timestamp');
+  assert.deepEqual(storyEvents.map(event => event.action), ['publish', 'withdraw']);
+  assert.doesNotMatch(JSON.stringify(storyEvents), /Fictional guardian name|Fictional consent name/);
+  console.log('PASS story drafts, publisher permissions, guardian validation, private consent, withdrawal and history');
 
 } finally {
   if (database) await database.destroy();
