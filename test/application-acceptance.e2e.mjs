@@ -109,7 +109,7 @@ test('field approval and consent control synthetic public metrics, map pins and 
   const report = await submit({ entry_type: 'business_report', ...business,
     date: '2026-11-13', consent_recorded: true, employee_count: 7, monthly_revenue: 200.25 });
   await submit({ entry_type: 'business_report', ...hidden, date: '2026-11-29', consent_recorded: true, employee_count: 99 });
-  for (const route of ['/', '/pillar/education', '/pillar/basic-needs', '/pillar/job-creation']) {
+  for (const route of ['/pillar/education', '/pillar/basic-needs', '/pillar/job-creation']) {
     const html = await page(route);
     assert.match(html, /Results will appear here as the association verifies and publishes field reports\./, route);
     assert.deepEqual(metricValues(html), [], route);
@@ -122,10 +122,20 @@ test('field approval and consent control synthetic public metrics, map pins and 
   await review(await visit(projects[0], '2026-11-11'));
   await review(await visit(projects[1], '2026-11-12'));
   await review(report);
+  // Approved field activity alone does not supply the homepage program outcomes.
+  assert.deepEqual(metricValues(await page('/')), []);
+  const outcomesSql = await readFile('sql/intex_program_outcome_reports.sql', 'utf8');
+  await database.raw(outcomesSql);
+  await database('program_outcome_reports').insert([
+    { metric: 'local_employees', report_month: '2026-12-01', reported_count: 0, source: 'Approved December report', approved: true },
+    { metric: 'local_employees', report_month: '2027-01-01', reported_count: 999, source: 'Pending January report' },
+  ]);
+  await database.raw(outcomesSql);
   const home = await page('/');
-  assert.deepEqual(metricValues(home), ['2', '1', '7', '1']);
-  assert.match(home, /datetime="2026-11-12"/);
-  assert.doesNotMatch(home, /2026-11-(27|28|29)|Fictional private field note/);
+  assert.deepEqual(metricValues(home), ['977', '105', '0']);
+  assert.match(home, /<time datetime="2026-11">November 2026<\/time>/);
+  assert.match(home, /<time datetime="2026-12">December 2026<\/time>/);
+  assert.doesNotMatch(home, /Pending January report|Fictional private field note/);
   const work = await page('/ourwork');
   assert.deepEqual(metricValues(work), []);
   assert.doesNotMatch(work, /class="pillar-report-date"/);
@@ -155,7 +165,7 @@ test('field approval and consent control synthetic public metrics, map pins and 
   assert.match(profile, /Latest report <time datetime="2026-11-13"/);
   assert.match(profile, /<strong>7<\/strong>\s*<span>People employed as of/);
   assert.doesNotMatch(profile, /200\.25|Fictional private legacy copy/);
-  console.log('PASS field approval updates Home and three pillar reports while Our Work stays an overview');
+  console.log('PASS approved program outcomes update Home and field approval updates three pillar reports while Our Work stays an overview');
 
   // Simulate an existing/imported geocoded report. The new business form does not accept GPS.
   await database('field_entries').insert({ ...business, entry_type: 'business_report', date: '2026-11-12',

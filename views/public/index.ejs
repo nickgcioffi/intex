@@ -55,7 +55,7 @@
       <div class="section-head">
         <div>
           <h2 id="home-impact-title">Our impact at a glance</h2>
-          <% if (report.empty) { %>
+          <% if (!outcomes.length) { %>
             <a class="text-link" href="/ourwork">Explore our programs</a>
           <% } else { %>
             <a class="text-link" href="/impact-map">Explore the Impact Map</a>
@@ -63,7 +63,22 @@
         </div>
       </div>
 
-      <%- include('../partials/impact-metrics', { report }) %>
+      <%# Each outcome has its own reporting month because the figures may be updated independently. %>
+      <% if (outcomes.length) { %>
+        <% const number = new Intl.NumberFormat('en');
+           const month = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }); %>
+        <div class="metric-grid home-outcome-grid">
+          <% for (const outcome of outcomes) { %>
+            <div class="metric">
+              <strong><%= number.format(outcome.reported_count) %></strong>
+              <span><%= outcome.label %></span>
+              <small><%= outcome.source %> · <time datetime="<%= outcome.month %>"><%= month.format(new Date(outcome.month + '-01T00:00:00Z')) %></time></small>
+            </div>
+          <% } %>
+        </div>
+      <% } else { %>
+        <p>Impact highlights will appear as the association publishes program results.</p>
+      <% } %>
     </div>
   </section>
 

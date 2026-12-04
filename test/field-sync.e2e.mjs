@@ -860,7 +860,6 @@ try {
     assert.doesNotMatch(html, /Data unavailable/);
     return html;
   }
-  const checkHomeMetrics = expected => checkMetrics('/', expected);
   const pillarDates = html => [...html.matchAll(/class="pillar-report-date">As of <time datetime="([^"]+)"/g)]
     .map(([, date]) => date);
   async function checkPillarMetrics(pillar, date, expected) {
@@ -871,8 +870,8 @@ try {
   const noProjects = ['0', null];
   const noBusinesses = [['0', null], ['—', null], ['0', null]];
   const noPublishedResults = /Results will appear here as the association verifies and publishes field reports\./;
-  const emptyHome = await checkHomeMetrics([]);
-  assert.match(emptyHome, noPublishedResults);
+  const emptyHome = await checkMetrics('/', []);
+  assert.match(emptyHome, /Impact highlights will appear/);
   const emptyOverview = await checkMetrics('/ourwork', []);
   assert.doesNotMatch(emptyOverview, noPublishedResults);
   assert.deepEqual(pillarDates(emptyOverview), []);
@@ -890,7 +889,6 @@ try {
   await visit('/dashboard');
   assert.equal(await fieldReviewCount(), '4');
   await db('field_entries').where(legacy).del();
-  await checkHomeMetrics([['1', visitDate], ...noBusinesses]);
   assert.match(await checkPillarMetrics('education', visitDate, [['1', null]]), /Nov 1, 2026/);
   assert.match(await checkPillarMetrics('basic-needs', null, []), noPublishedResults);
   assert.match(await checkPillarMetrics('job-creation', null, []), noPublishedResults);
@@ -916,44 +914,35 @@ try {
   const repeatedVisitDate = '2026-11-02';
   await reviewEntry(await submitEntry({ entry_type: 'field_visit', project_id: '1', consent_recorded: true,
     date: repeatedVisitDate, people_served: 25 }));
-  const projects = ['1', repeatedVisitDate];
-  await checkHomeMetrics([projects, ...noBusinesses]);
   await checkPillarMetrics('education', repeatedVisitDate, [['1', null]]);
 
   const report = (date, employee_count, business_id = '1', consent_recorded = true) =>
     submitEntry({ entry_type: 'business_report', business_id, date, employee_count, consent_recorded });
   const zeroDate = '2026-11-10';
   const zeroReport = await report(zeroDate, 0);
-  await checkHomeMetrics([projects, ...noBusinesses]);
   assert.match(await checkPillarMetrics('job-creation', null, []), noPublishedResults);
   await reviewEntry(zeroReport);
-  await checkHomeMetrics([projects, ['1', zeroDate], ['0', zeroDate], ['1', zeroDate]]);
   await checkPillarMetrics('job-creation', zeroDate, [noProjects, ['1', zeroDate], ['0', zeroDate], ['1', zeroDate]]);
 
   const latestDate = '2026-11-12';
   await reviewEntry(await report(latestDate, 6));
-  await checkHomeMetrics([projects, ['1', latestDate], ['6', latestDate], ['1', latestDate]]);
   await reviewEntry(await report(latestDate, 8)); // Same date, later entry ID.
   await reviewEntry(await report('2026-11-11', 90)); // Approved later, reported earlier.
   const blankDate = '2026-11-15';
   await reviewEntry(await report(blankDate, null));
   const oneBusiness = [['1', blankDate], ['8', latestDate], ['1', latestDate]];
-  await checkHomeMetrics([projects, ...oneBusiness]);
   await checkPillarMetrics('job-creation', blankDate, [noProjects, ...oneBusiness]);
 
   const [{ business_id: otherBusiness }] = await db('business').insert({ name: 'Fictional Hill Farm' }).returning('business_id');
   const excluded = await report('2026-11-18', 100, otherBusiness);
-  await checkHomeMetrics([projects, ...oneBusiness]);
   await checkPillarMetrics('job-creation', blankDate, [noProjects, ...oneBusiness]);
   await reviewEntry(excluded, 'rejected');
   await reviewEntry(await report('2026-11-19', 200, otherBusiness, false));
-  await checkHomeMetrics([projects, ...oneBusiness]);
   await checkPillarMetrics('job-creation', blankDate, [noProjects, ...oneBusiness]);
 
   const otherDate = '2026-11-16';
   await reviewEntry(await report(otherDate, 3, otherBusiness));
   const twoBusinesses = [['2', otherDate], ['11', otherDate], ['2', otherDate]];
-  await checkHomeMetrics([projects, ...twoBusinesses]);
   await checkPillarMetrics('job-creation', otherDate, [noProjects, ...twoBusinesses]);
 
   const [basicNeeds] = await db('pillars').insert({ name: '  Basic Human Needs  ' }).returning('pillar_id');
@@ -982,12 +971,11 @@ try {
   await checkPillarMetrics('job-creation', jobVisitDate, jobResults);
   const unassignedVisitDate = '2026-11-18';
   await reviewEntry(await submitVisit(unassignedProject, unassignedVisitDate));
-  await checkHomeMetrics([['4', unassignedVisitDate], ...twoBusinesses]);
   const overview = await checkMetrics('/ourwork', []);
   assert.deepEqual(pillarDates(overview), []);
 
   const mobileViewport = page.viewportSize();
-  for (const route of ['/', '/pillar/job-creation']) {
+  for (const route of ['/pillar/job-creation']) {
     await visit(route);
     const grid = page.locator('.metric-grid');
     assert.equal(await grid.locator('.metric').count(), 4);
@@ -997,7 +985,7 @@ try {
     assert.match(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns), /^\S+ \S+ \S+ \S+$/);
     await page.setViewportSize(mobileViewport);
   }
-  console.log('PASS homepage and pillar metrics respond to approval, deduplicate visits and employment, and preserve responsive grids');
+  console.log('PASS pillar metrics respond to approval, deduplicate visits and employment, and preserve responsive grids');
 
   // Public business profiles require an approved, consented report and expose only
   // published CMS copy plus the date and headcount fields used by the directory.
