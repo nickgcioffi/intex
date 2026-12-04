@@ -1,15 +1,1 @@
-<%# Mark this page as report mode so the browser module knows which draft editor to open. -%>
-<%- include('../partials/field-head', { title: 'Business Report' }) %>
-    <%# Field reps use this phone-friendly form to record employee counts, hours, and monthly revenue. Reports can be saved offline and synced for staff review after reconnecting. %>
-    <main class="container py-4 py-sm-5">
-      <div class="col-12 col-sm-8 col-lg-5 mx-auto">
-        <h1 class="h2 mb-3">Business Report</h1>
-        <p class="text-body-secondary">Unlock your drafts to record a business report on this device.</p>
-        <div class="mb-4" data-field-mode="report" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
-          <p>Preparing local storage…</p>
-        </div>
-        <a class="btn btn-outline-primary py-2 px-3" href="/field/">Back to field menu</a>
-      </div>
-    </main>
-  </body>
-</html>
+<%- include('../partials/field-tool', { title: 'Business Report', summary: 'Record staffing, hours, and revenue for a business.', mode: 'report' }) %>

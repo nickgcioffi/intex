@@ -52,7 +52,7 @@ async function init() {
       ${setup ? '<label for="confirm-passphrase">Confirm offline passphrase</label><input id="confirm-passphrase" name="confirmation" type="password" autocomplete="off" maxlength="128" required>' : ''}
       <p id="offline-help">${setup
         ? 'Use at least 12 characters and a different passphrase from your staff password. You’ll need it to open drafts on this device.'
-        : 'Use the passphrase you set up in the signed-in field menu on this device.'}</p>
+        : 'Enter the offline passphrase you created on this device.'}</p>
       <button class="button" type="submit">${setup ? 'Set up offline access' : 'Unlock drafts'}</button>
     </form>
     <p data-field-message role="status"></p>
