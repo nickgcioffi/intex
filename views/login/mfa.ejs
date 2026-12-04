@@ -33,6 +33,7 @@
           <input class="form-control mb-3" id="mfa-code" name="mfa_code" type="text"
             autocomplete="one-time-code" autocapitalize="off" spellcheck="false"
             <% if (manualKey) { %>inputmode="numeric" pattern="[0-9]{6}" maxlength="6"<% } else { %>maxlength="32"<% } %>
+            <% if (!manualKey && !error) { %>autofocus<% } %>
             required>
           <button type="submit" class="btn btn-primary w-100">Verify</button>
         </form>
