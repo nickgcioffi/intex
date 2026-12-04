@@ -2,11 +2,14 @@
 .staff-header { background: var(--white); border-bottom: 1px solid var(--line); }
 .staff-header-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 74px; padding-block: 10px; }
 .staff-header .brand-logo { width: clamp(132px, 24vw, 180px); }
-.staff-header .account-actions { margin-inline-start: auto; flex-shrink: 0; }
+.staff-account { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.staff-account .account-actions { flex-shrink: 0; }
 @media (max-width: 480px) {
-  .staff-header-inner:has(.account-actions) { flex-wrap: wrap; gap: 8px 16px; }
-  .staff-header-inner:has(.account-actions) .brand { flex-basis: 100%; }
-  .staff-header .account-actions + .staff-identity { flex: 1; }
+  .staff-header-inner { gap: 8px; }
+  .staff-account { gap: 8px; }
+  .staff-header .brand-logo { width: clamp(104px, 32vw, 132px); }
+}
+.staff-identity { flex: 1; }
 }
 .staff-identity { min-width: 0; display: grid; text-align: end; color: var(--ink-soft); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .staff-identity span { color: var(--muted); }
@@ -125,6 +128,21 @@
   font-weight: 700;
 }
 .staff-site .account-actions button:hover { background: var(--paper); }
+
+.staff-header .staff-account .account-actions button {
+  position: relative;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+/* Extend the tap area to 44px without enlarging the pill. */
+.staff-header .account-actions button::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
 
 .inquiry-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; }
 .inquiry-details dt { font-weight: 700; }
