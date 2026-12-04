@@ -303,7 +303,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         res.set('Cache-Control', 'no-store');
         const demo = wantsProfiles(req.query);
-        const catalog = demo && req.params.id === undefined ? await presentationProfiles(database) : [];
+        let catalog = demo && req.params.id === undefined ? await presentationProfiles(database) : [];
         const points = demo ? (catalog.length ? catalog.map(presentationPoint) : [...demoLocations]) : [];
         if (demo) res.set('X-Robots-Tag', 'noindex');
         const pointsByEntry = new Map();
@@ -379,6 +379,12 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                 .render('public/impact-detail', { point, mapUnavailable, demo });
         }
 
+        // When no approved map pins are available, the usual map still lets people explore the profile catalog.
+        if (!demo && !mapUnavailable && !points.length) {
+            catalog = await presentationProfiles(database);
+            points.push(...catalog.map(presentationPoint));
+        }
+
         const pillars = [...new Set(points.map(point => point.pillar).filter(Boolean))].sort();
         const requestedPillar = req.query.pillar;
         // Apply the requested pillar only if it is in the available filter list.
@@ -419,7 +425,8 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     app.get('/pillar/:id', async (req, res) => {
         const pillarId = Object.hasOwn(pillarImpactScopes, req.params.id) ? req.params.id : 'education';
         const demo = wantsProfiles(req.query);
-        const profiles = demo ? (await presentationProfiles(database)).filter(profile => profile.pillar === pillarId) : [];
+        // Show project cards alongside approved results on the usual pillar page.
+        const profiles = (await presentationProfiles(database)).filter(profile => profile.pillar === pillarId);
         const report = demo ? null : impactReport(await loadImpactMetrics(true), pillarImpactScopes[pillarId]);
         if (demo) res.set('X-Robots-Tag', 'noindex');
         res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate });
@@ -442,22 +449,25 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.status(projects === null ? 503 : 200).render('public/university-projects', { projects });
     });
 
-    // Render the public business directory or report that it is temporarily unavailable.
+    // Use approved businesses when available, with the profile catalog as an independent fallback.
     app.get('/businesses', async (req, res) => {
-        if (wantsProfiles(req.query)) {
-            const profiles = (await presentationProfiles(database)).filter(profile => profile.kind === 'business');
-            // Use the same directory layout for the presentation without mixing sample and live records.
-            return res.set('X-Robots-Tag', 'noindex').render('public/businesses', {
-                profiles, profileImage, presentationPhotos, profileDate,
-            });
+        const profileView = wantsProfiles(req.query);
+        let businesses = [];
+        if (!profileView && publishFieldResults) {
+            businesses = null;
+            if (database) {
+                try {
+                    businesses = await publicBusinesses().orderBy('business.name').orderBy('business.business_id');
+                } catch (error) {
+                    console.error('Public business directory unavailable:', error.name, error.code);
+                }
+            }
         }
-        if (!publishFieldResults) return res.render('public/businesses', { businesses: [] });
-        let businesses = null;
-        if (database) {
-            try {
-                businesses = await publicBusinesses().orderBy('business.name').orderBy('business.business_id');
-            } catch (error) {
-                console.error('Public business directory unavailable:', error.name, error.code);
+        if (businesses?.length === 0) {
+            const profiles = (await presentationProfiles(database)).filter(profile => profile.kind === 'business');
+            if (profiles.length || profileView) {
+                if (profileView) res.set('X-Robots-Tag', 'noindex');
+                return res.render('public/businesses', { profiles, profileImage, presentationPhotos, profileDate });
             }
         }
         res.status(businesses === null ? 503 : 200).render('public/businesses', { businesses });

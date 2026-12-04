@@ -11,15 +11,14 @@
     <div class="shell page-hero-inner">
       <p class="eyebrow">Impact Map</p>
       <h1 id="impact-title">See the work by island</h1>
-      <% if (demo) { %>
+      <% if (demo || presentation) { %>
         <% if (presentation) { %>
           <p class="lead">Explore project and business profiles. Pins show illustrative community locations.</p>
           <a class="text-link" href="/presentation">Browse all profiles</a>
-          <span aria-hidden="true"> · </span>
         <% } else { %>
           <p class="lead">These fictional projects and locations are available for exploring the map.</p>
         <% } %>
-        <a class="text-link" href="/impact-map">Return to the public map</a>
+        <% if (demo) { %><a class="text-link" href="/impact-map">See all map locations</a><% } %>
       <% } else if (!mapUnavailable && !selectedPillar && !cards.length) { %>
         <p class="lead">Project and business locations will appear here as the association publishes verified updates.</p>
         <a class="text-link" href="/impact-map?view=profiles">Explore project and business locations</a>
