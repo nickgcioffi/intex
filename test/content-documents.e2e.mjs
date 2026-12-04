@@ -23,10 +23,10 @@ try {
     `-c listen_addresses='' -k ${directory}`, '-w', 'start']);
   started = true;
   database = knex({ client: 'pg', connection: { host: directory, database: 'postgres', user: 'document_test' } });
-  await database.raw('CREATE ROLE intex_app');
   for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql',
     'sql/intex_content_editor_access.sql', 'sql/intex_profile_photo_consent.sql',
     'sql/intex_program_outcome_reports.sql', 'sql/intex_program_outcome_editor.sql', 'test/field-schema.sql']) {
+    if (file === 'sql/intex_program_outcome_reports.sql') await database.raw('CREATE ROLE intex_app');
     await database.raw(await readFile(file, 'utf8'));
   }
   const [editor, field, viewer, admin] = await database('roles').insert(
