@@ -35,12 +35,17 @@
       ['first_name', 'First name', 'given-name', true, 'text'],
       ['last_name', 'Last name', 'family-name', true, 'text'],
       ['email', 'Email address', 'email', true, 'email'],
-      ['phone', 'Phone number', 'tel', false, 'tel'],
+      ['phone', 'Phone number (optional)', 'tel', false, 'tel'],
     ]) { %>
       <div class="field">
         <label for="inquiry-<%= name %>"><%= label %> <% if (required) { %><%- requiredMark %><% } %></label>
         <input id="inquiry-<%= name %>" name="<%= name %>" type="<%= type %>" autocomplete="<%= autocomplete %>"
-          maxlength="<%= limits[name] %>" value="<%= form[name] %>" <%= required ? 'required' : '' %>>
+          maxlength="<%= limits[name] %>" value="<%= form[name] %>" <%= required ? 'required' : '' %>
+          <% if (name === 'phone') { %>aria-describedby="inquiry-phone-hint"<% } %>>
+        <%# Keep one optional phone field and give international callers a visible example. %>
+        <% if (name === 'phone') { %>
+          <p class="field-hint" id="inquiry-phone-hint">Include your country calling code, such as +677 for Solomon Islands.</p>
+        <% } %>
       </div>
     <% } %>
 

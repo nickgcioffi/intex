@@ -134,6 +134,8 @@ test('inquiry forms offer a country dropdown and retain the selection on errors'
   const agent = request.agent(createApp({ database, env: { SESSION_SECRET: 'test-secret' } }));
   for (const route of ['/contact', '/getinvolved']) {
     const page = await agent.get(route).expect(200);
+    assert.match(page.text, /<input id="inquiry-phone"[^>]*aria-describedby="inquiry-phone-hint"/);
+    assert.match(page.text, /Include your country calling code/);
     assert.match(page.text, /<select id="inquiry-country" name="country" autocomplete="country-name" required>/);
     for (const country of ['Solomon Islands', 'Australia', 'United States']) {
       assert.ok(page.text.includes(`<option value="${country}"`));
