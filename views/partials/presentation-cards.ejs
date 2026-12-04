@@ -15,8 +15,9 @@
           <span><%= profile.metric %></span>
           <small>As of <time datetime="<%= profile.resultDate %>"><%= profileDate(profile.resultDate) %></time></small>
         </div>
+        <% const linkLabel = profile.kind === 'business' ? 'View business profile' : 'View project'; %>
         <a class="text-link presentation-profile-link" href="/presentation/<%= profile.slug %>"
-          aria-label="Learn more about <%= profile.name %>"><%= profile.kind === 'business' ? 'View business profile' : 'View project' %></a>
+          aria-label="<%= linkLabel %>: <%= profile.name %>"><%= linkLabel %></a>
       </div>
     </article>
   <% } %>

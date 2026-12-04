@@ -78,14 +78,14 @@
             <article class="map-list-card">
               <span class="impact-card-number" aria-hidden="true"><%= firstResult + index %></span>
               <div class="impact-card-copy">
-                <h3><% if (point.profile) { %><a href="<%= point.detailUrl %>"><%= point.name %></a><% } else { %><%= point.name %><% } %></h3>
+                <h3><a href="<%= point.detailUrl %>"><%= point.name %></a></h3>
                 <p><%= point.community %> · <%= point.category %></p>
               </div>
               <button
               class="map-show"
               type="button"
               data-map-show="<%= point.key %>"
-              aria-label="Show <%= point.name %> on the map"
+              aria-label="Show on map: <%= point.name %>"
               hidden>
               Show on map
             </button>
