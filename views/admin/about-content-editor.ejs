@@ -1,15 +1,6 @@
 <%# Use the draft or live About copy to fill the form. Show publish controls only when a draft exists and the user can publish. -%>
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>About page editor | SRCA</title>
-  <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/css/typography.css">
-</head>
-<body>
-  <main class="shell section-tight">
+<%- include('../partials/staff-head', { title: 'About page editor' }) %>
+  <main id="main" class="shell section-tight">
     <h1>About page editor</h1>
     <p><a href="/admin/content-editor">Business content editor</a></p>
     <% if (canEdit) { %>
@@ -44,7 +35,6 @@
         <p><%= copy.story %></p>
       </details>
     <% }); %>
-    <%- include('../partials/logout', { csrfToken }) %>
   </main>
 </body>
 </html>

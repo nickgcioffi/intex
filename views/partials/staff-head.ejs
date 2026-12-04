@@ -8,7 +8,7 @@
   <title><%= title %> · Solomon Rise &amp; Care Association</title>
   <link rel="icon" type="image/png" href="/brand/island-sunrise-icon.png">
   <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/css/staff.css?v=compact-logout">
+  <link rel="stylesheet" href="/css/staff.css?v=staff-account">
   <link rel="stylesheet" href="/css/typography.css">
 </head>
 <body class="staff-site">
@@ -20,7 +20,7 @@
       </a>
       <% if (typeof user !== 'undefined' && user) { %>
         <div class="staff-account">
-          <% if (typeof showDashboardLogout !== 'undefined' && showDashboardLogout) { %>
+          <% if (typeof csrfToken !== 'undefined' && csrfToken) { %>
             <%- include('logout', { csrfToken, logoutOnly: true }) %>
           <% } %>
           <div class="staff-identity"><strong><%= user.username %></strong><span><%= staffRoleLabel(user.role_name) %></span></div>
