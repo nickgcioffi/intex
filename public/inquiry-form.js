@@ -1,11 +1,13 @@
 // Enhance the form while keeping server validation and a text fallback available.
 for (const form of document.querySelectorAll('[data-inquiry-form]')) {
+  form.querySelector('[data-inquiry-errors]')?.focus();
   const type = form.elements.inquiryType;
   const representsOrganization = form.elements.representsOrganization;
   const organizationTypes = form.dataset.organizationTypes.split(' ');
   const fundingTypes = form.dataset.fundingTypes.split(' ');
   const conditionalFields = form.querySelectorAll('[data-required-for]');
 
+  // Disable fields outside the selected topic so hidden values do not reach the server.
   function updateConditionalFields() {
     const organizationRequired = organizationTypes.includes(type.value);
     representsOrganization.closest('[data-represents-organization]').hidden = organizationRequired;
@@ -27,6 +29,7 @@ for (const form of document.querySelectorAll('[data-inquiry-form]')) {
   representsOrganization.addEventListener('change', updateConditionalFields);
   updateConditionalFields();
 
+  // Validate each checkbox group together, with the first checkbox as the focus target.
   for (const group of form.querySelectorAll('[data-required-choices]')) {
     const choices = Array.from(group.querySelectorAll('input[type="checkbox"]'));
     const updateValidity = () => choices[0].setCustomValidity(
@@ -46,6 +49,7 @@ for (const form of document.querySelectorAll('[data-inquiry-form]')) {
   stateText.after(stateSelect);
   let activeRequest;
 
+  // Put the submitted name and label on whichever region control is visible.
   function useSelect(enabled) {
     stateText.hidden = stateText.disabled = enabled;
     stateSelect.hidden = stateSelect.disabled = !enabled;
@@ -57,6 +61,7 @@ for (const form of document.querySelectorAll('[data-inquiry-form]')) {
     active.name = 'state';
   }
 
+  // Cancel outdated country lookups and preserve the submitted value after validation errors.
   async function updateRegions(keepSelection) {
     activeRequest?.abort();
     const request = new AbortController();

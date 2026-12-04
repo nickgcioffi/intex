@@ -221,6 +221,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         });
     }
 
+    // Load only the chosen country's subdivisions to keep the first form load small.
     app.get('/inquiry/regions', (req, res) => {
         res.set('Cache-Control', 'public, max-age=86400').json(inquiryRegions(req.query.country));
     });
@@ -260,6 +261,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                 if (form.pillars.length) {
                     await trx('inquiry_pillars').insert(form.pillars.map(pillar_id => ({ inquiry_id, pillar_id })));
                 }
+                // Store each selected support type separately so staff can see all choices.
                 await trx('inquiry_support_types').insert(form.support.map(support_type => ({ inquiry_id, support_type })));
                 await trx('crm').insert({ inquiry_id, status: newStatus });
                 // Queue follow-up work in the same transaction so it exists only if the inquiry is saved.

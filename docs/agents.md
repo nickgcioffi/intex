@@ -45,7 +45,7 @@ Do not introduce alternative frameworks, libraries, or architectural patterns wi
 - Do not restructure the application without explicit approval.
 - Do not install new dependencies without explaining their necessity and obtaining approval.
 - Use descriptive variable and function names.
-- Use comments to explain non-obvious decisions rather than restating code.
+- For IS 403, add a short purpose comment to each route you create or change. Explain why input is validated, related writes share a transaction, or a fallback exists. Avoid comments that merely repeat the code.
 - Prefer incremental, independently testable changes.
 
 ## Security

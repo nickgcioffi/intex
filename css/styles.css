@@ -1068,4 +1068,36 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 .university-status-actions [hidden] { display: none; }
 [data-copy-status-message]:empty { margin: 0; }
 
+/* Keep touch targets roomy without stretching the whole list of choices on a phone. */
 .contact-form[data-inquiry-form] [hidden] { display: none; }
+.inquiry-section-heading {
+  margin: .6rem 0 0;
+  padding-top: .8rem;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 1.125rem;
+}
+.inquiry-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .4rem;
+}
+.contact-form[data-inquiry-form] .consent {
+  align-items: center;
+  min-height: 44px;
+  padding: .5rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  cursor: pointer;
+}
+.contact-form[data-inquiry-form] .consent:hover { background: #f2f6f0; }
+.contact-form[data-inquiry-form] .consent input { margin: 0; }
+.contact-form[data-inquiry-form] .field-hint { margin: 0; }
+.contact-form[data-inquiry-form] .notice ul { margin-bottom: 0; }
+
+@media (max-width: 620px) {
+  .contact-form[data-inquiry-form] { grid-template-columns: minmax(0, 1fr); padding: 1rem; }
+  .contact-form[data-inquiry-form] .button { width: 100%; min-height: 48px; }
+  .contact-form[data-inquiry-form] .field input:not([type="checkbox"]),
+  .contact-form[data-inquiry-form] .field select { min-height: 48px; }
+}

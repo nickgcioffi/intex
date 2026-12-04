@@ -5,7 +5,8 @@
     <p class="notice field-wide" role="status">Thank you. Your inquiry has been sent.</p>
   <% } %>
   <% if (errors.length) { %>
-    <div class="notice field-wide" role="alert">
+    <div class="notice field-wide" role="alert" tabindex="-1" data-inquiry-errors>
+      <strong>Please check these details and try again.</strong>
       <ul>
         <% for (const error of errors) { %><li><%= error %></li><% } %>
       </ul>
@@ -28,6 +29,8 @@
       </select>
     </div>
 
+    <%# Group related fields so the form scans in the same order on phones and desktops. %>
+    <h3 class="inquiry-section-heading field-wide">Contact details</h3>
     <% for (const [name, label, autocomplete, required, type] of [
       ['first_name', 'First name', 'given-name', true, 'text'],
       ['last_name', 'Last name', 'family-name', true, 'text'],
@@ -71,6 +74,7 @@
         value="<%= form.state %>" placeholder="Enter Not applicable if needed" required>
     </div>
 
+    <h3 class="inquiry-section-heading field-wide">Your interests</h3>
     <div class="field field-wide" data-required-for="funding">
       <label for="inquiry-giving-range">Approximate giving range (USD) <%- requiredMark %></label>
       <select id="inquiry-giving-range" name="giving_range">
@@ -80,6 +84,7 @@
         <% } %>
       </select>
     </div>
+    <%# The topic controls which details are required, and validation preserves the values on retry. %>
     <% for (const [name, label] of [['university', 'University'], ['university_program', 'University program']]) { %>
       <div class="field" data-required-for="university">
         <label for="inquiry-<%= name %>"><%= label %> <%- requiredMark %></label>
@@ -90,30 +95,35 @@
 
     <fieldset class="field field-wide" data-required-choices="Choose at least one type of support.">
       <legend>How would you like to help? <%- requiredMark %></legend>
-      <p class="field-hint">Choose all that apply.</p>
-      <% for (const option of supportTypes) { %>
-        <label class="consent">
-          <input type="checkbox" name="support" value="<%= option %>" <%= form.support.includes(option) ? 'checked' : '' %>>
-          <span><%= option %></span>
-        </label>
-      <% } %>
+      <p class="field-hint">Choose at least one.</p>
+      <div class="inquiry-choices">
+        <% for (const option of supportTypes) { %>
+          <label class="consent">
+            <input type="checkbox" name="support" value="<%= option %>" <%= form.support.includes(option) ? 'checked' : '' %>>
+            <span><%= option %></span>
+          </label>
+        <% } %>
+      </div>
     </fieldset>
 
     <fieldset class="field field-wide" data-required-choices="Choose at least one pillar of interest.">
       <legend>Pillars of interest <%- requiredMark %></legend>
-      <p class="field-hint">Choose all that apply.</p>
-      <% for (const pillar of pillars) { %>
-        <label class="consent">
-          <input type="checkbox" name="pillars" value="<%= pillar.pillar_id %>"
-            <%= form.pillars.includes(String(pillar.pillar_id)) ? 'checked' : '' %>>
-          <span><%= pillar.name %></span>
-        </label>
-      <% } %>
+      <p class="field-hint">Choose at least one.</p>
+      <div class="inquiry-choices">
+        <% for (const pillar of pillars) { %>
+          <label class="consent">
+            <input type="checkbox" name="pillars" value="<%= pillar.pillar_id %>"
+              <%= form.pillars.includes(String(pillar.pillar_id)) ? 'checked' : '' %>>
+            <span><%= pillar.name %></span>
+          </label>
+        <% } %>
+      </div>
     </fieldset>
 
+    <h3 class="inquiry-section-heading field-wide">Message and consent</h3>
     <div class="field field-wide">
       <label for="message">Your message <%- requiredMark %></label>
-      <textarea id="message" name="message" maxlength="<%= limits.message %>" required><%= form.message %></textarea>
+      <textarea id="message" name="message" maxlength="<%= limits.message %>" placeholder="Tell us what you have in mind" required><%= form.message %></textarea>
     </div>
 
     <div class="field field-wide">

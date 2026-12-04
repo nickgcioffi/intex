@@ -80,6 +80,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
             canExport: res.locals.user.role_name.toLowerCase() === 'admin' });
     });
 
+    // Export one row per inquiry, with related choices grouped into CSV cells.
     app.post('/admin/inquiries/export', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
         const csv = await database.transaction(async trx => {
             const admin = await lockActiveAdmin(trx, req.session.userID);
