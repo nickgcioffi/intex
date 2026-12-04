@@ -24,7 +24,7 @@ try {
   started = true;
   database = knex({ client: 'pg', connection: { host: directory, database: 'postgres', user: 'document_test' } });
   for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql',
-    'sql/intex_content_editor_access.sql', 'test/field-schema.sql']) {
+    'sql/intex_content_editor_access.sql', 'sql/intex_profile_photo_consent.sql', 'test/field-schema.sql']) {
     await database.raw(await readFile(file, 'utf8'));
   }
   const [editor, field, viewer, admin] = await database('roles').insert(
@@ -239,6 +239,42 @@ try {
   assert.equal((await cafeVersions().where({ publication_status: 'published' })).length, 1);
   assert.ok(await database('audit_history').where({ action: 'publish', affected_record_key: 'cafe-shave-ice',
     staff_username: username }).first());
+  // A single withdrawal removes the shared photo from both profiles and blocks its original URL.
+  const library = '/admin/content-editor/profile-photos';
+  const photoUrl = '/images/' + newPhoto + '.webp';
+  const photoPage = await staff.get(library + '?photo=' + newPhoto).expect(200);
+  assert.match(photoPage.text, /original permission dates are unknown/);
+  await visitor.get(library).expect(302);
+  await visitor.get(photoUrl).expect(200).expect('Cache-Control', 'no-store');
+  const photoAction = values => staff.post(library + '/' + newPhoto).type('form')
+    .send({ _csrf: token(photoPage), ...values });
+  const permission = { action: 'record', subject_type: 'child', subject_name: 'Test Child',
+    permission_date: '2020-02-29' };
+  await photoAction(permission).expect(400);
+  await photoAction({ ...permission, permission_date: '2020-02-30', guardian_name: 'Test Guardian' }).expect(400);
+  await photoAction({ ...permission, guardian_name: 'Test Guardian' }).expect(303);
+  assert.match((await staff.get(library + '?photo=' + newPhoto).expect(200)).text, /Test Child.*Test Guardian/);
+  assert.doesNotMatch((await visitor.get(cafePath).expect(200)).text, /Test Guardian|Test Child/);
+
+  // Give the education profile the same photo using the normal editor.
+  await submitProfile({ ...edited, photo: newPhoto, action: 'save' }).expect(303);
+  const sharedDraft = await database('public_content').where({ page_url: profilePath, publication_status: 'draft' }).first();
+  await submitProfile({ action: 'publish', draftId: sharedDraft.public_content_id }).expect(303);
+  assert.match((await visitor.get(profilePath).expect(200)).text, /srca-construction\.webp/);
+
+  await photoAction({ action: 'withdraw' }).expect(400);
+  await photoAction({ action: 'withdraw', confirmed: 'yes' }).expect(303);
+  // Reapplying the migration must never reactivate a withdrawn photo.
+  await database.raw(await readFile('sql/intex_profile_photo_consent.sql', 'utf8'));
+  await visitor.get(photoUrl).expect(404);
+  await visitor.get('/images/%73rca-construction.webp').expect(404);
+  for (const route of [cafePath, profilePath, '/businesses', '/pillar/education?view=profiles']) {
+    assert.doesNotMatch((await visitor.get(route).expect(200)).text, /srca-construction\.webp/);
+  }
+  assert.match((await visitor.get(cafePath).expect(200)).text, /Updated café description/);
+  assert.doesNotMatch((await staff.get(cafeEditorPage).expect(200)).text, /<option value="srca-construction"/);
+  assert.equal((await database('profile_photo_reviews').where({ photo_key: newPhoto }).first()).withdrawn_by, username);
+  console.log('PASS legacy attestation, dated guardian consent, and withdrawal across shared profiles');
   console.log('PASS catalog seed, map/pillar/profile consistency, separate live data, photo selection, staff drafts and editor publication');
 
 } finally {

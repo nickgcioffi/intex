@@ -2,6 +2,7 @@
 const express = require('express');
 const path = require('node:path');
 const { projectRoot, cookieName, inquiryPages } = require('./const');
+const { protectProfilePhotos } = require('./profile-photo-consent');
 const { documents } = require('./content-documents');
 const { createRequireLogin, requireCsrf } = require('./middleware/auth');
 const { registerAuthRoutes } = require('./routes/auth');
@@ -10,14 +11,16 @@ const { registerInquiryRoutes } = require('./routes/inquiries');
 const { registerContentRoutes } = require('./routes/content');
 const { registerStaffRoutes } = require('./routes/staff');
 const { registerFieldRoutes } = require('./routes/field');
+const { registerProfilePhotoLibrary } = require('./routes/profile-photo-library');
 const { registerPhotoRoutes } = require('./routes/photo-consent');
 const { registerUniversityRoutes } = require('./routes/university');
 const { registerPublicRoutes } = require('./routes/public');
 
-function registerBeforeSession(app, version) {
+function registerBeforeSession(app, version, database) {
     // Deployment health does not require the database or sessions.
     app.get('/health', (_req, res) => res.json({ status: 'ok', version }));
     app.use('/css', express.static(path.join(projectRoot, 'css')));
+    app.use(protectProfilePhotos(database));
     app.use(express.static(path.join(projectRoot, 'public'), { redirect: false }));
     // Percent-encoded inquiry messages can use several bytes per character.
     const inquiryUrlencoded = express.urlencoded({ extended: false, limit: '64kb' });
@@ -41,6 +44,7 @@ function registerRoutes(app, { database, env, emailFetch, openaiFetch, encryptio
     // Public intake uses the same per-app workflow as the staff inquiry tools.
     const inquiryWorkflow = registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, sessionSecret, requireLogin });
     registerContentRoutes(app, database, requireLogin);
+    registerProfilePhotoLibrary(app, database, requireLogin);
     registerStaffRoutes(app, { database, env, emailFetch, requireLogin });
     registerFieldRoutes(app, database, requireLogin);
     registerPhotoRoutes(app, database, requireLogin, env.PUBLIC_FIELD_RESULTS === 'true');

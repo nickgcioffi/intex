@@ -47,7 +47,7 @@
           <hr style="margin: 24px 0; border: 0; border-top: 1px solid var(--line);">
         <% } %>
 
-        <% if (pillar.photo) { %>
+        <% if (pillar.photo && canShowPhoto(pillar.photo)) { %>
         <figure style="width: 92%; margin: 0 0 16px;">
           <img
             src="/images/<%= pillar.photo %>.webp"

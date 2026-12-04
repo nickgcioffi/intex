@@ -114,14 +114,16 @@
         </div>
 
         <article class="story-feature">
-          <div class="story-image">
-            <img
-              src="/images/<%= pillar.story.image %>.webp"
-              alt="<%= pillar.story.imageAlt %>"
-              loading="lazy"
-              width="900"
-              height="650">
-          </div>
+          <% if (canShowPhoto(pillar.story.image)) { %>
+            <div class="story-image">
+              <img
+                src="/images/<%= pillar.story.image %>.webp"
+                alt="<%= pillar.story.imageAlt %>"
+                loading="lazy"
+                width="900"
+                height="650">
+            </div>
+          <% } %>
 
           <div class="story-copy">
             <h3><%= pillar.story.title %></h3>

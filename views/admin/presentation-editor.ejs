@@ -3,7 +3,9 @@
 <main id="main" class="shell staff-page">
   <h1>Presentation profiles</h1>
   <p>Published profiles appear in the public project and business listings.</p>
-  <p><a href="/presentation">Browse public profiles</a></p>
+  <p><a href="/presentation">Browse public profiles</a>
+    <% if (canPublish) { %> · <a href="/admin/content-editor/profile-photos">Manage photo consent</a><% } %>
+  </p>
   <% if (result === 'saved' || result === 'published') { %>
     <p role="status" class="staff-notice"><%= result === 'saved' ? 'Draft saved.' : 'Profile published.' %></p>
   <% } %>
@@ -50,7 +52,8 @@
             <fieldset class="profile-editor-group">
               <legend>Profile photo</legend>
               <label class="field">Featured photo
-                <select name="photo" data-profile-photo aria-describedby="profile-photo-help" required>
+                <select name="photo" data-profile-photo aria-describedby="profile-photo-help">
+                  <option value="">No featured photo</option>
                   <% for (const [key, photo] of Object.entries(photos)) { %>
                     <option value="<%= key %>" data-alt="<%= photo.alt %>" <%= values.photo === key ? 'selected' : '' %>><%= photo.label %></option>
                   <% } %>

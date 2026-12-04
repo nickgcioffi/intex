@@ -26,7 +26,7 @@ function createApp({ database, env = process.env, version = release.version, ses
     }
 
     // Serve health checks and static assets before session middleware runs.
-    registerBeforeSession(app, version);
+    registerBeforeSession(app, version, database);
 
     // Production sessions use PostgreSQL unless the caller supplies a session store.
     const store = sessionStore || (sessionReady && production

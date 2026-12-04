@@ -2,8 +2,9 @@ const { rateLimit } = require('express-rate-limit');
 const { attemptWindow, inquiryPages, pillarImpactScopes, impactMetricDefinitions, aboutContentKey,
     businessContentKey } = require('../const');
 const { documents, formatPublicationDate, renderDocument } = require('../content-documents');
-const { pillars: presentationPillars, photos: presentationPhotos, profileImage, profileDate,
+const { pillars: presentationPillars, photos: presentationPhotos, profileImage: catalogPhotoUrl, profileDate,
     presentationProfiles, presentationPoint } = require('../presentation-catalog');
+const { availableProfilePhotos } = require('../profile-photo-consent');
 const { publicFieldEntries } = require('../database');
 const { addCuratedDetailPhoto, publicFieldPhotos } = require('../field-photos');
 const { csrfToken, requireCsrf } = require('../middleware/auth');
@@ -52,6 +53,17 @@ const isPlaceholder = (name, community) => placeholderName.test(name?.trim() || 
 // Register pages and forms that visitors can use without signing in.
 function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResults) {
     app.locals.fieldResultsEmpty = 'No approved field results have been published yet.';
+
+    // Use the same clearance check for profile photos and reused editorial images.
+    async function photoAvailability() {
+        const available = await availableProfilePhotos(database);
+        return key => !Object.hasOwn(presentationPhotos, key) || Object.hasOwn(available, key);
+    }
+
+    async function profileImageFor(profiles) {
+        const canShowPhoto = profiles.length ? await photoAvailability() : () => false;
+        return profile => canShowPhoto(profile.photo) ? catalogPhotoUrl(profile) : null;
+    }
 
     // Summarize approved field activity by program pillar.
     async function loadImpactMetrics() {
@@ -127,7 +139,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
             // Allow the homepage to render during a rolling deploy or reporting outage.
             if (error.code !== '42P01') console.error('Public program outcomes unavailable:', error.name, error.code);
         }
-        res.render('public/index', { outcomes });
+        res.render('public/index', { outcomes, canShowPhoto: await photoAvailability() });
     });
 
     // Load the published About copy. The template supplies defaults when no version is published.
@@ -308,7 +320,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     app.get('/presentation', async (_req, res) => {
         const profiles = await presentationProfiles(database);
         res.set('X-Robots-Tag', 'noindex').render('public/presentation-catalog', {
-            profiles, presentationPillars, profileImage, presentationPhotos, profileDate,
+            profiles, presentationPillars, profileImage: await profileImageFor(profiles), presentationPhotos, profileDate,
         });
     });
 
@@ -318,7 +330,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         const profile = profiles.find(item => item.slug === req.params.slug);
         if (!profile) return res.sendStatus(404);
         res.set('X-Robots-Tag', 'noindex').render('public/presentation-profile', {
-            profile, presentationPillars, profileImage, presentationPhotos, profileDate,
+            profile, presentationPillars, profileImage: await profileImageFor([profile]), presentationPhotos, profileDate,
         });
     });
 
@@ -401,6 +413,8 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
             // A URL with an ID requests a detail page. Look up the matching project or business.
             const point = points.find(item => item.key === `${kind}-${req.params.id}`);
             addCuratedDetailPhoto(point, point?.key);
+            const libraryPhoto = point?.photoUrl?.match(/^\/images\/([a-z0-9-]+)\.webp$/)?.[1];
+            if (libraryPhoto && !(await photoAvailability())(libraryPhoto)) delete point.photoUrl;
             return res.status(mapUnavailable ? 503 : point ? 200 : 404)
                 .render('public/impact-detail', { point, mapUnavailable, demo });
         }
@@ -441,8 +455,8 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     });
 
     // Introduce the three pillars without loading report totals for the overview.
-    app.get('/ourwork', (_req, res) => {
-        res.render('public/ourwork');
+    app.get('/ourwork', async (_req, res) => {
+        res.render('public/ourwork', { canShowPhoto: await photoAvailability() });
     });
 
     // Select a recognized pillar or fall back to Education.
@@ -453,7 +467,9 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         const profiles = (await presentationProfiles(database)).filter(profile => profile.kind === 'project' && profile.pillar === pillarId);
         const report = demo ? null : impactReport(await loadImpactMetrics(), pillarImpactScopes[pillarId]);
         if (demo) res.set('X-Robots-Tag', 'noindex');
-        res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate });
+        const canShowPhoto = await photoAvailability();
+        const profileImage = profile => canShowPhoto(profile.photo) ? catalogPhotoUrl(profile) : null;
+        res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate, canShowPhoto });
     });
 
     // List only university projects marked for public display.
@@ -494,7 +510,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
             profile.kind === 'business' && !names.has(profile.name.toLowerCase()));
         if (profileView) res.set('X-Robots-Tag', 'noindex');
         res.status(visibleBusinesses === null ? 503 : 200).render('public/businesses', {
-            businesses: visibleBusinesses, profiles, profileImage, presentationPhotos, profileDate,
+            businesses: visibleBusinesses, profiles, profileImage: await profileImageFor(profiles), presentationPhotos, profileDate,
         });
     });
 }

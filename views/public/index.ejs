@@ -100,12 +100,14 @@
     <div class="pillar-grid">
       <% homePillars.forEach(pillar => { %>
         <article class="pillar-card" id="<%= pillar.id %>">
-          <img
-            src="/images/<%= pillar.photo %>.webp"
-            alt=""
-            loading="lazy"
-            width="640"
-            height="400">
+          <% if (canShowPhoto(pillar.photo)) { %>
+            <img
+              src="/images/<%= pillar.photo %>.webp"
+              alt=""
+              loading="lazy"
+              width="640"
+              height="400">
+          <% } %>
           <div class="home-pillar-copy">
             <h3><%= pillar.title %></h3>
             <p><%= pillar.description %></p>
@@ -136,9 +138,11 @@
     </div>
 
     <article class="story-feature">
-      <div class="story-image">
-        <img src="/images/srca-water-tank.webp" alt="A group stands beside a water tank in the Solomon Islands" loading="lazy">
-      </div>
+      <% if (canShowPhoto('srca-water-tank')) { %>
+        <div class="story-image">
+          <img src="/images/srca-water-tank.webp" alt="A group stands beside a water tank in the Solomon Islands" loading="lazy">
+        </div>
+      <% } %>
       <div class="story-copy">
         <p class="eyebrow">Basic human needs</p>
         <h2>Clean water and sanitation</h2>

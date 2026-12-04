@@ -83,7 +83,7 @@ function presentationDraft(body, published) {
         if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
         draft[field] = value;
     }
-    if (draft.resultDate < draft.startDate || typeof body.photo !== 'string' || !Object.hasOwn(photos, body.photo)) return null;
+    if (draft.resultDate < draft.startDate || typeof body.photo !== 'string' || (body.photo !== '' && !Object.hasOwn(photos, body.photo))) return null;
     draft.photo = body.photo;
     return draft;
 }
