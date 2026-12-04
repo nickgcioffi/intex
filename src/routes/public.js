@@ -2,6 +2,8 @@ const { rateLimit } = require('express-rate-limit');
 const { attemptWindow, inquiryPages, pillarImpactScopes, impactMetricDefinitions, aboutContentKey,
     businessContentKey } = require('../const');
 const { documents, formatPublicationDate, renderDocument } = require('../content-documents');
+const { pillars: presentationPillars, photos: presentationPhotos, profileImage, profileDate,
+    presentationProfiles, presentationPoint } = require('../presentation-catalog');
 const { publicFieldEntries } = require('../database');
 const { addCuratedDetailPhoto, publicFieldPhotos } = require('../field-photos');
 const { csrfToken, requireCsrf } = require('../middleware/auth');
@@ -276,11 +278,31 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         return res.redirect(303, `${inquiryPage(req)}#inquiry`);
     });
 
+    // Keep the presentation catalog opt-in and available independently of live publishing.
+    app.get('/presentation', async (_req, res) => {
+        const profiles = await presentationProfiles(database);
+        res.set('X-Robots-Tag', 'noindex').render('public/presentation-catalog', {
+            profiles, presentationPillars, profileImage, presentationPhotos, profileDate,
+        });
+    });
+
+    // Open a project or business profile using the same publication shown on the map.
+    app.get('/presentation/:slug', async (req, res) => {
+        const profiles = await presentationProfiles(database);
+        const profile = profiles.find(item => item.slug === req.params.slug);
+        if (!profile) return res.sendStatus(404);
+        res.set('X-Robots-Tag', 'noindex').render('public/presentation-profile', {
+            profile, presentationPillars, profileImage, presentationPhotos, profileDate,
+        });
+    });
+
     // Use approved locations for the live map and sample locations for the demo.
     app.get(['/impactmap', '/impact-map', '/project/:id', '/impact-map/business/:id'], async (req, res) => {
         res.set('Cache-Control', 'no-store');
         const demo = req.query.demo === '1';
-        const points = demo ? [...demoLocations] : [];
+        const catalog = demo && req.params.id === undefined ? await presentationProfiles(database) : [];
+        const points = demo ? (catalog.length ? catalog.map(presentationPoint) : [...demoLocations]) : [];
+        if (demo) res.set('X-Robots-Tag', 'noindex');
         const pointsByEntry = new Map();
         let mapUnavailable = false;
         if (!demo && publishFieldResults && database) {
@@ -378,7 +400,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         res.status(mapUnavailable ? 503 : 200).render('public/impact-map', {
             points: filteredPoints,
             cards: filteredPoints.slice((page - 1) * pageSize, page * pageSize),
-            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar, demo,
+            page, lastPage, pageNumbers, mapUnavailable, pillars, selectedPillar, demo, presentation: Boolean(catalog.length),
         });
     });
 
@@ -393,8 +415,11 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     // Select a recognized pillar or fall back to Education.
     app.get('/pillar/:id', async (req, res) => {
         const pillarId = Object.hasOwn(pillarImpactScopes, req.params.id) ? req.params.id : 'education';
-        const report = impactReport(await loadImpactMetrics(true), pillarImpactScopes[pillarId]);
-        res.render('public/pillar', { pillarId, report });
+        const demo = req.query.demo === '1';
+        const profiles = demo ? (await presentationProfiles(database)).filter(profile => profile.pillar === pillarId) : [];
+        const report = demo ? null : impactReport(await loadImpactMetrics(true), pillarImpactScopes[pillarId]);
+        if (demo) res.set('X-Robots-Tag', 'noindex');
+        res.render('public/pillar', { pillarId, report, profiles, demo, profileImage, presentationPhotos, profileDate });
     });
 
     // List only university projects marked for public display.
@@ -415,7 +440,14 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     });
 
     // Render the public business directory or report that it is temporarily unavailable.
-    app.get('/businesses', async (_req, res) => {
+    app.get('/businesses', async (req, res) => {
+        if (req.query.demo === '1') {
+            const profiles = (await presentationProfiles(database)).filter(profile => profile.kind === 'business');
+            // Use the same directory layout for the presentation without mixing sample and live records.
+            return res.set('X-Robots-Tag', 'noindex').render('public/businesses', {
+                profiles, profileImage, presentationPhotos, profileDate,
+            });
+        }
         if (!publishFieldResults) return res.render('public/businesses', { businesses: [] });
         let businesses = null;
         if (database) {

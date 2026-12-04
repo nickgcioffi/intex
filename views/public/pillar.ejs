@@ -78,10 +78,26 @@
         </div>
       </section>
 
-      <section class="section-tight shell" aria-labelledby="pillar-impact-title">
-  <h2 id="pillar-impact-title">Reported impact</h2>
-  <%- include('../partials/impact-metrics', { report }) %>
-</section>
+      <% if (demo) { %>
+        <section class="section-tight shell" aria-labelledby="pillar-impact-title">
+          <div class="section-head">
+            <h2 id="pillar-impact-title">Projects and results</h2>
+            <a class="text-link" href="/impact-map?demo=1&amp;pillar=<%= encodeURIComponent(pillar.name) %>">View on the Impact Map</a>
+          </div>
+          <% if (!profiles.length) { %><p>No presentation profiles are published for this pillar.</p><% } %>
+          <%- include('../partials/presentation-cards', { profiles: profiles.filter(profile => profile.kind === 'project') }) %>
+          <% const businesses = profiles.filter(profile => profile.kind === 'business'); %>
+          <% if (businesses.length) { %>
+            <h2 class="presentation-subheading">Local businesses</h2>
+            <%- include('../partials/presentation-cards', { profiles: businesses }) %>
+          <% } %>
+        </section>
+      <% } else { %>
+        <section class="section-tight shell" aria-labelledby="pillar-impact-title">
+          <h2 id="pillar-impact-title">Reported impact</h2>
+          <%- include('../partials/impact-metrics', { report }) %>
+        </section>
+      <% } %>
 
 <section class="section shell">
   <div class="opportunity-card">

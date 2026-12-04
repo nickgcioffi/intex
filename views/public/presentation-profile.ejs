@@ -1,0 +1,40 @@
+<%# Display one published profile with a dated result and a link back to its pillar and location. %>
+<%- include('../partials/public-head', { title: profile.name }) %>
+<%- include('../partials/site-header') %>
+<main id="main" class="shell section-tight">
+  <% if (profile.kind === 'business') { %>
+    <a class="button button-outline business-directory-back" href="/businesses?demo=1">See all businesses and jobs</a>
+  <% } %>
+  <div class="presentation-profile">
+    <div>
+      <p class="eyebrow"><%= profile.kind === 'business' ? 'Local business' : presentationPillars[profile.pillar] %></p>
+      <h1><%= profile.name %></h1>
+      <p class="lead"><%= profile.summary %></p>
+      <p><%= profile.community %> · <%= profile.kind === 'business' ? 'Opened' : 'Started' %>
+        <time datetime="<%= profile.startDate %>"><%= profileDate(profile.startDate) %></time></p>
+      <div class="presentation-stat">
+        <strong><%= profile.result.toLocaleString('en-GB') %></strong>
+        <span><%= profile.metric %></span>
+        <small>As of <time datetime="<%= profile.resultDate %>"><%= profileDate(profile.resultDate) %></time></small>
+      </div>
+    </div>
+    <% if (profileImage(profile)) { %>
+      <figure>
+        <img src="<%= profileImage(profile) %>" alt="<%= presentationPhotos[profile.photo].alt %>" width="720" height="480">
+        <figcaption><%= presentationPhotos[profile.photo].label %></figcaption>
+      </figure>
+    <% } %>
+  </div>
+  <div class="presentation-description">
+    <h2>About the <%= profile.kind %></h2>
+    <p><%= profile.description %></p>
+    <h2><%= profile.kind === 'business' ? 'Toward self-sustaining operations' : 'What’s next' %></h2>
+    <p><%= profile.nextStep %></p>
+    <a class="text-link" href="/pillar/<%= profile.pillar %>?demo=1"><%= presentationPillars[profile.pillar] %></a>
+    <span aria-hidden="true"> · </span>
+    <a class="text-link" href="/impact-map?demo=1&amp;pillar=<%= encodeURIComponent(presentationPillars[profile.pillar]) %>#impact-projects">Find it on the map</a>
+  </div>
+</main>
+<%- include('../partials/site-footer') %>
+</body>
+</html>

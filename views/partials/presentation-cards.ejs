@@ -1,0 +1,23 @@
+<%# Each card uses the same published profile, photo and reporting date as the detail page. %>
+<div class="presentation-grid">
+  <% for (const profile of profiles) { %>
+    <article class="presentation-card">
+      <% if (profileImage(profile)) { %>
+        <img src="<%= profileImage(profile) %>" alt="<%= presentationPhotos[profile.photo].alt %>"
+          width="480" height="300" loading="lazy">
+      <% } %>
+      <div class="presentation-card-copy">
+        <p class="presentation-location"><%= profile.community %></p>
+        <h3><%= profile.name %></h3>
+        <p><%= profile.summary %></p>
+        <div class="presentation-stat">
+          <strong><%= profile.result.toLocaleString('en-GB') %></strong>
+          <span><%= profile.metric %></span>
+          <small>As of <time datetime="<%= profile.resultDate %>"><%= profileDate(profile.resultDate) %></time></small>
+        </div>
+        <a class="text-link presentation-profile-link" href="/presentation/<%= profile.slug %>"
+          aria-label="Learn more about <%= profile.name %>"><%= profile.kind === 'business' ? 'View business profile' : 'View project' %></a>
+      </div>
+    </article>
+  <% } %>
+</div>

@@ -3,6 +3,7 @@ const { documents, documentLengthLimit, formatPublicationDate, renderDocument } 
 const { lockActiveAdmin, lockContentActor } = require('../database');
 const { csrfToken, requireCsrf, requireAdmin, canPublishContent } = require('../middleware/auth');
 const { writeAuditEvent } = require('../audit');
+const { photos, profileKey, presentationProfiles, presentationDraft } = require('../presentation-catalog');
 
 // Register the staff screens for editing public copy and managing draft access.
 function registerContentRoutes(app, database, requireLogin) {
@@ -144,6 +145,64 @@ function registerContentRoutes(app, database, requireLogin) {
             }, `Enter document text of up to ${documentLengthLimit.toLocaleString('en')} characters.`);
         });
     }
+
+    // Staff may draft presentation edits. Publishing follows the usual editor and admin roles.
+    const presentationEditor = '/admin/content-editor/presentation';
+    const mayDraftPresentation = user => user.role_name.toLowerCase() === 'staff' || contentPermissions(user).canEdit;
+    const mayViewPresentation = user => mayDraftPresentation(user) || contentPermissions(user).canView;
+
+    app.get(presentationEditor, requireLogin, async (req, res) => {
+        if (!mayViewPresentation(res.locals.user)) return res.sendStatus(403);
+        const profiles = await presentationProfiles(database);
+        const selected = profiles.find(item => item.slug === req.query.profile) || profiles[0];
+        const history = selected ? await database('public_content').where(profileKey(selected.slug))
+            .orderBy('content_version', 'desc').limit(20) : [];
+        const draft = history.find(row => row.publication_status === 'draft');
+        res.render('admin/presentation-editor', {
+            profiles, selected, history, draft, photos, result: req.query.result,
+            values: draft ? JSON.parse(draft.content_body) : selected, csrfToken: csrfToken(req),
+            canEdit: mayDraftPresentation(res.locals.user), canPublish: canPublishContent(res.locals.user),
+        });
+    });
+
+    // Serialize edits per profile and publish only the draft version staff reviewed.
+    app.post(presentationEditor + '/:slug', requireLogin, requireCsrf, async (req, res) => {
+        const { action, draftId } = req.body;
+        const { slug } = req.params;
+        const allowed = action === 'publish' ? canPublishContent : mayDraftPresentation;
+        if (!allowed(res.locals.user)) return res.sendStatus(403);
+        if (!/^[a-z0-9-]{1,80}$/.test(slug)) return res.sendStatus(404);
+        if (action !== 'save' && (action !== 'publish' || !validDraftId(draftId))) return res.sendStatus(400);
+
+        const key = profileKey(slug);
+        const result = await database.transaction(async trx => {
+            const actor = await lockContentActor(trx, req.session.userID);
+            if (!actor || !allowed(actor)) return 403;
+            const first = await trx('public_content').where({ ...key, content_version: 1 }).forUpdate().first();
+            if (!first) return 404;
+
+            if (action === 'save') {
+                const profile = presentationDraft(req.body, JSON.parse(first.content_body));
+                if (!profile) return 400;
+                await saveContentDraft(trx, key, profile.name, JSON.stringify(profile), actor.username);
+                return 'saved';
+            }
+
+            const versions = await publishContentDraft(trx, key, draftId);
+            if (!versions) return 409;
+            await writeAuditEvent(trx, actor.username, {
+                action: 'publish', table: 'public_content', recordKey: slug, field: 'presentation_profile',
+                previous: versions.previous ? JSON.parse(versions.previous.content_body) : null,
+                current: JSON.parse(versions.draft.content_body),
+            });
+            return 'published';
+        });
+        if (typeof result === 'number') {
+            if (result === 400) return res.status(400).send('Check the profile fields and dates, then try again.');
+            return res.sendStatus(result);
+        }
+        res.redirect(303, presentationEditor + '?profile=' + slug + '&result=' + result);
+    });
 
     // Load the selected business and its recent content versions for the editor.
     app.get('/admin/content-editor', requireLogin, requireContentView, async (req, res) => {
