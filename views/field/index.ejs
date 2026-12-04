@@ -1,24 +1,28 @@
 <%# Pass the signed-in account details to the field app for setting up or opening its local vault. -%>
-<%- include('../partials/field-head', { title: 'Field work' }) %>
-    <main class="container py-4 py-sm-5">
-      <div class="col-12 col-sm-8 col-lg-5 mx-auto">
-        <h1 class="h2 mb-4">Field work</h1>
-        <nav class="d-grid gap-3" aria-label="Field work menu">
-          <a class="btn btn-outline-primary btn-lg p-3 text-start" href="/field/new-visit">New Field Visit</a>
-          <a class="btn btn-outline-primary btn-lg p-3 text-start" href="/field/business-report">Business Report</a>
-          <a class="btn btn-outline-primary btn-lg p-3 text-start" href="/field/sync-status">Sync Status</a>
-          <% if (user.can_edit_content) { %>
-            <a class="btn btn-outline-primary btn-lg p-3 text-start" href="/admin/content-editor">Content editor</a>
-          <% } %>
-        </nav>
-        <section class="mt-4" aria-labelledby="offline-setup-heading">
-          <h2 id="offline-setup-heading" class="h5">Offline access</h2>
-          <div data-field-mode="setup" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
-            <p>Preparing local storage…</p>
-          </div>
-        </section>
-        <%- include('../partials/logout', { csrfToken }) %>
-      </div>
+<%- include('../partials/field-head', { title: 'Field work', fieldMenu: true }) %>
+    <main class="field-menu">
+      <header class="field-menu-heading">
+        <img src="/brand/island-sunrise-icon.png" alt="Solomon Rise &amp; Care Association" width="56" height="56">
+        <% if (canOpenDashboard) { %>
+          <a class="field-menu-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
+        <% } %>
+        <h1>Field work</h1>
+      </header>
+      <nav class="field-menu-tools" aria-label="Field work menu">
+        <a class="field-menu-tool" href="/field/new-visit"><strong>New Field Visit</strong><span>Record people served, visit notes, and photos.</span></a>
+        <a class="field-menu-tool" href="/field/business-report"><strong>Business Report</strong><span>Record business activity and results.</span></a>
+        <a class="field-menu-tool" href="/field/sync-status"><strong>Sync Status</strong><span>See which drafts are saved or awaiting sync.</span></a>
+        <% if (user.can_edit_content) { %>
+          <a class="field-menu-tool" href="/admin/content-editor"><strong>Content editor</strong><span>Manage website content.</span></a>
+        <% } %>
+      </nav>
+      <section class="field-menu-offline" aria-labelledby="offline-setup-heading">
+        <h2 id="offline-setup-heading">Offline access</h2>
+        <div data-field-mode="setup" data-account-id="<%= user.user_id %>" data-username="<%= user.username %>">
+          <p>Preparing local storage…</p>
+        </div>
+      </section>
+      <%- include('../partials/logout', { csrfToken }) %>
     </main>
   </body>
 </html>

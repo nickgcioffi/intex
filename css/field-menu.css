@@ -1,0 +1,61 @@
+.field-menu {
+  --field-ink: #193b34;
+  --field-green: #166455;
+  --field-line: #ccd9cf;
+  --field-surface: #fffdfa;
+  box-sizing: border-box;
+  width: min(100%, 58rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 5vw, 3rem);
+  color: var(--field-ink);
+}
+
+.field-menu-page { background: #f3f2eb; }
+
+.field-menu-heading {
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+  margin-bottom: 1.25rem;
+}
+
+.field-menu-heading img { height: auto; }
+.field-menu-heading h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.25rem); }
+.field-menu-back { color: var(--field-green); font-weight: 650; }
+.field-menu-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
+.field-menu-tool, .field-menu-offline {
+  border: 1px solid var(--field-line);
+  border-radius: 1rem;
+  background: var(--field-surface);
+  padding: 1rem;
+}
+.field-menu-tool {
+  display: grid;
+  gap: .25rem;
+  color: var(--field-ink);
+  text-decoration: none;
+}
+.field-menu-tool:hover { background: #e5eee6; }
+.field-menu-tool strong { color: var(--field-green); font-size: 1.12rem; }
+.field-menu-tool span { font-size: .95rem; }
+.field-menu-offline { margin-block: 1rem; padding: clamp(1rem, 4vw, 1.5rem); }
+.field-menu-offline h2 { font-size: 1.3rem; margin: 0 0 .75rem; }
+.field-menu .draft-form > button[type="submit"] {
+  width: fit-content;
+  border-color: var(--field-green);
+  background: var(--field-green);
+  color: #fff;
+}
+.field-menu .draft-form > button[type="submit"]:hover { background: var(--field-ink); }
+.field-menu .account-actions form { margin: 0; }
+.field-menu .account-actions button {
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border: 1px solid var(--field-line);
+  border-radius: 1.5rem;
+  background: var(--field-surface);
+  color: var(--field-ink);
+  font: inherit;
+}
+.field-menu .account-actions button:hover { background: #e5eee6; }
+.field-menu :is(a, button, input):focus-visible { outline: 2px solid var(--field-green); outline-offset: 3px; }
