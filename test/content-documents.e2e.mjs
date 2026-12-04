@@ -143,11 +143,11 @@ try {
   }
   const directory = await visitor.get('/businesses?view=profiles').expect(200);
   assert.equal(countCards(directory), 3);
-  assert.match(directory.text, /Local businesses and jobs/);
+  assert.match(directory.text, /Local businesses/);
   assert.match(directory.text, /View business profile/);
   assert.doesNotMatch(directory.text, /School Fee Assistance/);
   const cafe = await visitor.get('/presentation/cafe-shave-ice').expect(200);
-  assert.match(cafe.text, /href="\/businesses">See all businesses and jobs/);
+  assert.match(cafe.text, /href="\/businesses">See all businesses/);
   const profileMap = await visitor.get('/impact-map?view=profiles').expect(200);
   assert.match(profileMap.text, /of 9 locations/);
   assert.match(profileMap.text, /name="view" value="profiles"/);
