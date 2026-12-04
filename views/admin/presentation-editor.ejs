@@ -10,49 +10,65 @@
   <% if (!selected) { %>
     <p>No profiles have been installed. Apply the presentation catalog seed first.</p>
   <% } else { %>
-    <div class="staff-grid staff-editor-layout">
-      <nav class="staff-panel" aria-label="Project and business profiles">
-        <h2>Profiles</h2>
-        <ul class="staff-business-links">
-          <% for (const profile of profiles) { %>
-            <li><a href="?profile=<%= profile.slug %>" <% if (profile.slug === selected.slug) { %>aria-current="page"<% } %>><%= profile.name %></a></li>
-          <% } %>
-        </ul>
-      </nav>
+    <div class="staff-grid staff-editor-layout profile-editor-layout">
+      <%# Use a server-rendered picker so profile navigation also works without JavaScript. %>
+      <form class="staff-panel staff-form" action="/admin/content-editor/presentation" method="get">
+        <label class="field">Choose a profile
+          <select name="profile">
+            <% for (const profile of profiles) { %>
+              <option value="<%= profile.slug %>" <% if (profile.slug === selected.slug) { %>selected<% } %>><%= profile.name %></option>
+            <% } %>
+          </select>
+        </label>
+        <button class="button button-outline" type="submit">Open profile</button>
+      </form>
       <section class="staff-panel">
         <h2><%= selected.name %></h2>
         <p><a href="/presentation/<%= selected.slug %>">View published profile</a></p>
         <% if (canEdit) { %>
           <form class="staff-form" method="post" action="/admin/content-editor/presentation/<%= selected.slug %>">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <% for (const [field, label, max] of [['name', 'Name', 120], ['community', 'Community', 100], ['summary', 'Short description', 240]]) { %>
-              <label class="field"><%= label %><input name="<%= field %>" maxlength="<%= max %>" value="<%= values[field] %>" required></label>
-            <% } %>
-            <label class="field">Full description<textarea name="description" maxlength="2000" rows="5" required><%= values.description %></textarea></label>
-            <label class="field"><%= selected.kind === 'business' ? 'Progress toward self-sustaining operations' : 'Next steps' %><textarea name="nextStep" maxlength="500" rows="3" required><%= values.nextStep %></textarea></label>
-            <label class="field"><%= selected.kind === 'business' ? 'Opening date' : 'Start date' %><input type="date" name="startDate" value="<%= values.startDate %>" required></label>
-            <label class="field"><%= selected.metric %><input type="number" name="result" value="<%= values.result %>" min="0" max="1000000" step="1" required></label>
-            <label class="field">Result as-of date<input type="date" name="resultDate" value="<%= values.resultDate %>" required></label>
-            <label class="field">Map latitude<input type="number" name="latitude" value="<%= values.latitude %>" min="-90" max="90" step="any" required></label>
-            <label class="field">Map longitude<input type="number" name="longitude" value="<%= values.longitude %>" min="-180" max="180" step="any" required></label>
-            <label class="field">Featured photo
-              <select name="photo" aria-describedby="profile-photo-help" required>
-                <% for (const [key, photo] of Object.entries(photos)) { %>
-                  <option value="<%= key %>" <%= values.photo === key ? 'selected' : '' %>><%= photo.label %></option>
-                <% } %>
-              </select>
-            </label>
-            <p id="profile-photo-help">Choose a photo from the existing library. Save the draft to preview your choice here.</p>
-            <%# Preview the saved photo from the same library used by the published profile. %>
-            <% if (Object.hasOwn(photos, values.photo)) { %>
-              <img src="/images/<%= values.photo %>.webp" alt="<%= photos[values.photo].alt %>" width="200" style="height: auto">
-            <% } %>
+            <fieldset class="profile-editor-group">
+              <legend>Profile details</legend>
+              <% for (const [field, label, max] of [['name', 'Name', 120], ['community', 'Community', 100], ['summary', 'Short description', 240]]) { %>
+                <label class="field"><%= label %><input name="<%= field %>" maxlength="<%= max %>" value="<%= values[field] %>" required></label>
+              <% } %>
+              <label class="field">Full description<textarea name="description" maxlength="2000" rows="5" required><%= values.description %></textarea></label>
+              <label class="field"><%= selected.kind === 'business' ? 'Progress toward self-sustaining operations' : 'Next steps' %><textarea name="nextStep" maxlength="500" rows="3" required><%= values.nextStep %></textarea></label>
+            </fieldset>
+            <fieldset class="profile-editor-group">
+              <legend>Dates and results</legend>
+              <label class="field"><%= selected.kind === 'business' ? 'Opening date' : 'Start date' %><input type="date" name="startDate" value="<%= values.startDate %>" required></label>
+              <label class="field"><%= selected.metric %><input type="number" name="result" value="<%= values.result %>" min="0" max="1000000" step="1" required></label>
+              <label class="field">Result as-of date<input type="date" name="resultDate" value="<%= values.resultDate %>" required></label>
+            </fieldset>
+            <fieldset class="profile-editor-group">
+              <legend>Map location</legend>
+              <label class="field">Map latitude<input type="number" name="latitude" value="<%= values.latitude %>" min="-90" max="90" step="any" required></label>
+              <label class="field">Map longitude<input type="number" name="longitude" value="<%= values.longitude %>" min="-180" max="180" step="any" required></label>
+            </fieldset>
+            <fieldset class="profile-editor-group">
+              <legend>Profile photo</legend>
+              <label class="field">Featured photo
+                <select name="photo" data-profile-photo aria-describedby="profile-photo-help" required>
+                  <% for (const [key, photo] of Object.entries(photos)) { %>
+                    <option value="<%= key %>" data-alt="<%= photo.alt %>" <%= values.photo === key ? 'selected' : '' %>><%= photo.label %></option>
+                  <% } %>
+                </select>
+              </label>
+              <p class="field-hint" id="profile-photo-help">Save a draft to keep your choice. The public photo updates when you publish.</p>
+              <%# Show the saved photo with or without JavaScript. The script previews unsaved selections. %>
+              <% const photo = Object.hasOwn(photos, values.photo) ? photos[values.photo] : null; %>
+              <img class="profile-photo-preview" data-profile-photo-preview width="240" alt="<%= photo ? photo.alt : '' %>"
+                <% if (photo) { %>src="/images/<%= values.photo %>.webp"<% } else { %>hidden<% } %>>
+            </fieldset>
             <button class="button" type="submit" name="action" value="save">Save draft</button>
           </form>
         <% } else { %>
           <p><%= values.summary %></p>
         <% } %>
         <% if (draft && canPublish) { %>
+          <p class="staff-notice profile-publish-note">A saved draft is ready. Publishing replaces the version visitors see.</p>
           <form class="staff-section" method="post" action="/admin/content-editor/presentation/<%= selected.slug %>">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
@@ -70,5 +86,6 @@
     </div>
   <% } %>
 </main>
+<script src="/profile-editor.js" defer></script>
 </body>
 </html>

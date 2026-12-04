@@ -250,3 +250,19 @@
   color: var(--ink);
   font: inherit;
 }
+
+/* Keep the profile picker compact and let fields shrink without horizontal scrolling. */
+.profile-editor-layout { align-items: start; }
+.profile-editor-group {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 12px clamp(12px, 2vw, 20px) 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.profile-editor-group legend { padding-inline: 6px; font-weight: 700; }
+.profile-photo-preview { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.profile-photo-preview[hidden] { display: none; }
+.profile-publish-note { margin-top: 20px; }
