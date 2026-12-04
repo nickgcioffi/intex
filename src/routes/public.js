@@ -5,6 +5,7 @@ const { documents, formatPublicationDate, renderDocument } = require('../content
 const { publicFieldEntries } = require('../database');
 const { addCuratedDetailPhoto, publicFieldPhotos } = require('../field-photos');
 const { csrfToken, requireCsrf } = require('../middleware/auth');
+const { inquiryCountries } = require('../../lib/inquiry-countries');
 const { inquiryTypes, supportTypes, newStatus, limits, validBigintId, inquiryForm, inquiryErrors } = require('../../lib/inquiries');
 const { localDate } = require('../../lib/inquiry-workflow');
 
@@ -214,7 +215,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         const page = inquiryPage(req);
         res.set('Cache-Control', 'no-store');
         return res.status(status).render(`public${page}`, {
-            page, form, pillars, errors, sent, inquiryTypes, supportTypes, limits,
+            page, form, pillars, errors, sent, inquiryTypes, inquiryCountries, supportTypes, limits,
             csrfToken: req.session && pillars.length ? csrfToken(req) : null,
         });
     }
