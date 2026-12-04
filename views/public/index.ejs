@@ -70,7 +70,16 @@
         <div class="metric-grid home-outcome-grid">
           <% for (const outcome of outcomes) { %>
             <div class="metric">
-              <strong><%= number.format(outcome.reported_count) %></strong>
+              <% const count = Number(outcome.reported_count);
+                 const formattedCount = number.format(count); %>
+              <strong>
+                <% if (Number.isSafeInteger(count) && count > 0) { %>
+                  <span class="sr-only"><%= formattedCount %></span>
+                  <bdi aria-hidden="true" data-impact-count="<%= count %>"><%= formattedCount %></bdi>
+                <% } else { %>
+                  <%= formattedCount %>
+                <% } %>
+              </strong>
               <span><%= outcome.label %></span>
               <small><%= outcome.source %> · <time datetime="<%= outcome.month %>"><%= month.format(new Date(outcome.month + '-01T00:00:00Z')) %></time></small>
             </div>

@@ -76,6 +76,40 @@
     window.history.back();
   });
 
+  // Count up once as each live metric comes into view.
+  const impactCounts = document.querySelectorAll('[data-impact-count]');
+  if (impactCounts.length && 'IntersectionObserver' in window) {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const number = new Intl.NumberFormat('en');
+    const duration = 1100;
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(({ intersectionRatio, target }) => {
+        if (intersectionRatio < 0.5) return;
+        observer.unobserve(target);
+        if (reducedMotion.matches) return;
+
+        const finalText = target.textContent;
+        const value = Number(target.dataset.impactCount);
+        const start = performance.now();
+        const tick = (now) => {
+          const progress = Math.max(0, (now - start) / duration);
+          if (progress >= 1 || reducedMotion.matches) {
+            target.textContent = finalText;
+            return;
+          }
+
+          const eased = 1 - (1 - progress) ** 3;
+          target.textContent = number.format(Math.floor(value * eased));
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+    }, { threshold: 0.5 });
+
+    impactCounts.forEach((count) => observer.observe(count));
+  }
+
   // Track which pillar card is closest to the current scroll position.
   const pillarGrid = document.querySelector('.home-pillars .pillar-grid');
   if (pillarGrid) {
