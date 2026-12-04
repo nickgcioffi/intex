@@ -1,4 +1,4 @@
-<%# Share page metadata, field styles, and browser scripts across field pages. -%>
+<%# Share metadata, styles, and browser scripts across field pages. -%>
 <!doctype html>
 <html lang="en">
   <head>
@@ -7,21 +7,26 @@
     <meta name="theme-color" content="#193b34">
     <title><%= title %> | SR&amp;C Field Work</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css"
-      integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wv9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
+      integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link rel="manifest" href="/field/manifest.json">
     <link rel="apple-touch-icon" sizes="180x180" href="/field/icons/apple-touch-icon.png">
     <link rel="stylesheet" href="/field/offline/styles.css">
     <script src="/field/register-sw.js" defer></script>
     <script type="module" src="/field/field-app.mjs"></script>
     <link rel="stylesheet" href="/css/typography.css">
+    <% if (typeof fieldMenu !== 'undefined' && fieldMenu) { %>
+      <link rel="stylesheet" href="/css/field-menu.css">
+    <% } %>
   </head>
-  <body class="field-app">
+  <body class="field-app<%= typeof fieldMenu !== 'undefined' && fieldMenu ? ' field-menu-page' : '' %>">
     <header class="field-topbar">
       <div class="field-topbar-inner">
         <a class="field-brand" href="/field/">
           <span class="field-brand-mark" aria-hidden="true">SR&amp;C</span>
           <span><strong>SR&amp;C Field</strong><small>Solomon Islands</small></span>
         </a>
-        <a class="field-home-link" href="/field/">Field home</a>
+        <% if (typeof fieldMenu === 'undefined' || !fieldMenu) { %>
+          <a class="field-home-link" href="/field/">Field home</a>
+        <% } %>
       </div>
     </header>

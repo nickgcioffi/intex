@@ -1,31 +1,39 @@
 <%# Pass the signed-in account details to the field app for setting up or opening its local vault. -%>
-<%- include('../partials/field-head', { title: 'Field work' }) %>
-<main class="field-shell field-home">
-  <section class="field-welcome" aria-labelledby="field-home-title">
+<%- include('../partials/field-head', { title: 'Field work', fieldMenu: true }) %>
+<main class="field-menu field-shell field-home">
+  <header class="field-menu-heading field-welcome">
+    <% if (canOpenDashboard) { %>
+      <a class="field-menu-back" href="/dashboard"><span aria-hidden="true">←</span> Staff dashboard</a>
+    <% } %>
     <p class="field-eyebrow">Field updates</p>
     <h1 id="field-home-title">What would you like to record?</h1>
     <p>Choose one task. Your work can be saved on this phone when there is no signal.</p>
-  </section>
+  </header>
+
   <p class="field-connection" data-connection-status role="status" aria-live="polite">Checking connection…</p>
-  <nav class="field-task-list" aria-label="Field work tasks">
-    <a class="field-task" href="/field/new-visit">
+
+  <nav class="field-menu-tools field-task-list" aria-label="Field work tasks">
+    <a class="field-menu-tool field-task" href="/field/new-visit">
       <span class="field-task-number field-task-number-gold" aria-hidden="true">01</span>
       <span class="field-task-copy"><strong>Record a visit</strong><span>Share an update about a project or community activity.</span></span>
       <span class="field-task-arrow" aria-hidden="true">›</span>
     </a>
-    <a class="field-task" href="/field/business-report">
+    <a class="field-menu-tool field-task" href="/field/business-report">
       <span class="field-task-number field-task-number-light" aria-hidden="true">02</span>
       <span class="field-task-copy"><strong>Update a business</strong><span>Record jobs, hours worked, and monthly sales.</span></span>
       <span class="field-task-arrow" aria-hidden="true">›</span>
     </a>
-    <a class="field-task" href="/field/sync-status">
+    <a class="field-menu-tool field-task" href="/field/sync-status">
       <span class="field-task-number" aria-hidden="true">03</span>
       <span class="field-task-copy"><strong>Saved work and sending</strong><span>Check what is saved on this phone or waiting to send.</span></span>
       <span class="field-task-arrow" aria-hidden="true">›</span>
     </a>
-    <% if (user.can_edit_content) { %><a class="field-content-link" href="/admin/content-editor">Open the content editor</a><% } %>
+    <% if (user.can_edit_content) { %>
+      <a class="field-menu-tool field-content-link" href="/admin/content-editor"><strong>Content editor</strong><span>Manage website content.</span></a>
+    <% } %>
   </nav>
-  <section class="field-offline-card" aria-labelledby="offline-setup-heading">
+
+  <section class="field-menu-offline field-offline-card" aria-labelledby="offline-setup-heading">
     <div class="field-offline-copy">
       <p class="field-eyebrow">Use this phone without signal</p>
       <h2 id="offline-setup-heading">Offline access</h2>
@@ -35,6 +43,7 @@
       <p>Preparing secure offline access…</p>
     </div>
   </section>
+
   <details class="field-account">
     <summary>Account and password</summary>
     <%- include('../partials/logout', { csrfToken }) %>

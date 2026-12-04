@@ -119,3 +119,27 @@ test('impact map keeps all approved pins while showing three unique projects per
   assert.match(last.text, /<h3>Project 10<\/h3>/);
   assert.doesNotMatch(last.text, /aria-label="Next page"/);
 });
+
+test('inquiry forms offer a country dropdown and retain the selection on errors', async t => {
+  const database = knex({ client: 'pg' });
+  t.after(() => database.destroy());
+  t.mock.method(database.client, 'acquireConnection', async () => ({}));
+  t.mock.method(database.client, 'releaseConnection', async () => {});
+  t.mock.method(database.client, '_query', async (_connection, query) => {
+    assert.match(query.sql, /from "pillars"/);
+    query.response = { command: 'SELECT', rows: [{ pillar_id: 1, name: 'Education' }] };
+    return query;
+  });
+
+  const agent = request.agent(createApp({ database, env: { SESSION_SECRET: 'test-secret' } }));
+  for (const route of ['/contact', '/getinvolved']) {
+    const page = await agent.get(route).expect(200);
+    assert.match(page.text, /<select id="inquiry-country" name="country" autocomplete="country-name" required>/);
+    for (const country of ['Solomon Islands', 'Australia', 'United States']) {
+      assert.ok(page.text.includes(`<option value="${country}"`));
+    }
+    const csrf = page.text.match(/name="_csrf" value="([^"]+)"/)[1];
+    const invalid = await agent.post(route).type('form').send({ _csrf: csrf, country: 'Solomon Islands' }).expect(400);
+    assert.match(invalid.text, /<option value="Solomon Islands" selected>/);
+  }
+});

@@ -196,7 +196,7 @@ try {
     await guestPage.fill('[name=first_name]', form.first_name);
     await guestPage.fill('[name=last_name]', form.last_name);
     await guestPage.fill('[name=email]', form.email);
-    await guestPage.fill('[name=country]', form.country);
+    await guestPage.selectOption('[name=country]', form.country);
     await guestPage.selectOption('#support', form.support);
     for (const pillar of pillars) await guestPage.locator(`[name=pillars][value="${pillar.pillar_id}"]`).check();
     await guestPage.fill('#message', form.message);

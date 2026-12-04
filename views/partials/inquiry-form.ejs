@@ -34,13 +34,22 @@
       ['phone', 'Phone number', 'tel', false, 'tel'],
       ['organization', 'Organization', 'organization', false, 'text'],
       ['role', 'Role', 'organization-title', false, 'text'],
-      ['country', 'Country', 'country-name', true, 'text'],
+      ['country', 'Country', 'country-name', true, 'select'],
       ['state', 'State or province', 'address-level1', false, 'text'],
     ]) { %>
       <div class="field">
         <label for="inquiry-<%= name %>"><%= label %> <% if (required) { %><%- requiredMark %><% } %></label>
-        <input id="inquiry-<%= name %>" name="<%= name %>" type="<%= type %>" autocomplete="<%= autocomplete %>"
-          maxlength="<%= limits[name] %>" value="<%= form[name] %>" <%= required ? 'required' : '' %>>
+        <% if (type === 'select') { %>
+          <select id="inquiry-country" name="country" autocomplete="country-name" required>
+            <option value="">Choose a country</option>
+            <% for (const country of inquiryCountries) { %>
+              <option value="<%= country %>" <%= form.country === country ? 'selected' : '' %>><%= country %></option>
+            <% } %>
+          </select>
+        <% } else { %>
+          <input id="inquiry-<%= name %>" name="<%= name %>" type="<%= type %>" autocomplete="<%= autocomplete %>"
+            maxlength="<%= limits[name] %>" value="<%= form[name] %>" <%= required ? 'required' : '' %>>
+        <% } %>
       </div>
     <% } %>
 

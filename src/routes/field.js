@@ -10,7 +10,10 @@ function registerFieldRoutes(app, database, requireLogin) {
     // Open the field app at its canonical URL and supply a form token for this session.
     app.get('/field', requireLogin, requireFieldAccess, (req, res) => {
         if (req.path !== '/field/') return res.redirect('/field/');
-        res.render('field/index', { csrfToken: csrfToken(req) });
+        res.render('field/index', {
+            csrfToken: csrfToken(req),
+            canOpenDashboard: staffRoles.includes(res.locals.user.role_name.toLowerCase()),
+        });
     });
 
     // Open the editor for a new field visit.
