@@ -23,6 +23,7 @@ let started = false, db, server, context, page;
 const staffName = 'fictional-river';
 const adminName = 'fictional-admin';
 const password = 'fictional-login-password';
+const staffPassword = 'fictional-river-chosen-password';
 const passphrase = 'fictional offline passphrase';
 try {
   pg('initdb', ['-D', cluster, '-U', 'field_test', '-A', 'trust', '--no-locale', '--encoding=UTF8']);
@@ -31,7 +32,8 @@ try {
   started = true;
   db = knex({ client: 'pg', connection: { host: socket, database: 'postgres', user: 'field_test' } });
   for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql', 'sql/intex_content_editor_access.sql',
-    'sql/intex_password_reset_requests.sql', 'test/field-schema.sql', 'sql/intex_field_sync_migration.sql',
+    'sql/intex_password_reset_requests.sql', 'sql/intex_account_password_links.sql',
+    'test/field-schema.sql', 'sql/intex_field_sync_migration.sql',
     'sql/intex_inquiry_triage.sql', 'sql/intex_field_photo_consent.sql']) {
     await db.raw(await readFile(file, 'utf8'));
   }
@@ -95,18 +97,40 @@ try {
   async function unlock() {
     if (await page.locator('#offline-username').count()) await page.fill('#offline-username', staffName);
     await page.fill('#offline-passphrase', passphrase);
-    await page.locator('button', { hasText: 'Unlock drafts' }).click();
+    await page.getByRole('button', { name: 'Open saved work' }).click();
   }
-  let staffPassword;
+  async function finishMfa(recovery) {
+    const code = recovery || await generate({ secret: await page.locator('#setup-key').textContent() });
+    await page.locator('[name=mfa_code]').fill(code);
+    await page.locator('form button').click();
+  }
   async function login(recovery, username = staffName, loginPassword = staffPassword) {
     await visit('/login');
     await page.fill('#username', username);
     await page.fill('#password', loginPassword);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL('**/mfa');
-    const code = recovery || await generate({ secret: await page.locator('#setup-key').textContent() });
-    await page.locator('[name=mfa_code]').fill(code);
-    await page.locator('form button').click();
+    await finishMfa(recovery);
+  }
+  // Follow the simulated setup email and submit a recipient-chosen password in Chromium.
+  function setupLink(email) {
+    assert.doesNotMatch(email.text, /^Password:/m);
+    const url = new URL(email.text.match(/https?:\/\/[^\s]+/)[0]);
+    assert.equal(url.origin + url.pathname, `${origin}/setup-account`);
+    assert.equal(url.search, '');
+    assert.match(url.hash, /^#token=[A-Za-z0-9_-]{43}$/);
+    return url;
+  }
+  async function setupPassword(url, chosenPassword) {
+    const response = await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+    assert.equal(response.headers()['referrer-policy'], 'no-referrer');
+    assert.match(response.headers()['cache-control'], /no-store/);
+    await page.waitForURL(`${origin}/setup-account`);
+    await page.fill('#new-password', chosenPassword);
+    await page.fill('#confirm-password', chosenPassword);
+    await page.getByRole('button', { name: 'Save password' }).click();
+    await page.waitForURL('**/mfa');
+    assert.equal((await context.request.get(`${origin}/dashboard`, { maxRedirects: 0 })).headers().location, '/login');
   }
   let user;
   // Send an API request with the current browser session for setup or assertions.
@@ -343,6 +367,8 @@ try {
     await visit('/admin/inquiries');
     await page.getByText('Staff edited or rejected 4 of 6 reviewed AI recommendations').waitFor();
     assert.equal(await db('inquiry_email_outbox').where({ ...id, kind: 'response' }).first(), undefined);
+    // Put the inquiry back in an early status so the accepted email advances it.
+    assert.equal((await triagePost(detail, { status: 'New', owner: adminName, notes: crm.internal_notes })).status(), 303);
     const send = { review_id: String(review.review_id), confirm: 'yes' };
     assert.equal((await triagePost(detail + '/send-response', { ...send, confirm: '' })).status(), 400);
     await Promise.all([triagePost(detail + '/send-response', send), triagePost(detail + '/send-response', send)]);
@@ -360,6 +386,12 @@ try {
     assert.equal(accepted.state, 'accepted');
     assert.equal(accepted.approved_by, adminName);
     assert.ok((await db('crm').where(id).first()).last_contacted);
+    const statusEvents = await db('audit_history').where({ staff_username: adminName, affected_table: 'crm',
+      affected_record_key: String(id.inquiry_id), action: 'update', affected_field: 'status' });
+    const responseEvents = statusEvents.filter(event => JSON.parse(event.new_value)?.source === 'approved_response');
+    assert.equal(responseEvents.length, 1);
+    assert.ok(responseEvents[0].timestamp);
+    assert.equal(JSON.parse(responseEvents[0].new_value).status, 'Contacted');
     await db('inquiry_email_outbox').where({ email_id: accepted.email_id }).update({ check_after: db.fn.now() });
     await processQueue();
     assert.equal((await db('inquiry_email_outbox').where({ email_id: accepted.email_id }).first()).provider_event, 'delivered');
@@ -380,6 +412,8 @@ try {
     await db('crm').where(secondId).delete();
     assert.equal((await triagePost(secondDetail + '/record-response')).status(), 303);
     assert.equal((await db('crm').where(secondId).first()).status, 'Contacted');
+    assert.ok(await db('audit_history').where({ staff_username: adminName, affected_table: 'crm',
+      affected_record_key: String(secondId.inquiry_id), action: 'record_response', affected_field: 'last_contacted' }).first());
     await page.goto(secondDetail);
     assert.equal(await page.getByText('Awaiting a staff response for at least five business days.').count(), 0);
     await db('crm').where(secondId).update({ assigned_staff_username: null });
@@ -425,21 +459,20 @@ try {
   await page.fill('#staff-email', staffForm.email);
   await page.selectOption('#staff-role', staffForm.role_id);
   await page.getByRole('button', { name: 'Create staff account' }).click();
-  await page.getByRole('status').filter({ hasText: 'The credentials email was queued' }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'The setup invitation was queued' }).waitFor();
   const staffEmail = emails.at(-1);
   assert.equal(staffEmail.url, 'https://api.resend.com/emails');
   assert.equal(staffEmail.method, 'POST');
   assert.equal(staffEmail.authorization, 'Bearer fake-resend-key');
   assert.deepEqual(staffEmail.to, [staffForm.email]);
   assert.equal(staffEmail.from, 'INTEX <admin@solomonrc.org>');
-  assert.match(staffEmail.text, /Username: fictional-river\n/);
-  staffPassword = staffEmail.text.match(/Password: ([\w-]{32})\n/)[1];
-  assert.equal((await page.content()).includes(staffPassword), false);
+  const staffSetupUrl = setupLink(staffEmail);
+  assert.ok(!(await page.content()).includes(staffSetupUrl.hash));
   const loginAccount = await db('users').where({ username: staffName }).first();
   user = { user_id: loginAccount.user_id };
   assert.equal(loginAccount.role_id, role.role_id);
   assert.equal(loginAccount.can_edit_content, false);
-  assert.equal(await bcrypt.compare(staffPassword, loginAccount.password_hash), true);
+  assert.equal(loginAccount.password_hash, null);
   const profile = await db('staff').where({ username: staffName }).first();
   assert.equal(profile.is_active, true);
   assert.equal(profile.password_hash, null);
@@ -463,11 +496,13 @@ try {
   assert.equal((await postStaff('', newAdmin)).status(), 303);
   assert.equal((await db('users').where({ username: newAdmin.username }).first()).role_id, admin.role_id);
   assert.deepEqual(emails.at(-1).to, [newAdmin.email]);
-  const newAdminPassword = emails.at(-1).text.match(/Password: ([\w-]{32})\n/)[1];
-  assert.notEqual(newAdminPassword, staffPassword);
+  const newAdminSetupUrl = setupLink(emails.at(-1));
+  assert.notEqual(newAdminSetupUrl.hash, staffSetupUrl.hash);
   const originalAdminCookies = await context.cookies();
   await context.clearCookies();
-  await login(undefined, newAdmin.username, newAdminPassword);
+  await setupPassword(newAdminSetupUrl, 'fictional-admin-chosen-password');
+  assert.equal((await context.request.get(`${origin}/staff`, { maxRedirects: 0 })).headers().location, '/login');
+  await finishMfa();
   assert.equal((await visit('/staff')).status(), 200);
   const rows = page.getByRole('row');
   assert.match(await rows.filter({ hasText: 'admin@example.invalid' }).first().textContent(), /Yes/);
@@ -523,7 +558,9 @@ try {
   console.log('PASS staff directory filters, edits, re-enrollment, session revocation, and deletion safeguards');
 
   await context.clearCookies();
-  await login();
+  await setupPassword(staffSetupUrl, staffPassword);
+  await finishMfa();
+  assert.equal(await bcrypt.compare(staffPassword, (await db('users').where(user).first()).password_hash), true);
   const recovery = await page.locator('code.text-break').allTextContents();
   assert.equal(recovery.length, 8);
   assert.equal((await context.request.get(origin + '/admin/inquiries')).status(), 403);
@@ -532,14 +569,18 @@ try {
   assert.equal((await context.request.get(staffAccountsUrl)).status(), 403);
   assert.equal((await postStaff('', staffForm)).status(), 403);
   assert.equal((await postStaff('/profile', { existing_username: adminName })).status(), 403);
-  console.log('PASS admin created logins with emailed credentials, linked existing profiles, and verified rollback, MFA, and authorization');
+  console.log('PASS admin created logins by invitation, linked existing profiles, and verified rollback, MFA, and authorization');
+  // A returning device can have the previous static cache before the fixed worker installs.
+  await page.evaluate(() => caches.open('src-field-v8').then(() => undefined));
   await visit('/field/');
   await page.fill('#offline-passphrase', passphrase);
   await page.fill('#confirm-passphrase', passphrase);
-  await page.getByRole('button', { name: 'Set up offline access' }).click();
+  await page.getByRole('button', { name: 'Create offline access' }).click();
   await message('References updated');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  assert.deepEqual(await page.evaluate(async () => (await caches.keys()).filter(key => key.startsWith('src-field-'))),
+    ['src-field-v9']);
   await context.setOffline(true);
   await visit('/field/new-visit');
   await unlock();
@@ -630,7 +671,12 @@ try {
   });
   assert.ok(storage.rows.every(row => row.ciphertext));
   assert.doesNotMatch(JSON.stringify(storage.rows), /fictional|Fictional|csrfToken|data:image|passphrase/);
-  assert.ok(storage.paths.every(url => url.startsWith('/field/offline/') || url.endsWith('.mjs')));
+  assert.deepEqual(storage.paths.sort(), [
+    '/brand/island-sunrise-icon.png', '/css/field-menu.css', '/css/typography.css',
+    '/field/field-app.mjs', '/field/field-db.mjs', '/field/field-sync.mjs',
+    '/field/offline/business-report.html', '/field/offline/new-visit.html', '/field/offline/offline.html',
+    '/field/offline/styles.css', '/field/offline/sync-conflict.html', '/field/offline/sync-status.html',
+  ]);
   console.log('PASS offline creation with photo, closed browser, reopened encrypted vault offline');
 
   // A database-side photo failure after inserting the entry must roll back both.
@@ -817,12 +863,13 @@ try {
   }
   const noProjects = ['0', null];
   const noBusinesses = [['0', null], ['—', null], ['0', null]];
-  const emptyHome = await checkHomeMetrics([noProjects, ...noBusinesses]);
-  assert.match(emptyHome, /No visits recorded/);
-  assert.match(emptyHome, /No dated headcounts recorded/);
-  const emptyOverview = await checkMetrics('/ourwork', [noProjects, noProjects, noProjects, ...noBusinesses]);
+  const noPublishedResults = /Results will appear here as the association verifies and publishes field reports\./;
+  const emptyHome = await checkHomeMetrics([]);
+  assert.match(emptyHome, noPublishedResults);
+  const emptyOverview = await checkMetrics('/ourwork', []);
+  assert.match(emptyOverview, noPublishedResults);
   assert.deepEqual(pillarDates(emptyOverview), []);
-  assert.match(await checkPillarMetrics('education', null, [noProjects]), /No visits recorded/);
+  assert.match(await checkPillarMetrics('education', null, []), noPublishedResults);
   assert.doesNotMatch(await (await context.request.get(origin + '/impact-map')).text(), /Fictional River Orchard/);
   await db('users').where(user).update({ role_id: admin.role_id });
   // A legacy entry without a sync ID must stay out of both the metric and the queue.
@@ -838,8 +885,8 @@ try {
   await db('field_entries').where(legacy).del();
   await checkHomeMetrics([['1', visitDate], ...noBusinesses]);
   assert.match(await checkPillarMetrics('education', visitDate, [['1', null]]), /Nov 1, 2026/);
-  await checkPillarMetrics('basic-needs', null, [noProjects]);
-  await checkPillarMetrics('job-creation', null, [noProjects, ...noBusinesses]);
+  assert.match(await checkPillarMetrics('basic-needs', null, []), noPublishedResults);
+  assert.match(await checkPillarMetrics('job-creation', null, []), noPublishedResults);
   assert.match(await (await context.request.get(origin + '/impact-map')).text(), /Fictional River Orchard/);
   assert.equal((await context.request.get(origin + photo.file_location)).status(), 200);
   assert.equal((await db('media').first()).publication_status, 'unpublished');
@@ -871,7 +918,7 @@ try {
   const zeroDate = '2026-11-10';
   const zeroReport = await report(zeroDate, 0);
   await checkHomeMetrics([projects, ...noBusinesses]);
-  await checkPillarMetrics('job-creation', null, [noProjects, ...noBusinesses]);
+  assert.match(await checkPillarMetrics('job-creation', null, []), noPublishedResults);
   await reviewEntry(zeroReport);
   await checkHomeMetrics([projects, ['1', zeroDate], ['0', zeroDate], ['1', zeroDate]]);
   await checkPillarMetrics('job-creation', zeroDate, [noProjects, ['1', zeroDate], ['0', zeroDate], ['1', zeroDate]]);
@@ -911,10 +958,10 @@ try {
   const submitVisit = (project_id, date, consent_recorded = true) =>
     submitEntry({ entry_type: 'field_visit', project_id, date, people_served: 25, consent_recorded });
   const rejectedVisit = await submitVisit(waterProject, '2026-11-20');
-  await checkPillarMetrics('basic-needs', null, [noProjects]);
+  assert.match(await checkPillarMetrics('basic-needs', null, []), noPublishedResults);
   await reviewEntry(rejectedVisit, 'rejected');
   await reviewEntry(await submitVisit(waterProject, '2026-11-21', false));
-  await checkPillarMetrics('basic-needs', null, [noProjects]);
+  assert.match(await checkPillarMetrics('basic-needs', null, []), noPublishedResults);
 
   const waterDate = '2026-11-03';
   await reviewEntry(await submitVisit(waterProject, waterDate));
@@ -1189,7 +1236,7 @@ try {
   await visit('/field/');
   await page.fill('#offline-passphrase', 'second fictional passphrase');
   await page.fill('#confirm-passphrase', 'second fictional passphrase');
-  await page.getByRole('button', { name: 'Set up offline access' }).click();
+  await page.getByRole('button', { name: 'Create offline access' }).click();
   await message('References updated');
   await page.getByText('No entries on this device').waitFor();
   await visit('/field/offline/sync-status.html');
@@ -1202,6 +1249,7 @@ try {
   const beforeMfa = await db('user_mfa').where({ user_id: secondID }).first();
   await visit('/field/');
   assert.equal((await context.request.post(origin + '/change-password', { form: { email: 'wrong@example.invalid' } })).status(), 403);
+  await page.getByText('Account and password', { exact: true }).click();
   await page.getByRole('button', { name: 'Change password' }).click();
   await page.getByRole('status').filter({ hasText: 'Check your account email' }).waitFor();
   const resetEmail = emails.at(-1);
@@ -1223,7 +1271,11 @@ try {
   const changePassword = (form) => context.request.post(origin + '/reset-password', { form, maxRedirects: 0 });
   const details = { _csrf: resetCsrf, token: resetToken, password: newPassword, password_confirmation: newPassword };
   assert.equal((await changePassword({ ...details, token: resetToken.slice(0, -1) + (resetToken.endsWith('x') ? 'y' : 'x') })).status(), 400);
-  assert.equal((await changePassword({ ...details, token: resetToken.replace(/\.\d{13}\./, '.1000000000000.') })).status(), 400);
+  const resetLink = db('account_password_links').where({ user_id: secondID, purpose: 'reset' });
+  const { expires_at: resetExpiry } = await resetLink.clone().first('expires_at');
+  await resetLink.clone().update({ expires_at: db.raw("now() - interval '1 second'") });
+  assert.equal((await changePassword(details)).status(), 400);
+  await resetLink.clone().update({ expires_at: resetExpiry });
   assert.equal((await changePassword({ ...details, password_confirmation: 'does not match' })).status(), 400);
   await page.fill('#new-password', newPassword);
   await page.fill('#confirm-password', newPassword);

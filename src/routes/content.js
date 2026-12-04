@@ -2,6 +2,7 @@ const { fieldRoles, businessContentKey, aboutContentKey } = require('../const');
 const { documents, documentLengthLimit, formatPublicationDate, renderDocument } = require('../content-documents');
 const { lockActiveAdmin, lockContentActor } = require('../database');
 const { csrfToken, requireCsrf, requireAdmin, canPublishContent } = require('../middleware/auth');
+const { writeAuditEvent } = require('../audit');
 
 // Register the staff screens for editing public copy and managing draft access.
 function registerContentRoutes(app, database, requireLogin) {
@@ -217,13 +218,20 @@ function registerContentRoutes(app, database, requireLogin) {
         if (!/^[1-9][0-9]{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647
             || !['grant', 'revoke'].includes(req.body.action)) return res.sendStatus(400);
         const changed = await database.transaction(async trx => {
-            if (!await lockActiveAdmin(trx, req.session.userID)) return false;
+            const admin = await lockActiveAdmin(trx, req.session.userID);
+            if (!admin) return false;
             const account = await trx('users').join('roles', 'roles.role_id', 'users.role_id')
                 .where({ 'users.user_id': req.params.id, 'users.is_active': true })
-                .whereIn(trx.raw('lower(roles.role_name)'), fieldRoles).forUpdate().first('users.user_id');
+                .whereIn(trx.raw('lower(roles.role_name)'), fieldRoles).forUpdate('users')
+                .first('users.user_id', 'users.can_edit_content');
             if (!account) return false;
-            await trx('users').where({ user_id: account.user_id })
-                .update({ can_edit_content: req.body.action === 'grant' });
+            const allowed = req.body.action === 'grant';
+            if (account.can_edit_content === allowed) return true;
+            await trx('users').where({ user_id: account.user_id }).update({ can_edit_content: allowed });
+            await writeAuditEvent(trx, admin.username, {
+                action: req.body.action, table: 'users', recordKey: account.user_id, field: 'can_edit_content',
+                previous: { allowed: account.can_edit_content === true }, current: { allowed },
+            });
             return true;
         });
         if (!changed) return res.sendStatus(403);

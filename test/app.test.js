@@ -96,8 +96,8 @@ test('impact map keeps all approved pins while showing three unique projects per
   t.mock.method(database.client, 'acquireConnection', async () => ({}));
   t.mock.method(database.client, 'releaseConnection', async () => {});
   t.mock.method(database.client, '_query', async (_connection, query) => {
-    assert.match(query.sql, /"entry"\."review_status" = \$1 and "entry"\."consent_recorded" = \$2/);
-    assert.deepEqual(query.bindings, ['approved', true, -90, 90, -180, 180]);
+    assert.match(query.sql, /"entry"\."review_status" = \$\d+ and "entry"\."consent_recorded" = \$\d+/);
+    assert.deepEqual(query.bindings.slice(-6), ['approved', true, -90, 90, -180, 180]);
     query.response = { command: 'SELECT', rows };
     return query;
   });

@@ -20,6 +20,12 @@
     <p class="staff-notice staff-notice-error" role="alert">Could not queue the password reset email. The request is still pending.</p>
   <% } else if (result === 'reset-request-unavailable') { %>
     <p class="staff-notice staff-notice-warning" role="alert">This account no longer has an active password reset request.</p>
+  <% } else if (result === 'invitation-sent') { %>
+    <p class="staff-notice" role="status">New setup invitation queued. Earlier setup links are invalid.</p>
+  <% } else if (result === 'invitation-email-failed') { %>
+    <p class="staff-notice staff-notice-error" role="alert">Could not queue a new setup invitation. Try again.</p>
+  <% } else if (result === 'invitation-unavailable') { %>
+    <p class="staff-notice staff-notice-warning" role="alert">This account is inactive or already has a password.</p>
   <% } %>
 
   <div class="staff-filter">
@@ -60,6 +66,7 @@
             <td role="cell">
               <span class="staff-mobile-label" aria-hidden="true">Staff type</span><%= staffRoleLabel(account.role_name) %>
               <% if (!account.is_active) { %><span class="staff-status staff-status-muted">Inactive</span><% } %>
+              <% if (account.setup_pending) { %><span class="staff-status staff-status-pending">Setup pending</span><% } %>
             </td>
             <td role="cell"><span class="staff-mobile-label" aria-hidden="true">MFA enabled</span><span class="staff-status<%= account.mfa_enabled ? '' : ' staff-status-muted' %>"><%= account.mfa_enabled ? 'Yes' : 'No' %></span></td>
             <td role="cell">
@@ -69,8 +76,16 @@
             <td role="cell">
               <div class="staff-actions">
                 <a href="/staff/<%= account.user_id %>/edit" class="button button-quiet button-small">Edit</a>
-                <a href="/staff/<%= account.user_id %>/reset-mfa" class="button button-quiet button-small">Reset MFA</a>
-                <% if (account.is_active && account.password_reset_requested_at) { %>
+                <% if (!account.setup_pending) { %>
+                  <a href="/staff/<%= account.user_id %>/reset-mfa" class="button button-quiet button-small">Reset MFA</a>
+                <% } %>
+                <% if (account.is_active && account.setup_pending) { %>
+                  <form action="/staff/<%= account.user_id %>/reissue-invitation" method="post">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <input type="hidden" name="role" value="<%= role %>">
+                    <button type="submit" class="button button-small">Resend setup invitation</button>
+                  </form>
+                <% } else if (account.is_active && account.password_reset_requested_at) { %>
                   <form action="/staff/<%= account.user_id %>/send-password-reset" method="post">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="role" value="<%= role %>">

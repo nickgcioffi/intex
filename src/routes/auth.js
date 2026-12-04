@@ -3,16 +3,15 @@ const bcrypt = require('bcrypt');
 const { rateLimit } = require('express-rate-limit');
 const { generateSecret, generateURI, verify } = require('otplib');
 const QRCode = require('qrcode');
-const { randomBytes, timingSafeEqual } = require('node:crypto');
-const { challengeLifetime, attemptWindow, attemptLimit, passwordResetLifetime, cookieName } = require('../const');
-const { encryptSecret, decryptSecret, recoveryHash, mfaEnrollmentId, passwordVersion, passwordResetSignature,
-    validStaffId, sendAccountEmail } = require('../account');
+const { randomBytes } = require('node:crypto');
+const { challengeLifetime, attemptWindow, attemptLimit, cookieName } = require('../const');
+const { encryptSecret, decryptSecret, recoveryHash, mfaEnrollmentId, passwordVersion, accountLinkHash,
+    accountLinkEmailSettings, queueAccountLinkEmail } = require('../account');
 const { csrfToken, requireCsrf, requirePending, loginRequired, startSession } = require('../middleware/auth');
 
 // This function registers the authentication routes for the application. It sets up the login, MFA, forgot password,
 // change password, and reset password routes, along with their associated middleware and handlers.
-function registerAuthRoutes(app, { database, env, production, encryptionKey, authReady, sessionSecret,
-    cookieOptions, emailFetch, requireLogin }) {
+function registerAuthRoutes(app, { database, env, encryptionKey, authReady, cookieOptions, emailFetch, requireLogin }) {
 
     // Render the MFA page with a manual setup key and QR code during enrollment.
     async function renderMfa(req, res, status = 200, error = null) {
@@ -30,7 +29,7 @@ function registerAuthRoutes(app, { database, env, production, encryptionKey, aut
 
     // This middleware sets the Cache-Control header to no-store for the authentication routes. It also checks if
     // the authentication system is ready. If not, it returns a 503 Service Unavailable response.
-    app.use(['/login', '/mfa', '/forgot-password', '/change-password', '/reset-password'], (_req, res, next) => {
+    app.use(['/login', '/mfa', '/forgot-password', '/change-password', '/reset-password', '/setup-account'], (_req, res, next) => {
         res.set('Cache-Control', 'no-store');
         if (!authReady) return res.status(503).send('Authentication is not configured.');
         next();
@@ -44,6 +43,18 @@ function registerAuthRoutes(app, { database, env, production, encryptionKey, aut
     // Simple rate limiter middleware.
     const passwordLimiter = rateLimit({ windowMs: attemptWindow, limit: 10,
         standardHeaders: 'draft-8', legacyHeaders: false });
+
+    async function startMfaChallenge(req, user) {
+        const mfa = await database('user_mfa').where({ user_id: user.user_id }).first();
+        const pendingMfa = { userID: user.user_id, username: user.username,
+            mfaEnrollment: mfaEnrollmentId(mfa?.encrypted_secret),
+            passwordVersion: passwordVersion(user.password_hash),
+            expiresAt: Date.now() + challengeLifetime };
+        if (!mfa?.encrypted_secret) {
+            pendingMfa.enrollmentSecret = encryptSecret(generateSecret(), encryptionKey, user.user_id);
+        }
+        await startSession(req, { pendingMfa });
+    }
 
     // This route handles the login form submission. It checks the provided username and password, and if valid,
     // it creates a pending MFA session and redirects the user to the MFA page. If the credentials are invalid,
@@ -62,23 +73,14 @@ function registerAuthRoutes(app, { database, env, production, encryptionKey, aut
         // and redirect the user to the MFA page.
         try {
             const user = await database('users').where({ username: username.trim(), is_active: true }).first();
-            if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+            if (!user?.password_hash || !(await bcrypt.compare(password, user.password_hash))) {
                 return res.status(401).render('login/login', {
                     error: 'Invalid username or password.', csrfToken: csrfToken(req),
                 });
             }
 
-            // Prepare the pending MFA session after the password check succeeds.
-            const mfa = await database('user_mfa').where({ user_id: user.user_id }).first();
-            const pendingMfa = { userID: user.user_id, username: user.username,
-                mfaEnrollment: mfaEnrollmentId(mfa?.encrypted_secret),
-                passwordVersion: passwordVersion(user.password_hash),
-                expiresAt: Date.now() + challengeLifetime };
-            if (!mfa?.encrypted_secret) {
-                pendingMfa.enrollmentSecret = encryptSecret(generateSecret(), encryptionKey, user.user_id);
-            }
             // Password success clears any old login and creates a pending challenge only.
-            await startSession(req, { pendingMfa });
+            await startMfaChallenge(req, user);
             return res.redirect('/mfa');
         } catch (error) {
             console.error('Sign-in unavailable:', error.name, error.code);
@@ -198,34 +200,13 @@ function registerAuthRoutes(app, { database, env, production, encryptionKey, aut
     app.post('/forgot-password', requireCsrf, forgotPasswordLimiter, async (req, res) => {
         const username = typeof req.body.username === 'string' ? req.body.username.trim() : '';
         if (username && username.length <= 50 && !/\p{Cc}/u.test(username)) {
-            await database('users').where({ username, is_active: true }).whereNull('password_reset_requested_at')
+            await database('users').where({ username, is_active: true }).whereNotNull('password_hash')
+                .whereNull('password_reset_requested_at')
                 .update({ password_reset_requested_at: database.fn.now() });
         }
         // Return the same confirmation for unknown, inactive, and valid accounts.
         res.redirect(303, '/forgot-password?result=requested');
     });
-
-    // Build a signed, expiring password reset link and send it to the account's email address.
-    async function queuePasswordResetEmail(account) {
-        const apiKey = env.RESEND_API_KEY?.trim();
-        const baseUrl = env.APP_URL || (production ? 'https://solomonrc.org' : `http://localhost:${env.PORT || 3000}`);
-        const link = URL.parse('/reset-password', baseUrl);
-        if (!apiKey || !link || link.username || link.password ||
-            !(link.protocol === 'https:' || (!production && link.protocol === 'http:'))) {
-            return 503;
-        }
-
-        const payload = `${account.user_id}.${Date.now() + passwordResetLifetime}.${randomBytes(16).toString('base64url')}`;
-        const token = `${payload}.${passwordResetSignature(sessionSecret, payload, account)}`;
-        // Fragments stay out of request URLs and reverse-proxy access logs.
-        link.hash = new URLSearchParams({ token }).toString();
-        const accepted = await sendAccountEmail(emailFetch, apiKey, {
-            email: account.email,
-            subject: 'Reset your INTEX password',
-            text: `Use this link to set a new INTEX password:\n\n${link.href}\n\nThe link expires in 15 minutes. If you did not request it, you can ignore this email.`,
-        });
-        return accepted ? 200 : 502;
-    }
 
     // Show the email confirmation only after the change-password flow redirects here.
     app.get('/change-password', requireLogin, (req, res) => {
@@ -238,73 +219,94 @@ function registerAuthRoutes(app, { database, env, production, encryptionKey, aut
         message: 'Too many password reset emails requested. Wait 15 minutes before trying again.' });
     // Recheck the account's password version before emailing a reset link to a signed-in user.
     app.post('/change-password', requireLogin, requireCsrf, passwordEmailLimiter, async (req, res) => {
-        const account = await database('users').where({ user_id: req.session.userID, is_active: true })
-            .first('user_id', 'email', 'password_hash');
-        if (!account || passwordVersion(account.password_hash) !== req.session.passwordVersion) return loginRequired(req, res);
-
-        const status = await queuePasswordResetEmail(account);
-        if (status !== 200) {
-            const error = status === 503 ? 'Password reset email is unavailable.' : 'Could not queue the password reset email. Please try again.';
-            return res.status(status).render('login/password-email', { error });
+        const settings = accountLinkEmailSettings(env, 'reset');
+        if (!settings) {
+            return res.status(503).render('login/password-email', { error: 'Password reset email is unavailable.' });
+        }
+        try {
+            const sent = await database.transaction(async trx => {
+                const account = await trx('users').where({ user_id: req.session.userID, is_active: true })
+                    .forUpdate().first('user_id', 'email', 'password_hash');
+                if (!account || passwordVersion(account.password_hash) !== req.session.passwordVersion) return false;
+                await queueAccountLinkEmail(trx, emailFetch, settings, account);
+                return true;
+            });
+            if (!sent) return loginRequired(req, res);
+        } catch (error) {
+            if (error.code !== 'ACCOUNT_LINK_EMAIL_FAILED') throw error;
+            return res.status(502).render('login/password-email', {
+                error: 'Could not queue the password reset email. Please try again.',
+            });
         }
         res.redirect(303, '/change-password?result=sent');
     });
 
-    // Ask the browser to omit referrer information from reset-page requests.
-    app.use('/reset-password', (_req, res, next) => {
+    app.use(['/reset-password', '/setup-account'], (_req, res, next) => {
         res.set('Referrer-Policy', 'no-referrer');
         next();
     });
 
-    // Render the reset form and reuse it when an error needs to be shown.
-    function renderPasswordReset(req, res, { status = 200, token = '', error = null, showForm = true } = {}) {
-        res.status(status).render('login/reset-password', { token, error, showForm, csrfToken: csrfToken(req) });
+    // Both email links arrive in a browser fragment. Only the form submission carries the token to the server.
+    function registerPasswordLink(purpose, path) {
+        const setup = purpose === 'setup';
+        function render(req, res, { status = 200, token = '', error = null, showForm = true } = {}) {
+            res.status(status).render('login/reset-password', { token, error, showForm, setup, path, csrfToken: csrfToken(req) });
+        }
+
+        app.get(path, (req, res) => render(req, res));
+        const linkLimiter = rateLimit({ windowMs: attemptWindow, limit: 30,
+            standardHeaders: 'draft-8', legacyHeaders: false });
+
+        app.post(path, requireCsrf, linkLimiter, async (req, res, next) => {
+            const { token, password, password_confirmation } = req.body;
+            const invalidLink = () => render(req, res, { status: 400, showForm: false,
+                error: `This ${setup ? 'setup invitation' : 'password reset link'} is invalid, expired, or already used.` });
+            if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return invalidLink();
+            const token_hash = accountLinkHash(token);
+            const candidate = await database('account_password_links').where({ purpose, token_hash })
+                .where('expires_at', '>', database.raw('clock_timestamp()')).first('user_id');
+            if (!candidate) return invalidLink();
+
+            const result = await database.transaction(async trx => {
+                const account = await trx('users').where({ user_id: candidate.user_id, is_active: true })
+                    .forUpdate().first('user_id', 'username', 'password_hash');
+                const link = trx('account_password_links').where({ user_id: candidate.user_id, purpose, token_hash })
+                    .where('expires_at', '>', trx.raw('clock_timestamp()'));
+                if (!account || Boolean(account.password_hash) === setup || !await link.clone().first('user_id')) {
+                    return { invalid: true };
+                }
+                if (typeof password !== 'string' || [...password].length < 15 || Buffer.byteLength(password) > 72 ||
+                    password !== password_confirmation) {
+                    return { error: 'Use matching passwords with at least 15 characters and at most 72 bytes.' };
+                }
+                if (!setup && await bcrypt.compare(password, account.password_hash)) {
+                    return { error: 'Choose a password different from your current one.' };
+                }
+
+                const password_hash = await bcrypt.hash(password, 12);
+                // Recheck expiry after hashing and consume the link in the same transaction as the password change.
+                if (!await link.del()) return { invalid: true };
+                await trx('users').where({ user_id: account.user_id }).update({
+                    password_hash, password_reset_requested_at: null, updated_at: trx.fn.now(),
+                });
+                return { account: { ...account, password_hash } };
+            });
+            if (result.invalid) return invalidLink();
+            if (result.error) return render(req, res, { status: 400, token, error: result.error });
+            if (setup) {
+                await startMfaChallenge(req, result.account);
+                return res.redirect(303, '/mfa');
+            }
+            req.session.destroy(error => {
+                if (error) return next(error);
+                res.clearCookie(cookieName, cookieOptions);
+                res.redirect(303, '/login?result=password-changed');
+            });
+        });
     }
 
-    // Open the reset page. Browser JavaScript reads the token from the link fragment.
-    app.get('/reset-password', (req, res) => renderPasswordReset(req, res));
-
-    const passwordResetLimiter = rateLimit({ windowMs: attemptWindow, limit: 30,
-        standardHeaders: 'draft-8', legacyHeaders: false });
-    // Validate the reset token and new password before saving the replacement hash.
-    app.post('/reset-password', requireCsrf, passwordResetLimiter, async (req, res, next) => {
-        const { token, password, password_confirmation } = req.body;
-        const match = typeof token === 'string' && /^([1-9]\d{0,9})\.(\d{13})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/.exec(token);
-        const invalidLink = () => renderPasswordReset(req, res, { status: 400, showForm: false,
-            error: 'This password reset link is invalid, expired, or already used.' });
-        if (!match || !validStaffId(match[1]) || Number(match[2]) <= Date.now()) return invalidLink();
-        const [, userID, expires, nonce, signature] = match;
-        if (typeof password !== 'string' || [...password].length < 15 || Buffer.byteLength(password) > 72 ||
-            password !== password_confirmation) {
-            return renderPasswordReset(req, res, { status: 400, token,
-                error: 'Use matching passwords with at least 15 characters and at most 72 bytes.' });
-        }
-
-        const result = await database.transaction(async trx => {
-            const account = await trx('users').where({ user_id: userID, is_active: true })
-                .forUpdate().first('email', 'password_hash');
-            if (!account || Number(expires) <= Date.now()) return 'invalid';
-            const expected = passwordResetSignature(sessionSecret, `${userID}.${expires}.${nonce}`, account);
-            if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return 'invalid';
-            if (await bcrypt.compare(password, account.password_hash)) return 'same';
-
-            // Changing the hash invalidates this link and all other links issued for the old password.
-            await trx('users').where({ user_id: userID }).update({ password_hash: await bcrypt.hash(password, 12),
-                password_reset_requested_at: null, updated_at: trx.fn.now() });
-            return 'changed';
-        });
-        if (result === 'invalid') return invalidLink();
-        if (result === 'same') {
-            return renderPasswordReset(req, res, { status: 400, token, error: 'Choose a password different from your current one.' });
-        }
-        req.session.destroy(error => {
-            if (error) return next(error);
-            res.clearCookie(cookieName, cookieOptions);
-            res.redirect(303, '/login?result=password-changed');
-        });
-    });
-
-    return queuePasswordResetEmail;
+    registerPasswordLink('setup', '/setup-account');
+    registerPasswordLink('reset', '/reset-password');
 }
 
 module.exports = { registerAuthRoutes };

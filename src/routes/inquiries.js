@@ -1,16 +1,35 @@
 const { createHash } = require('node:crypto');
 const { staffRoles } = require('../const');
-const { csrfToken, requireCsrf, requireStaff } = require('../middleware/auth');
+const { lockActiveAdmin } = require('../database');
+const { csrfToken, requireAdmin, requireCsrf, requireStaff } = require('../middleware/auth');
+const { writeAuditEvent } = require('../audit');
 const { inquiryTypes, inquiryStatuses, formText, validBigintId, inquiryStatus } = require('../../lib/inquiries');
 const { fields: triageFields, reviewValues } = require('../../lib/inquiry-ai');
-const { createInquiryWorkflow, enqueueEmail, markContacted, isEmail, overdueSql, triageTable, reviewTable, emailTable } =
-    require('../../lib/inquiry-workflow');
+const { createInquiryWorkflow, enqueueEmail, markContacted, auditStatusChange, isEmail, overdueSql,
+    triageTable, reviewTable, emailTable } = require('../../lib/inquiry-workflow');
+
+const exportInquiryFields = [
+    'inquiry_id', 'inquiry_type', 'first_name', 'last_name', 'email', 'phone',
+    'organization', 'role', 'country', 'state', 'message', 'consent_to_be_contacted', 'newsletter_opt_in',
+    'source_page',
+];
+const exportCrmFields = ['status', 'assigned_staff_username', 'internal_notes'];
+const exportHeaders = [...exportInquiryFields, 'submission_date', ...exportCrmFields, 'last_contacted'];
+
+function csvRow(values) {
+    return values.map(value => {
+        const text = String(value ?? '');
+        // Prefix formula-like cells before quoting so spreadsheet apps read submitted text as text.
+        const prefix = /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(text) ? "'" : '';
+        return `"${prefix}${text.replaceAll('"', '""')}"`;
+    }).join(',');
+}
 
 // Register the staff inquiry inbox and create the worker used by the public submission routes.
 function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, sessionSecret, requireLogin }) {
     // Join each inquiry to any CRM record so the inbox includes its owner and status.
-    function inquiriesWithCrm() {
-        return database('inquiries as i').leftJoin('crm as c', 'c.inquiry_id', 'i.inquiry_id');
+    function inquiriesWithCrm(db = database) {
+        return db('inquiries as i').leftJoin('crm as c', 'c.inquiry_id', 'i.inquiry_id');
     }
 
     // Build the list of active staff accounts eligible to own an inquiry.
@@ -19,7 +38,13 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
             .join('roles as r', 'r.role_id', 'u.role_id')
             .where({ 's.is_active': true, 'u.is_active': true })
             .whereIn(db.raw('lower(r.role_name)'), staffRoles)
-            .select('s.username', 's.first_name', 's.last_name', 'u.email').orderBy('s.username');
+            .select('s.username', 's.first_name', 's.last_name', 'u.email', 's.user_id as staff_id').orderBy('s.username');
+    }
+
+    function lockInquiryActor(trx, userID) {
+        return trx('users as u').join('roles as r', 'r.role_id', 'u.role_id')
+            .where({ 'u.user_id': userID, 'u.is_active': true }).whereIn(trx.raw('lower(r.role_name)'), staffRoles)
+            .forShare('u').first('u.username');
     }
 
     const inquiryWorkflow = createInquiryWorkflow({ database, env, emailFetch, openaiFetch, sessionSecret, ownerQuery: inquiryOwners });
@@ -51,7 +76,36 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
                   WHERE compared_to_ai ORDER BY inquiry_id, review_id DESC) AS latest
             CROSS JOIN LATERAL jsonb_each_text(latest.decisions) AS decision`) : {};
         res.render('admin/inquiries', { inquiries: rows.slice(0, size), page, hasNext: rows.length > size,
-            inquiryStatus, inquiryTypes, overrides, csrfToken: csrfToken(req) });
+            inquiryStatus, inquiryTypes, overrides, csrfToken: csrfToken(req),
+            canExport: res.locals.user.role_name.toLowerCase() === 'admin' });
+    });
+
+    app.post('/admin/inquiries/export', requireLogin, requireAdmin, requireCsrf, async (req, res) => {
+        const csv = await database.transaction(async trx => {
+            const admin = await lockActiveAdmin(trx, req.session.userID);
+            if (!admin) return null;
+
+            const rows = await inquiriesWithCrm(trx)
+                .select(...exportInquiryFields.map(field => 'i.' + field), ...exportCrmFields.map(field => 'c.' + field),
+                    trx.raw("to_char(i.submission_date, 'YYYY-MM-DD') AS submission_date"),
+                    trx.raw("to_char(c.last_contacted, 'YYYY-MM-DD') AS last_contacted"))
+                .orderBy('i.inquiry_id', 'desc');
+            const lines = [csvRow(exportHeaders)];
+            for (const row of rows) {
+                row.status = inquiryStatus(row.status);
+                lines.push(csvRow(exportHeaders.map(field => row[field])));
+            }
+            const content = lines.join('\r\n') + '\r\n';
+
+            // Commit the export record before the server sends the CSV. Record the count without contact details.
+            await writeAuditEvent(trx, admin.username, {
+                action: 'export', table: 'crm', recordKey: 'all', field: 'csv', current: { row_count: rows.length },
+            });
+            return content;
+        });
+        if (csv === null) return res.sendStatus(403);
+        return res.set('X-Content-Type-Options', 'nosniff')
+            .attachment('crm-inquiries.csv').type('text/csv; charset=utf-8').send(csv);
     });
 
     // Load the inquiry, its assignments and categories, and any available triage or email history.
@@ -93,15 +147,33 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
             return res.status(400).send('Choose a valid status and owner, and keep notes to 4,000 characters.');
         }
         const result = await database.transaction(async trx => {
+            const actor = await lockInquiryActor(trx, req.session.userID);
+            if (!actor) return 403;
             const inquiry = await trx('inquiries').where({ inquiry_id: id }).forUpdate().first('inquiry_id');
             if (!inquiry) return 404;
-            const current = await trx('crm').where({ inquiry_id: id }).first('assigned_staff_username');
-            const ownerChanged = owner !== (current?.assigned_staff_username || '');
+            const previous = await trx('crm').where({ inquiry_id: id }).first('assigned_staff_username', 'status', 'internal_notes');
+            const previousOwner = previous?.assigned_staff_username;
+            const ownerChanged = owner !== (previousOwner || '');
             const assignee = ownerChanged && owner ? await inquiryOwners(trx).where('s.username', owner).first() : null;
             if (ownerChanged && owner && !assignee) return 400;
             await trx('crm').insert({
                 inquiry_id: id, status, assigned_staff_username: owner || null, internal_notes: internalNotes || null,
             }).onConflict('inquiry_id').merge(['status', 'assigned_staff_username', 'internal_notes']);
+
+            const change = { action: 'update', table: 'crm', recordKey: id };
+            if (ownerChanged) {
+                const oldStaff = previousOwner && await trx('staff').where({ username: previousOwner }).first('user_id');
+                await writeAuditEvent(trx, actor.username, { ...change, field: 'assigned_staff_username',
+                    previous: { assigned: Boolean(previousOwner), staff_id: oldStaff ? String(oldStaff.user_id) : null },
+                    current: { assigned: Boolean(assignee), staff_id: assignee ? String(assignee.staff_id) : null },
+                });
+            }
+            await auditStatusChange(trx, actor.username, id, previous?.status, status);
+            if ((previous?.internal_notes || '') !== internalNotes) {
+                await writeAuditEvent(trx, actor.username, { ...change, field: 'internal_notes',
+                    previous: { present: Boolean(previous?.internal_notes) }, current: { present: Boolean(internalNotes) },
+                });
+            }
             // Cancel unsent notifications for the old owner before queuing one for the new owner.
             if (ownerChanged && await inquiryWorkflow.available(trx)) {
                 await trx(emailTable).where({ inquiry_id: id, state: 'queued' }).whereIn('kind', ['assignment', 'reminder'])
@@ -110,6 +182,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
             }
             return 303;
         });
+        if (result === 403) return res.sendStatus(403);
         if (result === 404) return res.sendStatus(404);
         if (result === 400) return res.status(400).send('Choose an active staff account as the owner.');
         return res.redirect(303, `/admin/inquiries/${id}?result=saved`);
@@ -121,10 +194,13 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
         if (!validBigintId(id) || !['assess', 'review', 'send-response', 'record-response'].includes(action)) return res.sendStatus(404);
         if (!await inquiryWorkflow.available()) return res.status(503).send('Inquiry triage tables are unavailable.');
         const result = await database.transaction(async trx => {
+            const user = ['record-response', 'send-response'].includes(action)
+                ? await lockInquiryActor(trx, req.session.userID) : res.locals.user;
+            if (!user) return 403;
             const inquiry = await trx('inquiries').where({ inquiry_id: id }).forUpdate()
                 .first('email', 'consent_to_be_contacted');
             if (!inquiry) return 404;
-            const actor = res.locals.user.username;
+            const actor = user.username;
             if (action === 'assess') {
                 // Queue an assessment for the worker or reset a failed assessment for another attempt.
                 const config = inquiryWorkflow.settings();
@@ -136,7 +212,13 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
                 return 'assessment-queued';
             }
             if (action === 'record-response') {
-                await markContacted(trx, id);
+                const previous = await trx('crm').where({ inquiry_id: id }).first('status', 'last_contacted');
+                const contact = await markContacted(trx, id);
+                await writeAuditEvent(trx, actor, {
+                    action: 'record_response', table: 'crm', recordKey: id, field: 'last_contacted',
+                    previous: { recorded: Boolean(previous?.last_contacted) }, current: { recorded: true },
+                });
+                await auditStatusChange(trx, actor, id, previous?.status, contact.status);
                 return 'response-recorded';
             }
             // Compare the submitted review ID to the newest one before accepting changes or sending a response.
@@ -168,6 +250,7 @@ function registerInquiryRoutes(app, { database, env, emailFetch, openaiFetch, se
         });
         if (typeof result === 'number') return res.status(result).send({
             400: 'Check the review selections, edited values, and confirmation before submitting.',
+            403: 'Access denied.',
             404: 'Inquiry not found.',
             409: 'The inquiry review has changed. Reload it before continuing.',
             503: 'The required service is unavailable. You can still review this inquiry manually.',

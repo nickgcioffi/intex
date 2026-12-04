@@ -21,8 +21,9 @@ function fixture(t, overrides = {}) {
   const user = { user_id: 1, username: 'test-user', password_hash, is_active: true,
     role_name: 'Admin', ...overrides };
   let mfa;
+  const audit = [];
   function database(table) {
-    assert.ok(['users', 'user_mfa', 'inquiries', 'field_entries as e'].includes(table));
+    assert.ok(['users', 'user_mfa', 'inquiries', 'field_entries as e', 'audit_history'].includes(table));
     let conditions;
     let includeEnrollment = false;
     let counting = false;
@@ -57,6 +58,10 @@ function fixture(t, overrides = {}) {
         return matches ? structuredClone(row) : undefined;
       },
       async insert(row) {
+        if (table === 'audit_history') {
+          audit.push(structuredClone(row));
+          return;
+        }
         assert.equal(mfa, undefined);
         save({ recovery_code_hashes: [], ...row });
       },
@@ -68,14 +73,19 @@ function fixture(t, overrides = {}) {
         assert.equal(table, 'users');
         return [structuredClone(user)];
       },
-      async del() {
+      async del(returning) {
         assert.equal(table, 'user_mfa');
         assert.equal(conditions.user_id, mfa.user_id);
+        assert.equal(returning, 'encrypted_secret IS NOT NULL AS enrolled');
+        const enrolled = mfa.encrypted_secret != null;
         mfa = undefined;
+        return [{ enrolled }];
       },
     };
     return query;
   }
+  database.raw = sql => sql;
+  database.fn = { now: () => new Date(now) };
   let queue = Promise.resolve();
   database.transaction = work => {
     const transaction = queue.then(() => work(database));
@@ -85,7 +95,7 @@ function fixture(t, overrides = {}) {
   const store = new session.MemoryStore();
   const app = createApp({ database, sessionStore: store,
     env: { SESSION_SECRET: 'test-only-session-secret', MFA_ENCRYPTION_KEY: randomBytes(32).toString('hex') } });
-  return { app, store, user, row: () => mfa, advance: ms => { now += ms; } };
+  return { app, store, user, audit, row: () => mfa, advance: ms => { now += ms; } };
 }
 
 // Open the login form and submit credentials with the form's CSRF token.
@@ -139,8 +149,8 @@ test('enrollment requires an authenticator code and stores encrypted secrets and
   await agent.get('/mfa').expect(302).expect('Location', '/login');
 });
 
-test('an administrator self-reset forwards an asynchronous session-store error after deleting MFA', async t => {
-  const { app, store, user, row } = fixture(t);
+test('an administrator self-reset forwards an asynchronous session-store error after deleting and auditing MFA', async t => {
+  const { app, store, user, row, audit } = fixture(t);
   const agent = request.agent(app);
   await enroll(agent);
   const dashboard = await agent.get('/dashboard').expect(200);
@@ -152,6 +162,10 @@ test('an administrator self-reset forwards an asynchronous session-store error a
     .timeout(5000).expect(500, 'An error occurred. Please try again.');
   assert.equal(destroy.mock.callCount(), 1);
   assert.equal(row(), undefined);
+  assert.deepEqual(audit, [{ staff_username: user.username, action: 'reset', affected_table: 'user_mfa',
+    affected_record_key: String(user.user_id), affected_field: 'enrollment',
+    previous_value: '{"enrollment_present":true}', new_value: '{"enrollment_present":false}', timestamp: new Date(Date.now()),
+  }]);
 });
 
 test('a returning user must verify a new code and is redirected to the dashboard', async t => {

@@ -1,6 +1,6 @@
 // Serve offline field pages and their static assets through the browser's service worker.
 const CACHE_PREFIX = 'src-field-';
-const CACHE_NAME = 'src-field-v8';
+const CACHE_NAME = 'src-field-v9';
 const OFFLINE_PAGE = '/field/offline/offline.html';
 const OFFLINE_ROUTES = new Map([
   ['/field/new-visit', '/field/offline/new-visit.html'],

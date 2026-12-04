@@ -141,18 +141,19 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         return publicFieldEntries(database).where('entry.entry_type', 'business_report');
     }
 
-    // Build the business directory query with each business's published description.
-    function publicBusinesses() {
+    function publishedBusinessDescription() {
         const contentKey = businessContentKey('');
-        const publishedDescription = database('public_content')
+        return database('public_content')
             .where({ content_section: contentKey.content_section, publication_status: 'published' })
             .whereRaw('page_url = ? || business.business_id::text', [contentKey.page_url])
             .orderBy('content_version', 'desc', 'last').limit(1).select('content_body');
+    }
 
-        // Publishing a description controls the copy. A business still needs an approved, consented report to appear.
+    // A business needs an approved, consented report to appear and a published version to show a description.
+    function publicBusinesses() {
         return database('business')
             .whereExists(publicBusinessReports().whereColumn('entry.business_id', 'business.business_id'))
-            .select('business.business_id', 'business.name', 'business.community', publishedDescription.as('description'));
+            .select('business.business_id', 'business.name', 'business.community', publishedBusinessDescription().as('description'));
     }
 
     // Send the older singular directory URL to the current business listing.
@@ -290,7 +291,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
                     .orderBy('entry.field_entry_id', 'desc')
                     .select('entry.field_entry_id', 'entry.project_id', 'entry.business_id', 'entry.latitude', 'entry.longitude',
                         'project.project_name', 'project.community as project_community',
-                        'business.description as business_description', 'business.name as business_name', 'business.community as business_community',
+                        publishedBusinessDescription().as('business_description'), 'business.name as business_name', 'business.community as business_community',
                         'pillar.name as pillar_name');
 
                 // The first qualifying entry for each project or business is its latest map location.
