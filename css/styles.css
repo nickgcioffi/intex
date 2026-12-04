@@ -2,7 +2,7 @@
 :root {
   --ink: #183d35;
   --ink-soft: #31584d;
-  --muted: #60746c;
+  --muted: #4d6056;
   --paper: #f5f4ed;
   --white: #fffefa;
   --line: #dce3d8;
@@ -159,12 +159,12 @@ h3 { margin-bottom: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.0
 .story-image img { width: 100%; height: 100%; object-fit: cover; }
 .story-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: clamp(28px,5vw,58px); }
 .story-copy h2 { font-size: clamp(29px,3.6vw,42px); }
-.story-copy p { color: #5e7167; font-size: 14px; }
+.story-copy p { color: var(--muted); font-size: 14px; }
 .story-meta { margin: 7px 0 22px; color: var(--muted); font-size: 10px; }
 .opportunity-card { position: relative; overflow: hidden; padding: clamp(30px,5vw,55px); border-radius: 18px; background: #e9deca; }
 .opportunity-card::after { position: absolute; width: 260px; height: 260px; right: -75px; bottom: -130px; border: 1px solid rgba(23,104,87,.18); border-radius: 50%; box-shadow: 0 0 0 22px rgba(23,104,87,.04),0 0 0 46px rgba(23,104,87,.035); content: ""; }
 .opportunity-card h2 { max-width: 600px; font-size: clamp(31px,4.2vw,48px); }
-.opportunity-card p { max-width: 530px; color: #5a6c62; }
+.opportunity-card p { max-width: 530px; color: var(--muted); }
 .opportunity-card .button { position: relative; z-index: 1; }
 .page-hero { position: relative; overflow: hidden; padding-block: 82px 75px; background: #e3ece2; }
 .page-hero::after { position: absolute; width: 430px; height: 430px; right: 5%; top: -260px; border: 1px solid rgba(23,104,87,.17); border-radius: 50%; box-shadow: 0 0 0 24px rgba(23,104,87,.035),0 0 0 48px rgba(23,104,87,.025); content: ""; }
@@ -366,6 +366,9 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   text-transform: uppercase;
 }
 .footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: 13px;
   line-height: 1.4;
 }
@@ -1214,4 +1217,33 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 .get-involved-page .contact-card p {
   margin-top: 8px;
   font-size: 15px;
+}
+
+/* Keep keyboard focus visible below the sticky public header. */
+.public-site :focus-visible {
+  scroll-margin-block-start: 96px;
+}
+
+.public-site .footer-actions a,
+.presentation-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.public-site .text-link {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.fih-page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+}
+
+.fih-page img {
+  width: min(100%, 720px);
+  height: auto;
 }

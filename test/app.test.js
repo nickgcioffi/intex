@@ -119,10 +119,10 @@ test('impact map keeps all approved pins while showing three unique projects per
   assert.doesNotMatch(first.text, /Older duplicate location|-9\.4456/);
 
   const second = await client.get('/impact-map?page=2').expect(200);
-  assert.deepEqual([...second.text.matchAll(/<h3>(Project \d+)<\/h3>/g)].map(match => match[1]),
-    ['Project 4', 'Project 5', 'Project 6']);
+  assert.deepEqual([...second.text.matchAll(/<h3><a href="(\/project\/\d+)">(Project \d+)<\/a><\/h3>/g)].map(match => match.slice(1)),
+    [['/project/4', 'Project 4'], ['/project/5', 'Project 5'], ['/project/6', 'Project 6']]);
   const last = await client.get('/impact-map?page=99').expect(200);
-  assert.match(last.text, /<h3>Project 10<\/h3>/);
+  assert.match(last.text, /<h3><a href="\/project\/10">Project 10<\/a><\/h3>/);
   assert.doesNotMatch(last.text, /aria-label="Next page"/);
 });
 
