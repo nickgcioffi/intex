@@ -10,8 +10,8 @@ function updateConnectionStatus() {
   const online = navigator.onLine;
   connectionStatus.dataset.state = online ? 'online' : 'offline';
   connectionStatus.textContent = online
-    ? 'This phone has a connection. Saved work will send when the service is available.'
-    : 'No connection right now. Your work can stay saved on this phone until you reconnect.';
+    ? 'This device has a connection. Saved work will send when the service is available.'
+    : 'No connection right now. Your work can stay saved on this device until you reconnect.';
 }
 updateConnectionStatus();
 window.addEventListener('online', updateConnectionStatus);
@@ -63,8 +63,8 @@ async function init() {
         ${setup ? 'minlength="12" ' : ''}maxlength="128" required aria-describedby="offline-help">
       ${setup ? '<label for="confirm-passphrase">Confirm offline access code</label><input id="confirm-passphrase" name="confirmation" type="password" autocomplete="off" maxlength="128" required>' : ''}
       <p id="offline-help">${setup
-        ? 'Create a code with at least 12 characters. Keep it different from your staff password. You’ll need it to open saved work on this phone.'
-        : 'Enter the offline access code you created for this phone.'}</p>
+        ? 'Create a code with at least 12 characters. Keep it different from your staff password. You’ll need it to open saved work on this device.'
+        : 'Enter the offline access code you created for this device.'}</p>
       <button class="button" type="submit">${setup ? 'Create offline access' : 'Open saved work'}</button>
     </form>
     <p data-field-message role="status"></p>
@@ -426,7 +426,7 @@ async function init() {
       } catch {
         if (attempt !== generation) return;
         confirmation.dataset.state = 'waiting';
-        confirmationTitle.textContent = 'Saved on this phone';
+        confirmationTitle.textContent = 'Saved on this device';
         confirmationDetail.textContent = 'We could not check whether it was sent. Open saved work to check or retry.';
         return;
       }
@@ -435,7 +435,7 @@ async function init() {
       const needsHelp = ['failed', 'conflicting'].includes(latest?.sync_status);
       confirmation.dataset.state = sent ? 'sent' : needsHelp ? 'attention' : 'waiting';
       confirmationIcon.textContent = needsHelp ? '!' : '✓';
-      confirmationTitle.textContent = sent ? 'Submitted successfully' : 'Saved on this phone';
+      confirmationTitle.textContent = sent ? 'Submitted successfully' : 'Saved on this device';
       if (sent) {
         confirmationDetail.textContent = `Your ${isVisit ? 'field visit' : 'business report'} has been received. Staff will review it. You do not need to send it again.`;
       } else if (needsHelp) {
@@ -443,7 +443,7 @@ async function init() {
           (latest.error || 'This entry needs attention.') + ' Open saved work to fix or retry.';
       } else {
         confirmationDetail.textContent = navigator.onLine
-          ? 'Sending to staff. Your work is saved on this phone. You do not need to fill in the form again.'
+          ? 'Sending to staff. Your work is saved on this device. You do not need to fill in the form again.'
           : 'You are offline. Your work is saved and has not been sent yet. Keep the app open and unlocked when you reconnect so it can send to staff.';
       }
     };
