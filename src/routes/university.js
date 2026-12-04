@@ -43,6 +43,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
     const statusToken = (sessionId, projectId, submissionId) => createHmac('sha256', sessionSecret)
         .update(JSON.stringify(['university application', sessionId, projectId, submissionId])).digest('hex');
 
+    // Show the application form for a listed project and identify whether it has already been awarded.
     app.get(apply, privatePage, async (req, res) => {
         const id = req.query.project;
         if (!validBigintId(id)) return res.redirect('/university-projects');
@@ -52,6 +53,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         res.render('public/university-application', { id, project, awarded, submissionId: randomUUID(), values: {}, error: null, csrfToken: csrfToken(req) });
     });
 
+    // Save one application and queue its receipt in the same transaction, even when a submission is retried.
     app.post(apply, privatePage, requireCsrf, limit, async (req, res) => {
         const id = req.body.project;
         if (!validBigintId(id)) return res.sendStatus(400);
@@ -96,6 +98,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         res.redirect(303, apply + '/received');
     });
 
+    // Show the confirmation and private status link to the session that submitted the application.
     app.get(apply + '/received', privatePage, (req, res) => {
         const receipt = req.session.universityReceipt;
         if (!receipt) return res.redirect('/university-projects');
@@ -117,6 +120,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         next();
     }
 
+    // Show the team its application status and, after approval, its milestone reports.
     app.get(statusPath, privatePage, findTeam, async (req, res) => {
         const { university_project_id: id, application_status: status } = res.locals.application;
         const [steps, progress] = status === 'approved'
@@ -125,6 +129,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         res.render('public/university-progress', { receipt: null, steps, progress, csrfToken: csrfToken(req) });
     });
 
+    // Accept one progress report per eligible milestone for the approved team.
     app.post(statusPath, privatePage, requireCsrf, limit, findTeam, async (req, res) => {
         const { university_project_id: id, application_status: status } = res.locals.application;
         if (status !== 'approved') return res.sendStatus(403);
@@ -143,6 +148,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         res.redirect(303, req.path);
     });
 
+    // List active applications that an administrator or editor can review.
     app.get(review, requireLogin, requireReviewer, async (req, res) => {
         const rows = await database('university_project_applications as application')
             .join('university_projects as project', 'project.university_project_id', 'application.university_project_id')
@@ -163,6 +169,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         next();
     }
 
+    // Load an application with its rubric, receipt status, and milestone records for review.
     app.get(detail, requireLogin, requireReviewer, loadApplication, async (req, res) => {
         const { id, number } = req.params;
         const [project, criteria, scores, steps, progress, emailStatus] = await Promise.all([
@@ -177,6 +184,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         res.render('admin/university-review', { project, criteria, scores, steps, progress, emailStatus, csrfToken: csrfToken(req) });
     });
 
+    // Save rubric scores and the staff decision, including the approved budget when applicable.
     app.post(detail, requireLogin, requireReviewer, requireCsrf, loadApplication, async (req, res) => {
         const { id, number } = req.params;
         const decision = req.body.decision;
@@ -206,6 +214,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         res.redirect(303, req.path);
     });
 
+    // Archive an eligible application and record which reviewer performed the action.
     app.post(detail + '/archive', requireLogin, requireReviewer, requireCsrf, loadApplication, async (req, res) => {
         const { id, number } = req.params;
         const archived = await database.transaction(async trx => {
@@ -218,6 +227,7 @@ function registerUniversityRoutes(app, database, requireLogin, sessionSecret, in
         res.redirect(303, review);
     });
 
+    // Record a payment made outside the site after the report and budget checks pass.
     app.post(detail + '/release', requireLogin, requireReviewer, requireCsrf, loadApplication, async (req, res) => {
         const { id, number } = req.params;
         const stepNumber = req.body.milestone;

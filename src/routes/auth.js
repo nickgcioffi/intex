@@ -241,6 +241,7 @@ function registerAuthRoutes(app, { database, env, encryptionKey, authReady, cook
         res.redirect(303, '/change-password?result=sent');
     });
 
+    // Keep account setup and reset pages from sending referrer information to other pages.
     app.use(['/reset-password', '/setup-account'], (_req, res, next) => {
         res.set('Referrer-Policy', 'no-referrer');
         next();
@@ -253,10 +254,12 @@ function registerAuthRoutes(app, { database, env, encryptionKey, authReady, cook
             res.status(status).render('login/reset-password', { token, error, showForm, setup, path, csrfToken: csrfToken(req) });
         }
 
+        // Render the setup or reset form so the browser can load the token from the link fragment.
         app.get(path, (req, res) => render(req, res));
         const linkLimiter = rateLimit({ windowMs: attemptWindow, limit: 30,
             standardHeaders: 'draft-8', legacyHeaders: false });
 
+        // Validate the one-time link and save the new password before consuming the link.
         app.post(path, requireCsrf, linkLimiter, async (req, res, next) => {
             const { token, password, password_confirmation } = req.body;
             const invalidLink = () => render(req, res, { status: 400, showForm: false,

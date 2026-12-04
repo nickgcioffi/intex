@@ -17,6 +17,7 @@ function nameField(value) {
 // Editors manage per-photo consent here. Private records are never passed to public templates.
 function registerProfilePhotoLibrary(app, database, requireLogin) {
     const library = '/admin/content-editor/profile-photos';
+    // Show editors and administrators the consent records for the selected profile photo.
     app.get(library, requireLogin, async (req, res) => {
         if (!canPublishContent(await lockContentActor(database, req.session.userID))) return res.sendStatus(403);
         const key = Object.hasOwn(photos, req.query.photo) ? req.query.photo : Object.keys(photos)[0];
