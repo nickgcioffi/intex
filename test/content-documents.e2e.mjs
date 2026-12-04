@@ -23,8 +23,10 @@ try {
     `-c listen_addresses='' -k ${directory}`, '-w', 'start']);
   started = true;
   database = knex({ client: 'pg', connection: { host: directory, database: 'postgres', user: 'document_test' } });
+  await database.raw('CREATE ROLE intex_app');
   for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql',
-    'sql/intex_content_editor_access.sql', 'sql/intex_profile_photo_consent.sql', 'test/field-schema.sql']) {
+    'sql/intex_content_editor_access.sql', 'sql/intex_profile_photo_consent.sql',
+    'sql/intex_program_outcome_reports.sql', 'sql/intex_program_outcome_editor.sql', 'test/field-schema.sql']) {
     await database.raw(await readFile(file, 'utf8'));
   }
   const [editor, field, viewer, admin] = await database('roles').insert(
@@ -319,6 +321,59 @@ try {
   assert.deepEqual(storyEvents.map(event => event.action), ['publish', 'withdraw']);
   assert.doesNotMatch(JSON.stringify(storyEvents), /Fictional guardian name|Fictional consent name/);
   console.log('PASS story drafts, publisher permissions, guardian validation, private consent, withdrawal and history');
+
+  // Exercise no-code edits and publication on the actual homepage and pillar routes.
+  const introductions = '/admin/content-editor/introductions';
+  const postIntroduction = (page, values) => staff.post(introductions + '/' + page).type('form')
+    .send({ _csrf: csrf, ...values });
+  for (const [slug, path, fields] of [
+    ['home', '/', { title: 'Revised homepage heading', summary: 'Revised homepage introduction.' }],
+    ['education', '/pillar/education', { title: 'Revised education heading', summary: 'Revised education introduction.',
+      approach: 'Revised education approach.', focus: 'Tutoring support\nSchool supplies' }],
+  ]) {
+    await staff.get(introductions + '?page=' + slug).expect(200);
+    await postIntroduction(slug, { action: 'save', ...fields }).expect(303);
+    assert.ok(!(await visitor.get(path).expect(200)).text.includes(fields.title));
+    const draft = await database('public_content')
+      .where({ page_url: path, content_section: 'page_introduction', publication_status: 'draft' }).first();
+    await database('users').where(user).update({ role_id: viewer.role_id });
+    await postIntroduction(slug, { action: 'publish', draftId: draft.public_content_id }).expect(403);
+    await database('users').where(user).update({ role_id: editor.role_id });
+    await postIntroduction(slug, { action: 'publish', draftId: draft.public_content_id }).expect(303);
+    const page = (await visitor.get(path).expect(200)).text;
+    assert.ok(page.includes(fields.title) && page.includes(fields.summary));
+    if (fields.approach) assert.match(page, /Revised education approach.*[\s\S]*Tutoring support/);
+    assert.match((await staff.get(introductions + '?page=' + slug).expect(200)).text, /Version 1 · published/);
+  }
+
+  const reportPrivileges = (await database.raw(`
+    SELECT has_column_privilege('intex_app', 'program_outcome_reports', 'reported_count', 'UPDATE') AS may_update,
+           has_column_privilege('intex_app', 'program_outcome_reports', 'metric', 'INSERT') AS may_insert,
+           has_table_privilege('intex_app', 'program_outcome_reports', 'DELETE') AS may_delete
+  `)).rows[0];
+  assert.deepEqual(reportPrivileges, { may_update: true, may_insert: true, may_delete: false });
+
+  // A reporting draft has no public effect. Publication updates the existing dated outcome table.
+  const resultEditor = '/admin/content-editor/homepage-results';
+  const postResult = values => staff.post(resultEditor + '/local_employees').type('form').send({ _csrf: csrf, ...values });
+  const liveHome = request(createApp({ database, env: { PUBLIC_FIELD_RESULTS: 'true' } }));
+  await database('program_outcome_reports').where({ metric: 'local_employees' }).delete();
+  await staff.get(resultEditor + '?metric=local_employees').expect(200);
+  await postResult({ action: 'save', month: '2020-13', count: '0', source: 'Isolated program report' }).expect(400);
+  await postResult({ action: 'save', month: '2020-02', count: '0', source: 'Isolated program report' }).expect(303);
+  assert.doesNotMatch((await liveHome.get('/').expect(200)).text, /Isolated program report/);
+  const resultDraft = await database('public_content')
+    .where({ content_section: 'program_outcome_local_employees', publication_status: 'draft' }).first();
+  await database('users').where(user).update({ role_id: field.role_id, can_edit_content: true });
+  await postResult({ action: 'publish', draftId: resultDraft.public_content_id }).expect(403);
+  await database('users').where(user).update({ role_id: editor.role_id });
+  await postResult({ action: 'publish', draftId: resultDraft.public_content_id }).expect(303);
+  const homeHtml = (await liveHome.get('/').expect(200)).text;
+  assert.match(homeHtml, /Local employees across SR&amp;C/);
+  assert.match(homeHtml, /Isolated program report · <time datetime="2020-02">/);
+  assert.equal((await database('program_outcome_reports').where({ metric: 'local_employees', approved: true }).first()).reported_count, 0);
+  assert.match((await staff.get(resultEditor + '?metric=local_employees').expect(200)).text, /Version 1 · 2020-02 · 0/);
+  console.log('PASS page introduction drafts, role checks, publication history and approved homepage totals');
 
 } finally {
   if (database) await database.destroy();

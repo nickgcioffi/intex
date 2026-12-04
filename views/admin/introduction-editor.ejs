@@ -1,0 +1,59 @@
+<%# Present draft fields only to staff who can edit and publishing controls only to publishing roles. %>
+<%- include('../partials/staff-head', { title: 'Homepage and pillar introductions' }) %>
+<main id="main" class="shell staff-page">
+  <div class="staff-hero">
+    <a class="text-link staff-back" href="/admin/content-editor"><span aria-hidden="true">←</span> Back to Business Content Editor</a>
+    <h1>Homepage and pillar introductions</h1>
+  </div>
+  <div class="staff-grid staff-editor-layout">
+    <form action="<%= introductionEditor %>" method="get" class="staff-panel staff-form">
+      <label class="field">Choose a page
+        <select name="page">
+          <% for (const [key, item] of Object.entries(pageIntroductions)) { %>
+            <option value="<%= key %>" <% if (key === slug) { %>selected<% } %>><%= item.name %></option>
+          <% } %>
+        </select>
+      </label>
+      <button class="button button-outline">Open page</button>
+    </form>
+    <section class="staff-panel">
+      <h2><%= page.name %></h2>
+      <p><a class="text-link" href="<%= page.path %>">View published page</a></p>
+      <% if (canEdit) { %>
+        <form class="staff-form" method="post" action="<%= introductionEditor %>/<%= slug %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="field">Heading<input name="title" maxlength="120" value="<%= values.title %>" required></label>
+          <label class="field">Introduction<textarea name="summary" maxlength="700" rows="4" required><%= values.summary %></textarea></label>
+          <% if (page.focus) { %>
+            <label class="field">How we approach this<textarea name="approach" maxlength="1200" rows="4" required><%= values.approach %></textarea></label>
+            <label class="field">Focus areas (one per line)<textarea name="focus" rows="5" required><%= values.focus.join('\n') %></textarea></label>
+          <% } %>
+          <button class="button" name="action" value="save">Save draft</button>
+        </form>
+      <% } else { %>
+        <p><strong><%= values.title %></strong></p>
+        <p><%= values.summary %></p>
+      <% } %>
+      <% if (draft && canPublish) { %>
+        <form class="staff-form profile-publish-note" method="post" action="<%= introductionEditor %>/<%= slug %>">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="draftId" value="<%= draft.public_content_id %>">
+          <button class="button button-outline" name="action" value="publish">Publish saved draft</button>
+        </form>
+      <% } %>
+      <h3>Published version history</h3>
+      <% if (!history.length) { %><p>No saved publications yet.</p><% } %>
+      <% for (const version of history) { const copy = JSON.parse(version.content_body); %>
+        <details>
+          <summary>Version <%= version.content_version %> · <%= version.publication_status %></summary>
+          <p><strong><%= copy.title %></strong></p>
+          <p><%= copy.summary %></p>
+          <% if (copy.approach) { %><p><%= copy.approach %></p><% } %>
+          <% if (copy.focus) { %><ul><% for (const item of copy.focus) { %><li><%= item %></li><% } %></ul><% } %>
+        </details>
+      <% } %>
+    </section>
+  </div>
+</main>
+</body>
+</html>

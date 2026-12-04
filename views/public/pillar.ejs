@@ -1,34 +1,4 @@
 <%# Select the display copy for the requested pillar and render its impact report. -%>
-<%
-  const pillars = {
-    education: {
-      name: 'Education',
-      eyebrow: 'Learn',
-      title: 'Helping students stay in school',
-      summary: 'Solomon Rise & Care Association helps children and young people in the Solomon Islands access education from nursery through Form 7.',
-      approach: 'The association provides tuition assistance and helps families in need with school essentials. Student mentoring supports academic and personal growth.',
-      focus: ['Tuition assistance from nursery through Form 7', 'Uniforms, books, and school essentials for families in need', 'Student mentoring and access to further education and vocational training where possible']
-    },
-    'basic-needs': {
-      name: 'Basic human needs',
-      eyebrow: 'Care',
-      title: 'The essentials make everything else possible.',
-      summary: 'SR&C supports clean water, sanitation, housing repairs, and emergency assistance for families in the Solomon Islands.',
-      approach: 'Local leaders help identify urgent needs. The association supplies tanks and washing sinks, supports hygiene, and helps families improve the safety of their homes.',
-      focus: ['Clean water access', 'Safe shelter and practical support', 'Community-led priorities']
-    },
-    'job-creation': {
-      name: 'Job creation',
-      eyebrow: 'Earn',
-      title: 'A first job can be the start of something bigger.',
-      summary: 'SR&C’s enterprise model starts small businesses and hires community members, helping people build work experience before running a business of their own.',
-      focus: ['Local businesses with a community purpose', 'Paid work and practical experience', 'Progress toward self-sustaining enterprises']
-    }
-  };
-
-  const pillar = pillars[pillarId] || pillars.education;
-%>
-
 <%- include('../partials/public-head', { title: pillar.name }) %>
     <%- include('../partials/site-header') %>
 
@@ -48,7 +18,7 @@
         <div>
           <p class="eyebrow">How we approach this</p>
           <h2><%= pillar.name %>, shaped by local priorities.</h2>
-          <p class="muted"><%= pillar.approach ?? 'The work begins with the needs and ideas people identify for their community. SR&C can bring together local knowledge, practical support, and partners who are ready to contribute over time.' %></p>
+          <p class="muted"><%= pillar.approach %></p>
           <a class="button" href="/getinvolved?type=donor#inquiry">Support this pillar</a>
         </div>
 
