@@ -1143,3 +1143,21 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 .presentation-description { max-width: 68ch; margin-top: 1.8rem; }
 .presentation-description h2 { margin-top: 1rem; font-size: 1.45rem; }
 @media (max-width: 680px) { .presentation-profile { grid-template-columns: 1fr; } }
+
+/* Give public buttons a shared shape with a rounded fallback. */
+.public-site :is(.button, .mobile-get-involved, .menu-toggle, .footer-sign-in),
+.public-site .primary-nav .nav-contact,
+.public-site .map-pagination :is(a, [aria-current="page"]),
+.public-site .home-pillar-pages a {
+  border-radius: 12px;
+  corner-shape: squircle;
+}
+
+@supports (corner-shape: squircle) {
+  .public-site :is(.button, .mobile-get-involved, .menu-toggle, .footer-sign-in),
+  .public-site .primary-nav .nav-contact,
+  .public-site .map-pagination :is(a, [aria-current="page"]),
+  .public-site .home-pillar-pages a {
+    border-radius: 18px;
+  }
+}
