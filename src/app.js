@@ -34,6 +34,7 @@ function createApp({ database, env = process.env, version = release.version, ses
         ? new PgStore({ conObject: databaseConfig(env), schemaName: 'public' })
         : undefined);
     if (sessionReady) {
+        // Load the staff or visitor session before handling session-dependent routes.
         app.use(session({
             name: cookieName,
             store,

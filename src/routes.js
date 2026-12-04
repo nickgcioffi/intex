@@ -19,17 +19,23 @@ const { registerPublicRoutes } = require('./routes/public');
 function registerBeforeSession(app, version, database) {
     // Deployment health does not require the database or sessions.
     app.get('/health', (_req, res) => res.json({ status: 'ok', version }));
+    // Serve stylesheets before opening a session.
     app.use('/css', express.static(path.join(projectRoot, 'css')));
+    // Check consent before the static server can serve a profile photo.
     app.use(protectProfilePhotos(database));
+    // Serve the remaining public files directly.
     app.use(express.static(path.join(projectRoot, 'public'), { redirect: false }));
     // Percent-encoded inquiry messages can use several bytes per character.
     const inquiryUrlencoded = express.urlencoded({ extended: false, limit: '64kb' });
+    // Use the larger form limit for inquiry submissions and staff responses.
     app.post([...inquiryPages, '/admin/inquiries/:id', '/admin/inquiries/:id/review'], inquiryUrlencoded);
     // Document forms can contain full reports and percent-encoded Unicode.
     app.post(documents.map(document => document.editorPath), express.urlencoded({ extended: false, limit: '256kb' }));
+    // Apply a smaller default limit to other form submissions.
     app.use(express.urlencoded({ extended: false, limit: '16kb' }));
     // Field sync has a larger body limit and handles its own parsing after authentication.
     const smallJson = express.json({ limit: '16kb' });
+    // Leave field submission bodies to the field API parser after authentication.
     app.use((req, res, next) => req.path.startsWith('/field/api/') ? next() : smallJson(req, res, next));
 }
 

@@ -158,6 +158,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
     });
 
     for (const document of documents) {
+        // Render the published document or its original copy when no version has been published.
         app.get(document.key.page_url, async (_req, res) => {
             const published = database ? await database('public_content')
                 .where({ ...document.key, publication_status: 'published' })
@@ -273,6 +274,7 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         return res.redirect('/getinvolved' + query + '#inquiry');
     });
 
+    // Show the inquiry form with its selected topic, pillar options, and any submission confirmation.
     app.get('/getinvolved', async (req, res) => {
         const form = inquiryForm({ inquiryType: req.query.type });
         const sent = inquiryPages.includes(req.session?.inquiryReceipt);

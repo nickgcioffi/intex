@@ -141,6 +141,7 @@ function registerContentRoutes(app, database, requireLogin) {
         res.redirect(303, editorPath);
     }
 
+    // Save a draft or publish the saved About page copy through the shared version workflow.
     app.post('/admin/content-editor/about', requireLogin, requireCsrf, (req, res) => {
         return writePageVersion(req, res, {
             key: aboutContentKey, title: 'About', editorPath: '/admin/content-editor/about',
@@ -152,6 +153,7 @@ function registerContentRoutes(app, database, requireLogin) {
     });
 
     for (const document of documents) {
+        // Load the document preview and published history, plus a draft for users who can edit.
         app.get(document.editorPath, requireLogin, requireContentView, async (req, res) => {
             const permissions = contentPermissions(res.locals.user);
             const versions = await database('public_content').where(document.key)
@@ -172,6 +174,7 @@ function registerContentRoutes(app, database, requireLogin) {
             });
         });
 
+        // Validate document text and save or publish it using the shared version workflow.
         app.post(document.editorPath, requireLogin, requireCsrf, (req, res) => {
             return writePageVersion(req, res, document, ({ body }) => {
                 if (typeof body !== 'string') return null;
@@ -183,6 +186,7 @@ function registerContentRoutes(app, database, requireLogin) {
 
     // Edit the existing homepage and pillar introductions using the shared draft and publication workflow.
     const introductionEditor = '/admin/content-editor/introductions';
+    // Load the selected homepage or pillar introduction with its draft and publication history.
     app.get(introductionEditor, requireLogin, requireContentView, async (req, res) => {
         const slug = Object.hasOwn(pageIntroductions, req.query.page) ? req.query.page : 'home';
         const page = pageIntroductions[slug];
@@ -212,6 +216,7 @@ function registerContentRoutes(app, database, requireLogin) {
 
     // Keep homepage program outcomes separate from field visit activity and business reports.
     const outcomeEditor = '/admin/content-editor/homepage-results';
+    // Show the latest approved total and any saved draft for the selected homepage result.
     app.get(outcomeEditor, requireLogin, requireContentView, async (req, res) => {
         const metric = Object.hasOwn(homeOutcomeLabels, req.query.metric) ? req.query.metric : Object.keys(homeOutcomeLabels)[0];
         const permissions = contentPermissions(res.locals.user);
@@ -247,6 +252,7 @@ function registerContentRoutes(app, database, requireLogin) {
 
     // Use a fixed page selector so staff can edit each existing public story without changing its URL.
     const storyEditor = '/admin/content-editor/stories';
+    // Load the selected story and its history, keeping unpublished edits available to editors.
     app.get(storyEditor, requireLogin, requireContentView, async (req, res) => {
         const slug = Object.hasOwn(storySlots, req.query.story) ? req.query.story : 'home';
         const slot = storySlots[slug];
@@ -280,6 +286,7 @@ function registerContentRoutes(app, database, requireLogin) {
     const mayDraftPresentation = user => user.role_name.toLowerCase() === 'staff' || contentPermissions(user).canEdit;
     const mayViewPresentation = user => mayDraftPresentation(user) || contentPermissions(user).canView;
 
+    // Show the selected project or business profile, its history, and the approved photo choices.
     app.get(presentationEditor, requireLogin, async (req, res) => {
         if (!mayViewPresentation(res.locals.user)) return res.sendStatus(403);
         const profiles = await presentationProfiles(database);
