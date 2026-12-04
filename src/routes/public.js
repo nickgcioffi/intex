@@ -424,12 +424,9 @@ function registerPublicRoutes(app, database, inquiryWorkflow, publishFieldResult
         });
     });
 
-    // Load totals for each pillar on the Our Work page.
-    app.get('/ourwork', async (_req, res) => {
-        const results = await loadImpactMetrics(true);
-        const reports = Object.fromEntries(Object.entries(pillarImpactScopes)
-            .map(([id, scope]) => [id, impactReport(results, scope)]));
-        res.render('public/ourwork', { reports });
+    // Introduce the three pillars without loading report totals for the overview.
+    app.get('/ourwork', (_req, res) => {
+        res.render('public/ourwork');
     });
 
     // Select a recognized pillar or fall back to Education.

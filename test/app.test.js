@@ -21,9 +21,11 @@ test('root and missing routes have predictable responses', async () => {
   assert.doesNotMatch(home.text, /Illustrative sample|Learners reached|Local jobs supported/);
   await request(app).get('/missing').expect(404, { error: 'Not found' });
 });
-test('Our Work and pillar pages show unavailable impact when there is no database', async () => {
+test('Our Work omits report summaries and pillar pages handle unavailable impact', async () => {
   const client = request(createApp({ env: { PUBLIC_FIELD_RESULTS: 'true' } }));
-  for (const [route, metricCount] of [['/ourwork', 6], ['/pillar/education', 1], ['/pillar/basic-needs', 1], ['/pillar/job-creation', 4]]) {
+  const overview = await client.get('/ourwork').expect(200);
+  assert.doesNotMatch(overview.text, /class="metric-grid"|class="pillar-report-date"|Data unavailable/);
+  for (const [route, metricCount] of [['/pillar/education', 1], ['/pillar/basic-needs', 1], ['/pillar/job-creation', 4]]) {
     const page = await client.get(route).expect(200);
     assert.equal((page.text.match(/<strong>—<\/strong>/g) || []).length, metricCount);
     assert.equal((page.text.match(/Data unavailable/g) || []).length, metricCount);

@@ -874,7 +874,7 @@ try {
   const emptyHome = await checkHomeMetrics([]);
   assert.match(emptyHome, noPublishedResults);
   const emptyOverview = await checkMetrics('/ourwork', []);
-  assert.match(emptyOverview, noPublishedResults);
+  assert.doesNotMatch(emptyOverview, noPublishedResults);
   assert.deepEqual(pillarDates(emptyOverview), []);
   assert.match(await checkPillarMetrics('education', null, []), noPublishedResults);
   assert.doesNotMatch(await (await context.request.get(origin + '/impact-map')).text(), /Fictional River Orchard/);
@@ -983,8 +983,8 @@ try {
   const unassignedVisitDate = '2026-11-18';
   await reviewEntry(await submitVisit(unassignedProject, unassignedVisitDate));
   await checkHomeMetrics([['4', unassignedVisitDate], ...twoBusinesses]);
-  const overview = await checkMetrics('/ourwork', [['1', null], ['1', null], ...jobResults]);
-  assert.deepEqual(pillarDates(overview), [repeatedVisitDate, waterDate, jobVisitDate]);
+  const overview = await checkMetrics('/ourwork', []);
+  assert.deepEqual(pillarDates(overview), []);
 
   const mobileViewport = page.viewportSize();
   for (const route of ['/', '/pillar/job-creation']) {
