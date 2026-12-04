@@ -1,5 +1,13 @@
-<%# Protected routes supply csrfToken for both account actions. %>
+<%# Protected routes supply csrfToken for account actions. %>
 <div class="account-actions">
-  <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit">Log out</button></form>
-  <form method="post" action="/change-password"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button type="submit">Change password</button></form>
+  <form method="post" action="/logout">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button type="submit">Log out</button>
+  </form>
+  <% if (typeof logoutOnly === 'undefined' || !logoutOnly) { %>
+    <form method="post" action="/change-password">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit">Change password</button>
+    </form>
+  <% } %>
 </div>
