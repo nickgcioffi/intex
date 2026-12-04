@@ -1,0 +1,68 @@
+<%# Consent details are visible only in this protected staff view. %>
+<%- include('../partials/staff-head', { title: 'Profile photo consent' }) %>
+<main id="main" class="staff-page shell">
+  <a class="text-link" href="/admin/content-editor/presentation">← Back to project and business profiles</a>
+  <h1>Profile photo consent</h1>
+  <% const messages = { recorded: 'Permission recorded.', cleared: 'Photo cleared for public use.', withdrawn: 'Photo withdrawn from the public site.' }; %>
+  <% if (Object.hasOwn(messages, result)) { %><p class="staff-notice" role="status"><%= messages[result] %></p><% } %>
+  <div class="staff-grid staff-editor-layout profile-editor-layout">
+    <form method="get" action="<%= library %>" class="staff-form staff-panel">
+      <label class="field">Choose a photo
+        <select name="photo">
+          <% for (const [value, photo] of Object.entries(photos)) { %>
+            <option value="<%= value %>" <% if (key === value) { %>selected<% } %>><%= photo.label %></option>
+          <% } %>
+        </select>
+      </label>
+      <button class="button button-outline">Open photo</button>
+    </form>
+    <section class="staff-panel">
+      <h2><%= photos[key].label %></h2>
+      <% if (review?.withdrawn_at) { %>
+        <p>Withdrawn by <%= review.withdrawn_by %> on <%= new Date(review.withdrawn_at).toISOString().slice(0, 10) %>.</p>
+      <% } else if (review?.cleared_at) { %>
+        <p>Cleared for public use.</p>
+        <img class="profile-photo-preview" src="/images/<%= key %>.webp" width="240" alt="<%= photos[key].alt %>">
+      <% } else { %>
+        <p>Awaiting clearance.</p>
+      <% } %>
+      <% if (review?.legacy_confirmed_at) { %>
+        <p>Existing permission confirmed by the site team on <%= new Date(review.legacy_confirmed_at).toISOString().slice(0, 10) %>. Individual and guardian names and original permission dates are unknown.</p>
+      <% } %>
+      <h3>Individual permissions</h3>
+      <% if (permissions.length) { %>
+        <ul>
+        <% for (const permission of permissions) { %>
+          <li><%= permission.subject_name %> · <%= permission.permission_date %><% if (permission.guardian_name) { %> · Guardian permission from <%= permission.guardian_name %><% } %></li>
+        <% } %>
+        </ul>
+      <% } else { %>
+        <p>No individual permission details recorded.</p>
+      <% } %>
+      <% if (!review?.withdrawn_at) { %>
+        <form class="staff-form" action="<%= library %>/<%= key %>" method="post">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="field">Person shown<input name="subject_name" required maxlength="120"></label>
+          <label class="field">Person’s age group
+            <select name="subject_type" required><option value="">Select an age group</option><option value="adult">Adult</option><option value="child">Child</option></select>
+          </label>
+          <label class="field">Guardian name (required for a child)<input name="guardian_name" maxlength="120"></label>
+          <label class="field">Date permission was given<input name="permission_date" type="date" required></label>
+          <button class="button" name="action" value="record">Record permission</button>
+        </form>
+        <form class="staff-form profile-publish-note" action="<%= library %>/<%= key %>" method="post">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <% if (review?.cleared_at) { %>
+            <label><input type="checkbox" name="confirmed" value="yes" required> Remove this photo wherever it appears on the public site.</label>
+            <button class="button staff-danger" name="action" value="withdraw">Withdraw photo</button>
+          <% } else { %>
+            <label><input type="checkbox" name="confirmed" value="yes" required> I have recorded permission for everyone shown, including guardian permission for children.</label>
+            <button class="button" name="action" value="clear">Clear for publication</button>
+          <% } %>
+        </form>
+      <% } %>
+    </section>
+  </div>
+</main>
+</body>
+</html>

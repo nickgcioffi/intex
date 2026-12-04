@@ -3,7 +3,8 @@ const { documents, documentLengthLimit, formatPublicationDate, renderDocument } 
 const { lockActiveAdmin, lockContentActor } = require('../database');
 const { csrfToken, requireCsrf, requireAdmin, canPublishContent } = require('../middleware/auth');
 const { writeAuditEvent } = require('../audit');
-const { photos, profileKey, presentationProfiles, presentationDraft } = require('../presentation-catalog');
+const { availableProfilePhotos } = require('../profile-photo-consent');
+const { profileKey, presentationProfiles, presentationDraft } = require('../presentation-catalog');
 
 // Register the staff screens for editing public copy and managing draft access.
 function registerContentRoutes(app, database, requireLogin) {
@@ -159,7 +160,7 @@ function registerContentRoutes(app, database, requireLogin) {
             .orderBy('content_version', 'desc').limit(20) : [];
         const draft = history.find(row => row.publication_status === 'draft');
         res.render('admin/presentation-editor', {
-            profiles, selected, history, draft, photos, result: req.query.result,
+            profiles, selected, history, draft, photos: await availableProfilePhotos(database), result: req.query.result,
             values: draft ? JSON.parse(draft.content_body) : selected, csrfToken: csrfToken(req),
             canEdit: mayDraftPresentation(res.locals.user), canPublish: canPublishContent(res.locals.user),
         });
@@ -183,7 +184,7 @@ function registerContentRoutes(app, database, requireLogin) {
 
             if (action === 'save') {
                 const profile = presentationDraft(req.body, JSON.parse(first.content_body));
-                if (!profile) return 400;
+                if (!profile || (profile.photo && !Object.hasOwn(await availableProfilePhotos(trx), profile.photo))) return 400;
                 await saveContentDraft(trx, key, profile.name, JSON.stringify(profile), actor.username);
                 return 'saved';
             }

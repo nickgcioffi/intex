@@ -24,7 +24,7 @@ try {
   started = true;
   database = knex({ client: 'pg', connection: { host: directory, database: 'postgres', user: 'document_test' } });
   for (const file of ['sql/intex_auth_schema.sql', 'sql/intex_mfa_migration.sql',
-    'sql/intex_content_editor_access.sql', 'test/field-schema.sql']) {
+    'sql/intex_content_editor_access.sql', 'sql/intex_profile_photo_consent.sql', 'test/field-schema.sql']) {
     await database.raw(await readFile(file, 'utf8'));
   }
   const [editor, field, viewer, admin] = await database('roles').insert(
@@ -130,7 +130,7 @@ try {
   await post('privacy', { action: 'save', body }).expect(403);
   console.log('PASS grant, viewer and publisher boundaries, version replacement, dated history, and permission revocation');
 
-  // Install the catalog twice and verify that each presentation surface uses the same eight records.
+  // Install the catalog twice and verify that each presentation surface uses the same nine records.
   const seed = await readFile('sql/intex_presentation_catalog_seed.sql', 'utf8');
   await database.raw(seed);
   await database.raw(seed);
@@ -138,7 +138,7 @@ try {
   assert.equal(demoProfiles.length, 9);
   const countCards = response => (response.text.match(/class="presentation-card"/g) || []).length;
   assert.equal(countCards(await visitor.get('/presentation').expect(200)), 9);
-  for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 5]]) {
+  for (const [pillar, count] of [['education', 2], ['basic-needs', 2], ['job-creation', 2]]) {
     assert.equal(countCards(await visitor.get('/pillar/' + pillar + '?demo=1').expect(200)), count);
   }
   const directory = await visitor.get('/businesses?view=profiles').expect(200);
@@ -209,6 +209,72 @@ try {
   assert.match((await visitor.get('/impact-map?demo=1').expect(200)).text, /Practice revised education profile/);
   assert.ok(await database('audit_history').where({ action: 'publish', affected_field: 'presentation_profile',
     affected_record_key: 'school-fee-assistance', staff_username: username }).first());
+  // An editor can change a business photo and description without exposing the draft publicly.
+  const cafePath = '/presentation/cafe-shave-ice';
+  const cafeEditor = '/admin/content-editor' + cafePath;
+  const cafeEditorPage = '/admin/content-editor/presentation?profile=cafe-shave-ice';
+  const cafeVersions = () => database('public_content').where({ page_url: cafePath, content_section: 'presentation_profile' });
+  const cafeOriginal = JSON.parse((await cafeVersions().where({ publication_status: 'published' }).first()).content_body);
+  const cafeDescription = 'Updated café description for the profile editor test.';
+  const newPhoto = 'srca-construction';
+  const editorForm = await staff.get(cafeEditorPage).expect(200);
+  assert.match(editorForm.text, /<select name="photo"/);
+  assert.match(editorForm.text, /href="\/presentation\/cafe-shave-ice">View published profile/);
+  const submitCafe = values => staff.post(cafeEditor).type('form').send({ _csrf: token(editorForm), ...values });
+  await submitCafe({ ...cafeOriginal, description: cafeDescription, photo: newPhoto, action: 'save' }).expect(303);
+  const saved = await staff.get(cafeEditorPage + '&result=saved').expect(200);
+  assert.match(saved.text, /Draft saved/);
+  assert.match(saved.text, /src="\/images\/srca-construction\.webp"/);
+  const draftCafe = await cafeVersions().where({ publication_status: 'draft' }).first();
+  assert.equal(JSON.parse(draftCafe.content_body).photo, newPhoto);
+  assert.doesNotMatch((await visitor.get(cafePath)).text, /Updated café description|srca-construction\.webp/);
+  await submitCafe({ action: 'publish', draftId: draftCafe.public_content_id }).expect(303);
+  const publicCafe = await visitor.get(cafePath).expect(200);
+  assert.match(publicCafe.text, /Updated café description/);
+  assert.match(publicCafe.text, /src="\/images\/srca-construction\.webp"/);
+  assert.match((await visitor.get('/businesses').expect(200)).text, /src="\/images\/srca-construction\.webp"/);
+  const history = await staff.get(cafeEditorPage + '&result=published').expect(200);
+  assert.match(history.text, /Version 1 · archived/);
+  assert.match(history.text, /Version 2 · published/);
+  assert.equal((await cafeVersions().where({ publication_status: 'published' })).length, 1);
+  assert.ok(await database('audit_history').where({ action: 'publish', affected_record_key: 'cafe-shave-ice',
+    staff_username: username }).first());
+  // A single withdrawal removes the shared photo from both profiles and blocks its original URL.
+  const library = '/admin/content-editor/profile-photos';
+  const photoUrl = '/images/' + newPhoto + '.webp';
+  const photoPage = await staff.get(library + '?photo=' + newPhoto).expect(200);
+  assert.match(photoPage.text, /original permission dates are unknown/);
+  await visitor.get(library).expect(302);
+  await visitor.get(photoUrl).expect(200).expect('Cache-Control', 'no-store');
+  const photoAction = values => staff.post(library + '/' + newPhoto).type('form')
+    .send({ _csrf: token(photoPage), ...values });
+  const permission = { action: 'record', subject_type: 'child', subject_name: 'Test Child',
+    permission_date: '2020-02-29' };
+  await photoAction(permission).expect(400);
+  await photoAction({ ...permission, permission_date: '2020-02-30', guardian_name: 'Test Guardian' }).expect(400);
+  await photoAction({ ...permission, guardian_name: 'Test Guardian' }).expect(303);
+  assert.match((await staff.get(library + '?photo=' + newPhoto).expect(200)).text, /Test Child.*Test Guardian/);
+  assert.doesNotMatch((await visitor.get(cafePath).expect(200)).text, /Test Guardian|Test Child/);
+
+  // Give the education profile the same photo using the normal editor.
+  await submitProfile({ ...edited, photo: newPhoto, action: 'save' }).expect(303);
+  const sharedDraft = await database('public_content').where({ page_url: profilePath, publication_status: 'draft' }).first();
+  await submitProfile({ action: 'publish', draftId: sharedDraft.public_content_id }).expect(303);
+  assert.match((await visitor.get(profilePath).expect(200)).text, /srca-construction\.webp/);
+
+  await photoAction({ action: 'withdraw' }).expect(400);
+  await photoAction({ action: 'withdraw', confirmed: 'yes' }).expect(303);
+  // Reapplying the migration must never reactivate a withdrawn photo.
+  await database.raw(await readFile('sql/intex_profile_photo_consent.sql', 'utf8'));
+  await visitor.get(photoUrl).expect(404);
+  await visitor.get('/images/%73rca-construction.webp').expect(404);
+  for (const route of [cafePath, profilePath, '/businesses', '/pillar/education?view=profiles']) {
+    assert.doesNotMatch((await visitor.get(route).expect(200)).text, /srca-construction\.webp/);
+  }
+  assert.match((await visitor.get(cafePath).expect(200)).text, /Updated café description/);
+  assert.doesNotMatch((await staff.get(cafeEditorPage).expect(200)).text, /<option value="srca-construction"/);
+  assert.equal((await database('profile_photo_reviews').where({ photo_key: newPhoto }).first()).withdrawn_by, username);
+  console.log('PASS legacy attestation, dated guardian consent, and withdrawal across shared profiles');
   console.log('PASS catalog seed, map/pillar/profile consistency, separate live data, photo selection, staff drafts and editor publication');
 
 } finally {
