@@ -127,7 +127,8 @@ test('field approval and consent control synthetic public metrics, map pins and 
   assert.match(home, /datetime="2026-11-12"/);
   assert.doesNotMatch(home, /2026-11-(27|28|29)|Fictional private field note/);
   const work = await page('/ourwork');
-  assert.deepEqual(metricValues(work), ['1', '1', '0', '1', '7', '1']);
+  assert.deepEqual(metricValues(work), []);
+  assert.doesNotMatch(work, /class="pillar-report-date"/);
   for (const [route, date, values] of [['education', '11', ['1']], ['basic-needs', '12', ['1']],
     ['job-creation', '13', ['0', '1', '7', '1']]]) {
     const html = await page(`/pillar/${route}`);
@@ -154,7 +155,7 @@ test('field approval and consent control synthetic public metrics, map pins and 
   assert.match(profile, /Latest report <time datetime="2026-11-13"/);
   assert.match(profile, /<strong>7<\/strong>\s*<span>People employed as of/);
   assert.doesNotMatch(profile, /200\.25|Fictional private legacy copy/);
-  console.log('PASS field sync and staff approval update Home, Our Work, three pillars, two project pins and one business profile');
+  console.log('PASS field approval updates Home and three pillar reports while Our Work stays an overview');
 
   // Simulate an existing/imported geocoded report. The new business form does not accept GPS.
   await database('field_entries').insert({ ...business, entry_type: 'business_report', date: '2026-11-12',

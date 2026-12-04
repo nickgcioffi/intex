@@ -1,4 +1,4 @@
-<%# Show each pillar with the matching impact report prepared by the route. -%>
+<%# Introduce each pillar and link to the page that shows its reports. -%>
 <%- include('../partials/public-head', { title: 'Our work' }) %>
 <%- include('../partials/site-header') %>
 
@@ -61,7 +61,6 @@
 
         <h2><%= pillar.title %></h2>
         <p style="color: var(--muted);"><%= pillar.description %></p>
-        <%- include('../partials/impact-metrics', { report: reports[pillar.id] }) %>
         <a class="text-link" href="/pillar/<%= pillar.id %>" style="text-decoration: underline;">
           <%= pillar.linkText %>
         </a>
