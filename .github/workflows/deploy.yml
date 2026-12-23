@@ -38,7 +38,7 @@ jobs:
       - run: npm ci && npm run check && npm test && npm audit --audit-level=high
       - run: npm ci --prefix infra && npm --prefix infra run check && npm --prefix infra test && npm --prefix infra run synth
       - run: bash scripts/bundle.sh "$VERSION" && node scripts/smoke-bundle.mjs "$VERSION"
-      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
